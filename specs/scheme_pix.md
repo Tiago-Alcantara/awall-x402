@@ -18,7 +18,11 @@ pay for everything else in Brazil. A resource server can advertise `exact`
 and `pix` side by side in the same `accepts` array, letting an autonomous agent
 settle on its own while a human-supervised agent hands a QR code to its operator.
 Both paths grant the same access. The reference deployment pairs this scheme with
-`exact` on `stellar:testnet`.
+`exact` on `stellar:testnet`; a deployment MAY restrict which assets the `exact`
+entries offer (the AWall playground, `awall.playground.yaml`, announces only XLM),
+and the offer's recorded terms are what settlement revalidates against. None of
+that changes this scheme: the `pix` requirements and status flow are identical
+whatever the `exact` entries announce.
 
 Because a Pix transfer cannot be authorized by a signature the client holds, this
 scheme inverts where the proof lives: the resource server (or its facilitator)
