@@ -129,3 +129,24 @@ Read the checklist in `../docs/07-producao.md`. The items that bite first:
 `AWALL_ORIGIN` overrides `origin` in `awall.yaml`, so one policy file works in
 development and in a deployment. The policy file names `http://localhost:8787`,
 which is correct on a laptop and wrong inside any container network.
+
+## Which policy each environment uses
+
+The repository ships two policy files at the root, and `AWALL_POLICY` selects
+which one the gateway loads:
+
+| Environment | File | `AWALL_POLICY` |
+| --- | --- | --- |
+| local development and this compose stack | `awall.yaml` | `/app/awall.yaml` (the compose default) |
+| public playground (the Coolify deployment a reviewer hits) | `awall.playground.yaml` | `/app/awall.playground.yaml` |
+
+`awall.playground.yaml` is the demo policy with a one-request shared quota, so
+a fresh identity sees the `402` on its second call. Its `exact` rail announces
+XLM only — a friendbot-funded testnet account can pay without a USDC
+trustline — and the gateway refuses USDC against those offers before the
+facilitator is ever called. Routes and prices are identical in both files, so
+the reviewer guide matches the local demo.
+
+Set `AWALL_POLICY=/app/awall.playground.yaml` in the Coolify service's
+environment. Both files are copied into the image (`COPY . .` in the
+`Dockerfile`), so no build change is needed.
