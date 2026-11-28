@@ -136,6 +136,15 @@ export async function logout(): Promise<void> {
 export type LiveEvent = {
   type: "request" | "payment";
   at: string;
+  /** One id per HTTP attempt; a retry gets a new one. */
+  requestId?: string;
+  /**
+   * On a `request`, the offer the attempt created (the 402) or named in
+   * `PAYMENT-SIGNATURE`. On a `payment`, the offer that was confirmed.
+   */
+  offerId?: string;
+  /** Why a refused payment was refused; only on `payment_refused` requests. */
+  errorReason?: string;
   identityId: string;
   route?: string;
   decision?: string;

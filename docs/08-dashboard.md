@@ -136,7 +136,9 @@ Fluxo de requisições em tempo real, via SSE. Uma linha por requisição:
 horário, identidade, rota, decisão (`allow_free`, `allow_credit`,
 `payment_required`, `refunded`), custo em créditos, status da origin, latência.
 Filtro por identidade e por decisão. É a tela que fica aberta durante a
-demonstração.
+demonstração. Cada evento traz `requestId`, e `offerId` quando a tentativa cria
+ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
+pagamento que o liberou e à requisição que voltou 200.
 
 ### Requisições
 
@@ -353,12 +355,15 @@ erro do driver (nunca a mensagem, que pode conter a string de conexão).
 `decisionMs` cronometra uma chamada real a `decide`, sobre a primeira rota da
 política vigente, e a resposta diz qual requisição foi medida.
 
-Formato do evento SSE (estável, porque o console depende dele):
+Formato do evento SSE (estável, porque o console depende dele; campos novos só
+entram, nenhum existente muda de nome ou de tipo):
 
 ```json
 {
   "type": "request",
   "at": "2026-11-15T03:21:44.102Z",
+  "requestId": "req_kV9a…",
+  "offerId": "ofr_3f9Q…",
   "identityId": "idt_k_2a97516c354b6884",
   "route": "GET /v1/search",
   "decision": "payment_required",
@@ -373,6 +378,8 @@ Formato do evento SSE (estável, porque o console depende dele):
 {
   "type": "payment",
   "at": "2026-11-15T03:22:01.880Z",
+  "requestId": "req_a41X…",
+  "offerId": "ofr_3f9Q…",
   "identityId": "idt_k_2a97516c354b6884",
   "rail": "exact",
   "amount": "5000000",
@@ -381,6 +388,44 @@ Formato do evento SSE (estável, porque o console depende dele):
   "transaction": "a1b2c3…"
 }
 ```
+
+Correlação:
+
+- `requestId` identifica **uma tentativa HTTP**. Uma repetição da mesma chamada
+  recebe outro `requestId`; o mesmo id aparece no evento `request` e, quando a
+  tentativa liquida um pagamento, no `payment` que ela confirmou.
+- `offerId` aparece no `request` de decisão `payment_required` — a offer que o
+  402 acabou de criar — e nas tentativas que referenciam uma offer pelo
+  `PAYMENT-SIGNATURE`. Um débito avulso consome o saldo agregado da identidade
+  e **não** traz `offerId`: horário e identidade nunca implicam offer.
+- O `payment` traz o `offerId` da offer efetivamente paga e o `requestId` da
+  tentativa que a confirmou: a requisição com `PAYMENT-SIGNATURE`, o
+  `POST /awall/offers/:id/pay` do checkout, o webhook da AbacatePay ou o poll
+  de `GET /awall/offers/:id`.
+
+O `payment` é a **confirmação de crédito**, emitida uma única vez por
+pagamento, qualquer que seja o caminho que confirmou (agente, checkout,
+webhook ou poll). Uma assinatura repetida, um webhook duplicado ou um poll
+concorrendo com o webhook não repetem o evento nem o crédito — a chave de
+idempotência (`tx_hash`, `pix:<chargeId>`) decide.
+
+Três estados que não se confundem:
+
+- **Pendência**: `settlement_pending` é um `request` de decisão
+  `payment_refused` com `errorReason: "settlement_pending"` — o pagamento
+  existe como `pending` na tela Pagamentos, mas nenhum `payment` saiu e nenhum
+  crédito caiu.
+- **Recusa**: toda tentativa cujo `PAYMENT-SIGNATURE` é rejeitado gera um
+  `request` de decisão `payment_refused`, com `errorReason` (ex.:
+  `invalid_payment_requirements`) e `offerId` quando o payload nomeava uma
+  offer. É publicado no stream mas não gravado em `usage_events`, que conta só
+  requisições atendidas.
+- **Estorno**: origin 5xx ou inalcançável gera `request` de decisão
+  `refunded`, com `credits: 0` — é o estorno efetivado, não um pedido de
+  estorno.
+
+Nenhum evento carrega chave de API, segredo, corpo de requisição ou dado
+pessoal: só ids gerados pelo gateway, a decisão, custos e status.
 
 ## Autenticação e exposição
 

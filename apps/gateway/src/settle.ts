@@ -24,6 +24,12 @@ export type SettleSuccess = {
   response: SettlementResponse;
   /** Asset and amount that were actually settled (USDC or XLM). */
   paid: { amount: string; asset: string };
+  /**
+   * Whether this call moved credits onto the balance. A replayed signature
+   * still serves the request, but the credit was confirmed already: `false`
+   * here keeps the live feed from announcing the same payment twice.
+   */
+  credited: boolean;
 };
 
 export type SettleFailure = {
@@ -209,6 +215,7 @@ export async function settlePayment(
       balance: pending.balanceAfter,
       response: settled.value.response,
       paid,
+      credited: pending.credited,
     };
   }
 
@@ -234,6 +241,7 @@ export async function settlePayment(
     balance: granted.balanceAfter,
     response: settled.value.response,
     paid,
+    credited: granted.credited,
   };
 }
 
