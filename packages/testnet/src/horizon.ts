@@ -8,7 +8,7 @@ import {
   TransactionBuilder,
   Keypair,
 } from "@stellar/stellar-sdk";
-import type { StellarTestnet, TestnetBalance } from "./testnet.js";
+import type { StellarTestnet, TestnetBalance, UsdcTrustline } from "./types.js";
 
 /** Cap on the fee we are willing to bid for the trustline, in stroops. */
 const MAX_FEE_STROOPS = 100_000;
@@ -26,10 +26,15 @@ export type HorizonTestnetOptions = {
 /**
  * The real testnet, over Horizon and friendbot.
  *
+ * The returned adapter can also open the USDC trustline; callers on an
+ * XLM-only setup simply never invoke it.
+ *
  * @param options - Endpoints and the USDC issuer.
  * @returns An implementation of the network interface the setup uses.
  */
-export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTestnet {
+export function createHorizonTestnet(
+  options: HorizonTestnetOptions,
+): StellarTestnet & UsdcTrustline {
   const server = new Horizon.Server(options.horizonUrl);
   const usdc = new Asset("USDC", options.usdcIssuer);
   const networkPassphrase = options.networkPassphrase ?? Networks.TESTNET;

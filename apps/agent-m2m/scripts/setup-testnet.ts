@@ -10,6 +10,7 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Keypair } from "@stellar/stellar-sdk";
+import { createHorizonTestnet, isZero } from "@awall/testnet";
 import {
   DEFAULT_FRIENDBOT_URL,
   DEFAULT_HORIZON_URL,
@@ -17,8 +18,7 @@ import {
   STELLAR_TESTNET_USDC_ISSUER,
   USDC_FAUCET_URL,
 } from "../src/config.js";
-import { createHorizonTestnet } from "../src/horizon.js";
-import { isZero, prepareAccount, type AccountReport } from "../src/testnet.js";
+import { prepareAccount, type AccountReport } from "../src/testnet.js";
 
 const ENV_FILE = fileURLToPath(new URL("../.env", import.meta.url));
 

@@ -1,12 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
-import {
-  isZero,
-  prepareAccount,
-  summarizeBalances,
-  type StellarTestnet,
-  type TestnetBalance,
-} from "../src/testnet.js";
+import type { StellarTestnet, TestnetBalance, UsdcTrustline } from "@awall/testnet";
+import { prepareAccount, summarizeBalances } from "../src/testnet.js";
 
 const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 const payer = Keypair.random();
@@ -30,7 +25,7 @@ const USDC: TestnetBalance = {
  * @returns The fake network and a log of the calls it received.
  */
 function fakeTestnet(state: { exists: boolean; trustline: boolean }): {
-  network: StellarTestnet;
+  network: StellarTestnet & UsdcTrustline;
   calls: string[];
 } {
   const calls: string[] = [];
@@ -134,7 +129,7 @@ describe("prepareAccount", () => {
   });
 
   it("fails loudly when friendbot leaves no account behind", async () => {
-    const network: StellarTestnet = {
+    const network: StellarTestnet & UsdcTrustline = {
       loadBalances: async () => undefined,
       fund: async () => {},
       addTrustline: async () => {},
@@ -148,14 +143,5 @@ describe("prepareAccount", () => {
         issuer: ISSUER,
       }),
     ).rejects.toThrow(/still missing/);
-  });
-});
-
-describe("isZero", () => {
-  it("recognizes the balances Horizon reports as empty", () => {
-    expect(isZero("0")).toBe(true);
-    expect(isZero("0.0000000")).toBe(true);
-    expect(isZero("0.0000001")).toBe(false);
-    expect(isZero("100.0000000")).toBe(false);
   });
 });

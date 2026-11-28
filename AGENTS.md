@@ -110,6 +110,7 @@ apps/agent-m2m/    agente autônomo com carteira de testnet (Stellar hoje)
 packages/policy/   parser do YAML, créditos, preço, multiplicador de abuso
 packages/ledger/   Postgres + Drizzle, ledger e idempotência
 packages/pix/      scheme pix: termos, adapter AbacatePay
+packages/testnet/  preparação de conta de testnet em XLM, adapter Horizon + friendbot
 docs/              desenho (pt-BR)
 specs/             scheme_pix.md (en)
 scripts/demo.sh    roteiro executável da demo
@@ -167,7 +168,8 @@ quebra de compatibilidade.
 ### Escopos
 
 Um escopo por commit, igual ao nome da pasta: `gateway`, `console`, `policy`,
-`ledger`, `pix`, `settlement`, `agent-m2m`, `origin-demo`, `docs`, `specs`. Para
+`ledger`, `pix`, `settlement`, `testnet`, `agent-m2m`, `origin-demo`, `docs`,
+`specs`. Para
 mudança que atravessa o repositório inteiro (lockfile, tsconfig da raiz), omita o
 escopo.
 

@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@awall/testnet": "workspace:*",
     "@stellar/stellar-sdk": "^16.4.1",
     "@x402/fetch": "^2.31.0",
     "@x402/stellar": "^2.31.0"
