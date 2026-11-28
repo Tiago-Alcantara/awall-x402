@@ -401,6 +401,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
           xlmAsset: config.xlmAsset,
           payTo: config.payTo,
           rails: ["exact", "pix"],
+          exactAssets: policy.payment.exact_assets,
         });
         offer = await createPixCharge(db, pix, offer);
         const required = buildPaymentRequired(c.req.url, offer, config, prefix);

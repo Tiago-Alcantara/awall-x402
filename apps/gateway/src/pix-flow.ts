@@ -207,14 +207,30 @@ export async function offerStatus(
       status: "pending",
       ...(offer.pixBrCode ? { brCode: offer.pixBrCode } : {}),
       amountCents: offer.priceBrlCents,
-      stellar: {
-        network: offer.network,
-        payTo: offer.payTo,
-        usdc: { asset: offer.asset, amount: offer.priceUsdcAtomic, code: "USDC" },
-        xlm: { asset: offer.xlmAsset, amount: offer.priceXlmAtomic, code: "XLM" },
-      },
+      stellar: stellarTerms(offer),
       packCredits: offer.packCredits,
       expiresAt: offer.expiresAt.toISOString(),
     },
   };
+}
+
+/**
+ * The crypto terms a checkout shows for an offer, one entry per asset the
+ * offer announced on the `exact` rail.
+ *
+ * @param offer - Stored offer.
+ * @returns The `stellar` block of the offer status body.
+ */
+function stellarTerms(offer: Offer): Record<string, unknown> {
+  const terms: Record<string, unknown> = {
+    network: offer.network,
+    payTo: offer.payTo,
+  };
+  if (offer.exactAssets.includes("usdc")) {
+    terms["usdc"] = { asset: offer.asset, amount: offer.priceUsdcAtomic, code: "USDC" };
+  }
+  if (offer.exactAssets.includes("xlm")) {
+    terms["xlm"] = { asset: offer.xlmAsset, amount: offer.priceXlmAtomic, code: "XLM" };
+  }
+  return terms;
 }
