@@ -23,7 +23,7 @@ depuração e de demonstração.
 | --- | --- |
 | Rede (default) | `stellar:testnet` (CAIP-2) |
 | Rede (produção, atrás de flag) | `stellar:pubnet` |
-| Ativo | USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` e XLM nativo SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` em testnet. O mesmo 402 anuncia os dois; um pagamento em qualquer um credita o pacote |
+| Ativo | USDC SAC `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` e XLM nativo SAC `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` em testnet. Por padrão o mesmo 402 anuncia os dois; um pagamento em qualquer um credita o pacote. A política pode restringir o conjunto via `payment.exact_assets` — a política do playground (`awall.playground.yaml`) anuncia só XLM |
 | Decimais | **7** (padrão Stellar, inclusive XLM) |
 | Soroban RPC | `https://soroban-testnet.stellar.org` |
 | Facilitator | `https://www.x402.org/facilitator` — o `/supported` público já anuncia `{"scheme":"exact","network":"stellar:testnet","extra":{"areFeesSponsored":true}}` |
@@ -183,7 +183,11 @@ O gateway então:
 
 1. **Revalida `accepted` contra a própria política.** O campo vem do cliente e não
    é confiável. Confere `scheme`, `network`, `asset`, `payTo` e confere `amount`
-   contra a offer gravada no banco — nunca contra o que o cliente mandou.
+   contra a offer gravada no banco — nunca contra o que o cliente mandou. O
+   `asset` precisa ser um dos que a offer anunciou: a offer grava o
+   `payment.exact_assets` da política no momento em que é emitida, e um ativo
+   fora desse conjunto é recusado com `errorReason: invalid_payment_requirements`
+   antes do `/verify`, sem liquidar nem creditar.
 2. `POST /verify` no facilitator com `PaymentPayload` + `PaymentRequirements`.
 3. `POST /settle` no facilitator.
 4. Grava o pagamento com chave de idempotência igual ao hash da transação e
