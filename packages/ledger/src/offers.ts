@@ -8,6 +8,8 @@ export const OFFER_TTL_MS = 15 * 60 * 1000;
 
 export type OfferStatus = "pending" | "paid" | "expired" | "canceled";
 export type Rail = "exact" | "pix";
+/** Stellar asset codes an `exact` rail may accept, by symbol. */
+export type ExactAssetKind = "usdc" | "xlm";
 
 export type CreateOfferInput = {
   identityId: string;
@@ -29,6 +31,12 @@ export type CreateOfferInput = {
   /** Receiving wallet, or `merchant` on the Pix rail. */
   payTo: string;
   rails: Rail[];
+  /**
+   * Stellar asset codes the `exact` rail announces and accepts, from the
+   * policy's `payment.exact_assets`. Defaults to both, which is what offers
+   * issued before the column existed announced.
+   */
+  exactAssets?: ExactAssetKind[];
   pixChargeId?: string | null;
   /** Pix copy-and-paste code. */
   pixBrCode?: string | null;
@@ -65,6 +73,7 @@ export async function createOffer(db: Database, input: CreateOfferInput): Promis
       xlmAsset: input.xlmAsset,
       payTo: input.payTo,
       rails: input.rails,
+      exactAssets: input.exactAssets ?? ["usdc", "xlm"],
       pixChargeId: input.pixChargeId ?? null,
       pixBrCode: input.pixBrCode ?? null,
       status: "pending",
