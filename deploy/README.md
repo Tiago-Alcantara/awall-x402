@@ -157,6 +157,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "$BASE$(curl -s "$BASE/documentacao/" |
 # console routes: login, the Fluxo tab on a direct refresh, checkout
 curl -s -o /dev/null -w "login %{http_code}\n" "$BASE/login"
 curl -s -o /dev/null -w "live %{http_code}\n" "$BASE/live"
+curl -s -o /dev/null -w "wallet %{http_code}\n" "$BASE/wallet"   # 200, the SPA, not the gateway's 404
 
 # an offer from a real 402, then its checkout page
 offer=$(curl -s -H "x-api-key: k" "$BASE/v1/search?q=x" \
@@ -185,6 +186,48 @@ new `idt_f_*` fingerprint per real client address — the fingerprint is a
 hash, so the raw IP never needs to be logged. One anonymous fingerprint for
 the whole world means the chain collapsed every client onto the proxy
 address and `trusted_proxies` is not doing its job.
+
+### Upload refusals behind Coolify's Traefik
+
+`enable_full_duplex` in `Caddyfile.coolify` lets Caddy answer `413`/`408`
+while a body is still arriving. On Coolify, Traefik sits in front of Caddy,
+and Traefik never turns full duplex on: its source has no
+`EnableFullDuplex` call in the proxy path (checked on master, 2026-11-25).
+Go's HTTP/1 server under it drains the request body before it writes the
+response. So the refusal reaches the client at different times depending on
+the protocol the client speaks to Traefik:
+
+| Client to Traefik | When the refusal arrives | Measured locally (Traefik v3.2 and v3.7.20) |
+| --- | --- | --- |
+| HTTP/2 over TLS (browsers, curl on `https://`) | while the upload is open | `413` in ~60 ms declared; `408` in ~1.6 s streamed and drip |
+| HTTP/1.1 (Node `fetch`, many SDKs, `curl --http1.1`) | only when the upload ends, or when Traefik's entrypoint `readTimeout` fires | no status in 5 s declared, 4 s chunked, 15 s drip |
+
+Either way the gateway and Caddy stop reading at their own limits; the slow
+connection is held by Traefik alone. What the operator controls is how long
+Traefik holds it. Coolify's proxy sets no `respondingTimeouts`, so Traefik's
+default `readTimeout` of 60 s applies. To bound it, add these two lines to
+the proxy command in **Servers > (server) > Proxy > Configuration**, then
+restart the proxy:
+
+```yaml
+      - '--entrypoints.http.transport.respondingTimeouts.readTimeout=20s'
+      - '--entrypoints.https.transport.respondingTimeouts.readTimeout=20s'
+```
+
+An HTTP/1.1 client then gets the gateway's `413`/`408` no later than 20 s.
+Keep the value above `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), which stays above
+`AWALL_BODY_READ_TIMEOUT_MS` (10 s), so the semantic `408` is the gateway's.
+The setting is per entrypoint, so it applies to **every** application behind
+that Coolify proxy: choose a value above the slowest legitimate upload of any
+of them. Restarting the proxy briefly takes every routed application
+offline.
+
+`EDGE_FRONT=traefik ../scripts/edge-upload-proof.sh` runs this chain locally
+(Traefik in front of `Caddyfile.coolify`, HTTP/1.1 probes on plain HTTP and
+HTTP/2 probes on TLS). Add `TRAEFIK_IMAGE=traefik:v3.7` to match Coolify's
+image, and `TRAEFIK_ARGS="--entryPoints.web.transport.respondingTimeouts.readTimeout=3s"`
+to see the bound. This has not been verified yet on the real TLS chain of
+the public deploy (issue #47).
 
 ## Demo login for a hackathon
 

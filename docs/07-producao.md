@@ -426,6 +426,47 @@ valor vazio conta como ausente, e um valor que não é inteiro positivo (`1MB`,
 `0`) derruba a subida com o nome da variável, em vez de virar `0` (recusa tudo)
 ou `NaN` (limite nenhum).
 
+### Com o Traefik do Coolify na frente
+
+No deploy do Coolify existe um segundo proxy antes do Caddy: o Traefik que o
+Coolify mantém nas portas 80 e 443. O Traefik não liga full duplex: o código
+dele não chama `EnableFullDuplex` no caminho do proxy (conferido no master de
+25/11/2026), e nenhuma opção de configuração muda isso. Por baixo roda o mesmo
+servidor HTTP do Go, que em HTTP/1 drena o corpo antes de responder. O
+resultado depende do protocolo entre o cliente e o Traefik:
+
+| Cliente → Traefik | Quando a recusa chega | Medido localmente (Traefik v3.2 e v3.7.20) |
+| --- | --- | --- |
+| HTTP/2 sobre TLS (navegador, `curl` em `https://`) | com o upload ainda aberto | `413` em ~60 ms declarado; `408` em ~1,6 s em stream e gotejamento |
+| HTTP/1.1 (`fetch` do Node, vários SDKs, `curl --http1.1`) | só quando o upload termina ou quando vence o `readTimeout` do entrypoint | nenhum status em 5 s declarado, 4 s chunked, 15 s gotejamento |
+
+Nos dois casos o gateway e o Caddy param de ler nos próprios limites; quem
+segura a conexão lenta é só o Traefik. O que o operador controla é por quanto
+tempo. O proxy do Coolify não define `respondingTimeouts`, então vale o
+`readTimeout` padrão do Traefik, 60 s. Para limitar, acrescente ao `command`
+do proxy em **Servers > (servidor) > Proxy > Configuration** e reinicie o
+proxy:
+
+```yaml
+      - '--entrypoints.http.transport.respondingTimeouts.readTimeout=20s'
+      - '--entrypoints.https.transport.respondingTimeouts.readTimeout=20s'
+```
+
+Com isso, um cliente HTTP/1.1 recebe o `413`/`408` do gateway em no máximo
+20 s (medido localmente com 3 s: `413` e `408` chegaram em ~3,0 s). O valor
+fica acima de `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), que fica acima de
+`AWALL_BODY_READ_TIMEOUT_MS` (10 s), para que o `408` semântico continue sendo
+o do gateway. O ajuste é por entrypoint e vale para **todas** as aplicações
+atrás daquele proxy do Coolify: escolha um valor acima do upload legítimo mais
+lento de qualquer uma delas. Reiniciar o proxy derruba por instantes todas as
+aplicações roteadas.
+
+`EDGE_FRONT=traefik ./scripts/edge-upload-proof.sh` monta essa cadeia
+localmente (Traefik na frente do `Caddyfile.coolify`, probes HTTP/1.1 em HTTP
+e HTTP/2 em TLS); `TRAEFIK_IMAGE=traefik:v3.7` usa a imagem do Coolify e
+`TRAEFIK_ARGS` testa o `readTimeout`. **Pendente:** validar na cadeia real de
+TLS do deploy público (issue #47).
+
 ## Checklist antes de colocar em produção
 
 - [ ] Bucket em Redis; mais de uma réplica só depois disso. Confira que `PTTL`
@@ -439,6 +480,9 @@ ou `NaN` (limite nenhum).
 - [ ] Subida testada com a configuração real: sem as três variáveis acima o
       gateway sai com código 1 nomeando o que falta.
 - [ ] Política de falha (fail-open ou fail-closed) decidida e configurada.
+- [ ] No Coolify: `readTimeout` dos entrypoints do Traefik decidido (seção
+      "Com o Traefik do Coolify na frente"); sem ele, um cliente HTTP/1.1
+      espera até 60 s pela recusa de um upload aberto.
 - [ ] Timeout do ForwardAuth menor que o timeout da borda, e requisições com
       `PAYMENT-SIGNATURE` roteadas fora dele.
 - [ ] Alarme em taxa de `402`, taxa de liquidação falha e latência da decisão.
