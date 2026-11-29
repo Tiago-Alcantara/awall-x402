@@ -51,6 +51,11 @@ services:
       STELLAR_PAY_TO: ${STELLAR_PAY_TO:-}
       STELLAR_ASSET: ${STELLAR_ASSET:-}
       X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-}
+      # Only read by POST /awall/playground/wallet. The bare name passes the
+      # variable through when it is set and leaves it unset when it is not -
+      # an empty value would defeat the gateway's testnet default.
+      STELLAR_HORIZON_URL:
+      STELLAR_FRIENDBOT_URL:
       AWALL_ADMIN_TOKEN: ${AWALL_ADMIN_TOKEN:-}
       # 1 makes the control plane read-only: for a published demo credential.
       AWALL_READONLY_CONTROL: ${AWALL_READONLY_CONTROL:-}

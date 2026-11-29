@@ -130,6 +130,7 @@ below with `<fqdn>` is the domain assigned to `caddy`.
 | `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD` | optional | fills the login form for judges; throwaway user only |
 | `AWALL_ORIGIN` | optional | the real protected API; empty keeps the demo origin |
 | `AWALL_POLICY` | `/app/awall.playground.yaml` on the playground | selects the policy file; see "Which policy each environment uses" below |
+| `STELLAR_HORIZON_URL` / `STELLAR_FRIENDBOT_URL` | optional | only read by `POST /awall/playground/wallet`; unset keeps the testnet defaults |
 | `AWALL_READONLY_CONTROL` | `0` or `1` | `1` makes admin writes (`PUT /awall/policy`, `POST /awall/maintenance/purge`) answer `403` while reads, login and stream tickets keep working — for a published demo credential on the public playground |
 
 Do **not** set `AWALL_DOMAIN`: the file pins it to `:80`, and a hostname there
