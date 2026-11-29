@@ -12,7 +12,9 @@ import {
   filterFlowTrails,
   formatAtomic7,
   formatBrlCents,
+  formatIsoClock,
   formatTransactionLabel,
+  parseIsoMs,
   parseLiveEvent,
   shortId,
   stellarExplorerUrl,
@@ -689,6 +691,30 @@ describe("flow correlation engine", () => {
     expect(offer.refusals.at(-1)?.requestId).toBe("req_spam_14999");
     expect(deriveOfferStatus(offer)).toBe("pending_settlement");
 
+    // Duplicate of the FIRST (already evicted) refusal must NOT inflate omitted count.
+    trails = applyLiveEvent(trails, {
+      type: "request",
+      at: "2026-11-29T15:00:00.000Z",
+      requestId: "req_spam_0",
+      offerId: "ofr_flood",
+      identityId: "idt_flood",
+      decision: "payment_refused",
+      errorReason: "insufficient_funds",
+    });
+    // Duplicate of a middle evicted refusal must also NOT inflate omitted count.
+    trails = applyLiveEvent(trails, {
+      type: "request",
+      at: "2026-11-29T15:00:07.500Z",
+      requestId: "req_spam_7500",
+      offerId: "ofr_flood",
+      identityId: "idt_flood",
+      decision: "payment_refused",
+      errorReason: "insufficient_funds",
+    });
+    offer = trails[0] as OfferFlowTrail;
+    expect(offer.refusals).toHaveLength(MAX_TRAIL_ATTEMPTS);
+    expect(offer.omittedRefusals).toBe(15_000 - MAX_TRAIL_ATTEMPTS);
+
     // Duplicate of a retained refusal must be ignored without inflating omitted count.
     trails = applyLiveEvent(trails, {
       type: "request",
@@ -734,6 +760,189 @@ describe("flow correlation engine", () => {
     expect(offer.omittedServedRequests).toBe(5);
     expect(deriveOfferStatus(offer)).toBe("refunded");
     expect(offer.payment?.transaction).toBe("ab".repeat(32));
+
+    // Repeating the FIRST (evicted) served attempt must keep omittedServedRequests at 5.
+    trails = applyLiveEvent(trails, {
+      type: "request",
+      at: "2026-11-29T15:01:00.000Z",
+      requestId: "req_srv_0",
+      offerId: "ofr_flood",
+      identityId: "idt_flood",
+      decision: "allow_credit",
+      originStatus: 200,
+    });
+    offer = trails[0] as OfferFlowTrail;
+    expect(offer.servedRequests).toHaveLength(MAX_TRAIL_ATTEMPTS);
+    expect(offer.omittedServedRequests).toBe(5);
+
+    // Reverse arrival order (newest first -> oldest last) also retains newest 20 and survives replay of first.
+    let reverseTrails: FlowTrail[] = [];
+    for (let i = 14_999; i >= 0; i -= 1) {
+      reverseTrails = applyLiveEvent(reverseTrails, {
+        type: "request",
+        at: `2026-11-29T15:00:${String(Math.floor(i / 1000)).padStart(2, "0")}.${String(i % 1000).padStart(3, "0")}Z`,
+        requestId: `req_spam_${i}`,
+        offerId: "ofr_flood_rev",
+        identityId: "idt_flood",
+        decision: "payment_refused",
+        errorReason: i === 14_999 ? "settlement_pending" : "insufficient_funds",
+      });
+    }
+    reverseTrails = applyLiveEvent(reverseTrails, {
+      type: "request",
+      at: "2026-11-29T15:00:00.000Z",
+      requestId: "req_spam_0",
+      offerId: "ofr_flood_rev",
+      identityId: "idt_flood",
+      decision: "payment_refused",
+      errorReason: "insufficient_funds",
+    });
+    const revOffer = reverseTrails[0] as OfferFlowTrail;
+    expect(revOffer.refusals.map((r) => r.requestId)).toEqual(offer.refusals.map((r) => r.requestId));
+    expect(revOffer.omittedRefusals).toBe(15_000 - MAX_TRAIL_ATTEMPTS);
+    expect(revOffer.refusalFilter?.length).toBe(64);
+  });
+
+  it("breaks timestamp ties deterministically across all permutations and invalid/missing cases", () => {
+    const tieCases: Array<{ label: string; aAt: unknown; bAt: unknown }> = [
+      { label: "identical ISO", aAt: "2026-11-29T15:00:00.000Z", bAt: "2026-11-29T15:00:00.000Z" },
+      { label: "same instant different tz", aAt: "2026-11-29T15:00:00.000Z", bAt: "2026-11-29T12:00:00.000-03:00" },
+      { label: "two invalid", aAt: "1", bAt: "2026-02-30T12:00:00.000Z" },
+      { label: "two missing", aAt: undefined, bAt: undefined },
+      { label: "invalid and missing", aAt: "2026-02-30T12:00:00.000Z", bAt: undefined },
+      { label: "missing and invalid", aAt: undefined, bAt: "1" },
+    ];
+
+    for (const tc of tieCases) {
+      // 1) Served tie: refunded beats allow_credit (and allow_free) even when allow_credit has a larger requestId.
+      const allowCredit: LiveEvent = {
+        type: "request",
+        at: tc.aAt as string,
+        requestId: "req_z_allow",
+        offerId: "ofr_tie_srv",
+        identityId: "idt_tie",
+        decision: "allow_credit",
+        originStatus: 200,
+      };
+      const refunded: LiveEvent = {
+        type: "request",
+        at: tc.bAt as string,
+        requestId: "req_a_refund",
+        offerId: "ofr_tie_srv",
+        identityId: "idt_tie",
+        decision: "refunded",
+        originStatus: 502,
+      };
+      for (const order of permutations([allowCredit, refunded])) {
+        const trail = fold(order)[0] as OfferFlowTrail;
+        expect(deriveOfferStatus(trail), tc.label).toBe("refunded");
+        expect(trail.servedRequests.map((r) => r.requestId)).toEqual(["req_z_allow", "req_a_refund"]);
+      }
+
+      // Direct deriveOfferStatus on manually ordered arrays must also agree.
+      const [forwardTrail, reverseTrail] = permutations([allowCredit, refunded]).map(
+        (order) => fold(order)[0] as OfferFlowTrail,
+      );
+      expect(deriveOfferStatus({ ...forwardTrail!, servedRequests: [...forwardTrail!.servedRequests].reverse() })).toBe(
+        "refunded",
+      );
+      expect(reverseTrail!.servedRequests).toEqual(forwardTrail!.servedRequests);
+
+      // 1b) Served tie: refunded also beats allow_free when allow_free has a larger requestId.
+      const allowFree: LiveEvent = {
+        type: "request",
+        at: tc.aAt as string,
+        requestId: "req_z_free",
+        offerId: "ofr_tie_free",
+        identityId: "idt_tie",
+        decision: "allow_free",
+        originStatus: 200,
+      };
+      const refundedFree: LiveEvent = {
+        ...refunded,
+        offerId: "ofr_tie_free",
+        requestId: "req_a_refund_free",
+      };
+      for (const order of permutations([allowFree, refundedFree])) {
+        const trail = fold(order)[0] as OfferFlowTrail;
+        expect(deriveOfferStatus(trail), `${tc.label} (free)`).toBe("refunded");
+      }
+
+      // 1c) Payment tie: racing payments with tied timestamps converge deterministically.
+      const payA: LiveEvent = {
+        type: "payment",
+        at: tc.aAt as string,
+        requestId: "req_pay_z",
+        offerId: "ofr_tie_pay",
+        identityId: "idt_tie",
+        rail: "pix",
+        amount: "290",
+        asset: "BRL",
+        creditedCredits: 10000,
+        transaction: "pix:pix_char_alpha",
+      };
+      const payB: LiveEvent = {
+        ...payA,
+        at: tc.bAt as string,
+        requestId: "req_pay_a",
+        transaction: "pix:pix_char_beta",
+      };
+      const [payPerm1, payPerm2] = permutations([payA, payB]).map((order) => fold(order)[0] as OfferFlowTrail);
+      expect(payPerm1!.payment?.transaction).toBe("pix:pix_char_alpha");
+      expect(payPerm2!.payment?.transaction).toBe("pix:pix_char_alpha");
+      expect(payPerm1!.startedAt).toBe(payPerm2!.startedAt);
+      expect(payPerm1!.updatedAt).toBe(payPerm2!.updatedAt);
+
+      // 2) Refusal tie: definitive refusal beats settlement_pending even when pending has a larger requestId.
+      const pending: LiveEvent = {
+        type: "request",
+        at: tc.aAt as string,
+        requestId: "req_z_pending",
+        offerId: "ofr_tie_ref",
+        identityId: "idt_tie",
+        decision: "payment_refused",
+        errorReason: "settlement_pending",
+      };
+      const refused: LiveEvent = {
+        type: "request",
+        at: tc.bAt as string,
+        requestId: "req_a_refused",
+        offerId: "ofr_tie_ref",
+        identityId: "idt_tie",
+        decision: "payment_refused",
+        errorReason: "insufficient_funds",
+      };
+      for (const order of permutations([pending, refused])) {
+        const trail = fold(order)[0] as OfferFlowTrail;
+        expect(deriveOfferStatus(trail), tc.label).toBe("refused");
+        expect(trail.refusals.map((r) => r.requestId)).toEqual(["req_z_pending", "req_a_refused"]);
+      }
+
+      // 3) Same-precedence tie breaks deterministically by requestId and keeps startedAt/updatedAt invariant.
+      const allowA: LiveEvent = {
+        type: "request",
+        at: tc.aAt as string,
+        requestId: "req_same_a",
+        offerId: "ofr_tie_id",
+        identityId: "idt_tie",
+        decision: "allow_credit",
+        originStatus: 200,
+      };
+      const allowB: LiveEvent = {
+        type: "request",
+        at: tc.bAt as string,
+        requestId: "req_same_b",
+        offerId: "ofr_tie_id",
+        identityId: "idt_tie",
+        decision: "allow_credit",
+        originStatus: 200,
+      };
+      const [perm1, perm2] = permutations([allowA, allowB]).map((order) => fold(order)[0] as OfferFlowTrail);
+      expect(perm1!.servedRequests.map((r) => r.requestId)).toEqual(["req_same_a", "req_same_b"]);
+      expect(perm2!.servedRequests.map((r) => r.requestId)).toEqual(["req_same_a", "req_same_b"]);
+      expect(perm1!.startedAt).toBe(perm2!.startedAt);
+      expect(perm1!.updatedAt).toBe(perm2!.updatedAt);
+    }
   });
 
   it("validates SSE frames strictly, discards invalid fields, and keeps missing values empty", () => {
@@ -824,5 +1033,37 @@ describe("flow correlation engine", () => {
       originStatus: null,
     });
     expect(explicitNullOrigin?.originStatus).toBeNull();
+
+    // Strict ISO-8601 timestamp validation: rejects `"1"` and invalid calendar dates like Feb 30.
+    const invalidTimes = [
+      "1",
+      "2026-02-30T12:00:00.000Z",
+      "2026-02-29T12:00:00.000Z",
+      "2026-04-31T12:00:00.000Z",
+      "2026-13-01T12:00:00.000Z",
+      "2026-11-29",
+      "2026-11-29T12:00:00",
+      "2026-11-29 12:00:00.000Z",
+      "2026-11-29T24:00:00.000Z",
+      " 2026-11-29T12:00:00.000Z ",
+    ];
+    for (const badAt of invalidTimes) {
+      expect(parseIsoMs(badAt), badAt).toBeNull();
+      const parsed = parseLiveEvent({
+        type: "request",
+        at: badAt,
+        requestId: "req_bad_at",
+        identityId: "idt_safe",
+        decision: "allow_free",
+      });
+      expect(parsed?.at, badAt).toBe("");
+    }
+
+    expect(parseIsoMs("2024-02-29T12:00:00.000Z")).not.toBeNull();
+    expect(parseIsoMs("2026-11-29T12:00:00.000-03:00")).toBe(
+      parseIsoMs("2026-11-29T15:00:00.000Z"),
+    );
+    expect(formatIsoClock("2026-11-29T12:00:00.000-03:00")).toBe("15:00:00");
+    expect(formatIsoClock("2026-02-30T12:00:00.000Z")).toBe("");
   });
 });

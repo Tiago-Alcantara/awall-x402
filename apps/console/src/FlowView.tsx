@@ -3,6 +3,7 @@ import {
   deriveOfferStatus,
   describePayment,
   filterFlowTrails,
+  formatIsoClock,
   shortId,
   type AssetDirectory,
   type FlowStatusCategory,
@@ -30,7 +31,7 @@ const OFFER_STATUS_META: Record<OfferTrailStatus, { label: string; tone: string 
 };
 
 function formatClock(iso: string): string {
-  return typeof iso === "string" && iso.length >= 19 ? iso.slice(11, 19) : "";
+  return formatIsoClock(iso);
 }
 
 function StepArrow() {

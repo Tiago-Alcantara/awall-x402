@@ -71,6 +71,8 @@ export type FlowPayment = {
   transaction?: string;
 };
 
+export type EvictedAttemptFilter = readonly (Uint32Array | undefined)[];
+
 export type OfferFlowTrail = {
   key: string;
   kind: "offer";
@@ -82,9 +84,11 @@ export type OfferFlowTrail = {
   initialRequest?: FlowAttempt;
   refusals: FlowAttempt[];
   omittedRefusals?: number;
+  refusalFilter?: EvictedAttemptFilter;
   payment?: FlowPayment;
   servedRequests: FlowAttempt[];
   omittedServedRequests?: number;
+  servedFilter?: EvictedAttemptFilter;
 };
 
 export type RequestFlowTrail = {
@@ -133,9 +137,67 @@ function readNonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
+const ISO_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,9}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+/**
+ * Parse a gateway ISO-8601 timestamp (`YYYY-MM-DDTHH:mm:ss(.sss)?(Z|±HH:MM)`)
+ * while rejecting non-ISO strings like `"1"` and invalid calendar dates like
+ * `"2026-02-30T12:00:00.000Z"` that `Date.parse` would silently roll over.
+ */
+export function parseIsoMs(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = ISO_TIMESTAMP_RE.exec(value);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const frac = match[7] ?? "";
+  const tz = match[8]!;
+
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (hour > 23 || minute > 59 || second > 59) return null;
+
+  let offsetMs = 0;
+  if (tz !== "Z") {
+    const sign = match[9] === "-" ? -1 : 1;
+    const tzHour = Number(match[10]);
+    const tzMinute = Number(match[11]);
+    if (tzHour > 23 || tzMinute > 59) return null;
+    offsetMs = sign * (tzHour * 60 + tzMinute) * 60_000;
+  }
+
+  const ms = frac.length > 0 ? Number(frac.slice(0, 3).padEnd(3, "0")) : 0;
+  const check = new Date(0);
+  check.setUTCFullYear(year, month - 1, day);
+  check.setUTCHours(hour, minute, second, ms);
+
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day ||
+    check.getUTCHours() !== hour ||
+    check.getUTCMinutes() !== minute ||
+    check.getUTCSeconds() !== second
+  ) {
+    return null;
+  }
+
+  return check.getTime() - offsetMs;
+}
+
+export function formatIsoClock(iso: string): string {
+  const ms = parseIsoMs(iso);
+  return ms !== null ? new Date(ms).toISOString().slice(11, 19) : "";
+}
+
 function readIsoTimestamp(value: unknown): string | undefined {
-  if (typeof value !== "string" || value.trim().length === 0) return undefined;
-  return Number.isFinite(Date.parse(value)) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  return parseIsoMs(value) !== null ? value : undefined;
 }
 
 function readMoneyString(value: unknown): string | undefined {
@@ -232,27 +294,196 @@ export function parseLiveEvent(raw: unknown, fallbackType?: string): LiveEvent |
   };
 }
 
+const BLOOM_CHUNKS = 64;
+const BLOOM_CHUNK_WORDS = 512;
+const BLOOM_BIT_MASK = BLOOM_CHUNKS * BLOOM_CHUNK_WORDS * 32 - 1;
+const BLOOM_HASHES = 10;
+
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
 function compareIso(a: string, b: string): number {
-  const ta = a ? Date.parse(a) : Number.NaN;
-  const tb = b ? Date.parse(b) : Number.NaN;
-  const va = Number.isFinite(ta);
-  const vb = Number.isFinite(tb);
-  if (va && vb) return ta - tb;
-  if (va && !vb) return 1;
-  if (!va && vb) return -1;
+  const ta = a ? parseIsoMs(a) : null;
+  const tb = b ? parseIsoMs(b) : null;
+  if (ta !== null && tb !== null) return ta - tb;
+  if (ta !== null && tb === null) return 1;
+  if (ta === null && tb !== null) return -1;
   return 0;
 }
 
 function earlierIso(a: string, b: string): string {
   if (!a) return b;
   if (!b) return a;
-  return compareIso(a, b) <= 0 ? a : b;
+  const cmp = compareIso(a, b);
+  if (cmp !== 0) return cmp < 0 ? a : b;
+  return compareText(a, b) <= 0 ? a : b;
 }
 
 function laterIso(a: string, b: string): string {
   if (!a) return b;
   if (!b) return a;
-  return compareIso(a, b) >= 0 ? a : b;
+  const cmp = compareIso(a, b);
+  if (cmp !== 0) return cmp > 0 ? a : b;
+  return compareText(a, b) >= 0 ? a : b;
+}
+
+/**
+ * Deterministic precedence rank for attempts that tie on timestamp (including
+ * same instant across timezones, invalid timestamps, or missing timestamps).
+ *
+ * Gateway semantics:
+ * - On served requests (`allow_free`, `allow_credit`, `refunded`): `refunded`
+ *   outranks `allow_credit` and `allow_free` because an origin 5xx or
+ *   unreachable error triggers an automatic credit/quota refund (AGENTS.md rule 8)
+ *   and must never be hidden behind a same-instant completion badge.
+ *   `allow_credit` outranks `allow_free` as paid consumption over free quota.
+ * - On refused payment attempts (`payment_refused`): a definitive/terminal
+ *   refusal outranks `settlement_pending` (the sole non-terminal code in
+ *   `@awall/settlement`) so a terminal rejection at the same instant is never
+ *   masked as merely pending while client action is required.
+ */
+function attemptPrecedence(attempt: FlowAttempt): number {
+  if (attempt.decision === "payment_refused") {
+    return attempt.errorReason === "settlement_pending" ? 0 : 1;
+  }
+  if (attempt.decision === "allow_free") return 2;
+  if (attempt.decision === "allow_credit") return 3;
+  if (attempt.decision === "refunded") return 4;
+  return 1;
+}
+
+function compareAttempts(a: FlowAttempt, b: FlowAttempt): number {
+  const timeCmp = compareIso(a.at, b.at);
+  if (timeCmp !== 0) return timeCmp;
+
+  const rankCmp = attemptPrecedence(a) - attemptPrecedence(b);
+  if (rankCmp !== 0) return rankCmp;
+
+  const idCmp = compareText(a.requestId, b.requestId);
+  if (idCmp !== 0) return idCmp;
+
+  const decisionCmp = compareText(a.decision, b.decision);
+  if (decisionCmp !== 0) return decisionCmp;
+
+  const reasonCmp = compareText(a.errorReason ?? "", b.errorReason ?? "");
+  if (reasonCmp !== 0) return reasonCmp;
+
+  const routeCmp = compareText(a.route ?? "", b.route ?? "");
+  if (routeCmp !== 0) return routeCmp;
+
+  const atCmp = compareText(a.at, b.at);
+  if (atCmp !== 0) return atCmp;
+
+  const statusCmp = (a.originStatus ?? -1) - (b.originStatus ?? -1);
+  if (statusCmp !== 0) return statusCmp;
+
+  const creditsCmp = (a.credits ?? -1) - (b.credits ?? -1);
+  if (creditsCmp !== 0) return creditsCmp;
+
+  return (a.latencyMs ?? -1) - (b.latencyMs ?? -1);
+}
+
+function comparePayments(a: FlowPayment, b: FlowPayment): number {
+  const timeCmp = compareIso(a.at, b.at);
+  if (timeCmp !== 0) return timeCmp;
+
+  const txCmp = compareText(a.transaction ?? "", b.transaction ?? "");
+  if (txCmp !== 0) return txCmp;
+
+  const idCmp = compareText(a.requestId ?? "", b.requestId ?? "");
+  if (idCmp !== 0) return idCmp;
+
+  const railCmp = compareText(a.rail, b.rail);
+  if (railCmp !== 0) return railCmp;
+
+  const assetCmp = compareText(a.asset ?? "", b.asset ?? "");
+  if (assetCmp !== 0) return assetCmp;
+
+  const amountCmp = compareText(a.amount ?? "", b.amount ?? "");
+  if (amountCmp !== 0) return amountCmp;
+
+  const creditsCmp = (a.creditedCredits ?? -1) - (b.creditedCredits ?? -1);
+  if (creditsCmp !== 0) return creditsCmp;
+
+  return compareText(a.at, b.at);
+}
+
+function compareTrailsDesc(a: FlowTrail, b: FlowTrail): number {
+  const timeCmp = compareIso(b.updatedAt, a.updatedAt);
+  if (timeCmp !== 0) return timeCmp;
+  return compareText(a.key, b.key);
+}
+
+function hashPair(value: string): [number, number] {
+  let h1 = 2166136261;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 16777619);
+    h2 ^= code + ((h2 << 5) - h2);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  h1 ^= h1 >>> 16;
+  h1 = Math.imul(h1, 0x85ebca6b);
+  h1 ^= h1 >>> 13;
+  h1 = Math.imul(h1, 0xc2b2ae35);
+  h1 ^= h1 >>> 16;
+
+  h2 ^= h2 >>> 15;
+  h2 = Math.imul(h2, 0x27d4eb2f);
+  h2 ^= h2 >>> 16;
+  return [h1 >>> 0, (h2 | 1) >>> 0];
+}
+
+function filterHas(filter: EvictedAttemptFilter | undefined, id: string): boolean {
+  if (!filter) return false;
+  const [h1, h2] = hashPair(id);
+  for (let i = 0; i < BLOOM_HASHES; i += 1) {
+    const bit = (h1 + Math.imul(i, h2)) & BLOOM_BIT_MASK;
+    const wordIndex = bit >>> 5;
+    const chunk = filter[wordIndex >>> 9];
+    if (!chunk) return false;
+    if ((chunk[wordIndex & 511]! & (1 << (bit & 31))) === 0) return false;
+  }
+  return true;
+}
+
+function filterAdd(filter: EvictedAttemptFilter | undefined, id: string): EvictedAttemptFilter {
+  const [h1, h2] = hashPair(id);
+  let next: (Uint32Array | undefined)[] | null = null;
+  const copiedChunks = new Set<number>();
+
+  for (let i = 0; i < BLOOM_HASHES; i += 1) {
+    const bit = (h1 + Math.imul(i, h2)) & BLOOM_BIT_MASK;
+    const wordIndex = bit >>> 5;
+    const chunkIndex = wordIndex >>> 9;
+    const localWord = wordIndex & 511;
+    const mask = 1 << (bit & 31);
+
+    const source = next ?? filter;
+    const existingChunk = source?.[chunkIndex];
+    if (existingChunk && (existingChunk[localWord]! & mask) !== 0) continue;
+
+    if (!next) {
+      next = filter ? [...filter] : new Array<Uint32Array | undefined>(BLOOM_CHUNKS);
+    }
+    let chunk = next[chunkIndex];
+    if (!chunk) {
+      chunk = new Uint32Array(BLOOM_CHUNK_WORDS);
+      next[chunkIndex] = chunk;
+      copiedChunks.add(chunkIndex);
+    } else if (!copiedChunks.has(chunkIndex)) {
+      chunk = new Uint32Array(chunk);
+      next[chunkIndex] = chunk;
+      copiedChunks.add(chunkIndex);
+    }
+    chunk[localWord] = (chunk[localWord] ?? 0) | mask;
+  }
+
+  return next ?? filter ?? new Array<Uint32Array | undefined>(BLOOM_CHUNKS);
 }
 
 function attemptFromEvent(event: LiveEvent): FlowAttempt {
@@ -273,32 +504,58 @@ function insertBoundedAttempt(
   list: FlowAttempt[],
   attempt: FlowAttempt,
   omittedCount: number,
-): { items: FlowAttempt[]; omitted: number } {
+  evictedFilter: EvictedAttemptFilter | undefined,
+): { items: FlowAttempt[]; omitted: number; filter: EvictedAttemptFilter | undefined } {
   if (attempt.requestId && list.some((entry) => entry.requestId === attempt.requestId)) {
-    return { items: list, omitted: omittedCount };
+    return { items: list, omitted: omittedCount, filter: evictedFilter };
   }
 
   let insertAt = list.length;
-  while (insertAt > 0 && compareIso(attempt.at, list[insertAt - 1]!.at) < 0) {
+  while (insertAt > 0 && compareAttempts(attempt, list[insertAt - 1]!) < 0) {
     insertAt -= 1;
+  }
+
+  if (insertAt === 0 && list.length >= MAX_TRAIL_ATTEMPTS) {
+    if (attempt.requestId && filterHas(evictedFilter, attempt.requestId)) {
+      return { items: list, omitted: omittedCount, filter: evictedFilter };
+    }
+    const nextFilter = attempt.requestId ? filterAdd(evictedFilter, attempt.requestId) : evictedFilter;
+    return {
+      items: list,
+      omitted: omittedCount + 1,
+      filter: nextFilter,
+    };
   }
 
   const next = [...list.slice(0, insertAt), attempt, ...list.slice(insertAt)];
   if (next.length <= MAX_TRAIL_ATTEMPTS) {
-    return { items: next, omitted: omittedCount };
+    return { items: next, omitted: omittedCount, filter: evictedFilter };
   }
 
   const drop = next.length - MAX_TRAIL_ATTEMPTS;
+  let nextOmitted = omittedCount;
+  let nextFilter = evictedFilter;
+  for (let i = 0; i < drop; i += 1) {
+    const evicted = next[i]!;
+    if (!evicted.requestId) {
+      nextOmitted += 1;
+    } else if (!filterHas(nextFilter, evicted.requestId)) {
+      nextFilter = filterAdd(nextFilter, evicted.requestId);
+      nextOmitted += 1;
+    }
+  }
+
   return {
     items: next.slice(drop),
-    omitted: omittedCount + drop,
+    omitted: nextOmitted,
+    filter: nextFilter,
   };
 }
 
 function upsertTrailOrdered(trails: FlowTrail[], updated: FlowTrail): FlowTrail[] {
   const without = trails.filter((trail) => trail.key !== updated.key);
   let insertAt = 0;
-  while (insertAt < without.length && compareIso(without[insertAt]!.updatedAt, updated.updatedAt) > 0) {
+  while (insertAt < without.length && compareTrailsDesc(without[insertAt]!, updated) < 0) {
     insertAt += 1;
   }
   const next = [...without.slice(0, insertAt), updated, ...without.slice(insertAt)];
@@ -316,8 +573,10 @@ function upsertTrailOrdered(trails: FlowTrail[], updated: FlowTrail): FlowTrail[
  *   webhooks and polling or replayed signatures never show two settlements.
  * - `request` events without `offerId` (including aggregate-balance
  *   `allow_credit` debits) stay independent and are never attributed to an offer.
- * - Per-offer attempt lists are sorted chronologically and bounded to
- *   `MAX_TRAIL_ATTEMPTS` without ever dropping the settlement or latest status.
+ * - Per-offer attempt lists are sorted with a total deterministic order
+ *   (timestamp, then gateway-semantic type precedence, then stable IDs) and
+ *   bounded to `MAX_TRAIL_ATTEMPTS` with bounded-memory eviction deduplication
+ *   that never inflates omitted counts on replay.
  */
 export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTrail[] {
   const event = parseLiveEvent(rawEvent);
@@ -342,26 +601,35 @@ export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTr
     };
 
     if (existing) {
+      const nextIdentity = existing.identityId || event.identityId;
+      const nextStarted = earlierIso(existing.startedAt, event.at);
+      const nextUpdated = laterIso(existing.updatedAt, event.at);
       // Idempotency guard: if this offer already recorded a settlement, keep
-      // the chronologically earliest settlement instead of duplicating it.
+      // the earliest settlement by total deterministic order instead of duplicating it.
       if (existing.payment) {
-        if (compareIso(nextPayment.at, existing.payment.at) < 0) {
-          const updated: OfferFlowTrail = {
-            ...existing,
-            identityId: existing.identityId || event.identityId,
-            startedAt: earlierIso(existing.startedAt, event.at),
-            updatedAt: laterIso(existing.updatedAt, event.at),
-            payment: nextPayment,
-          };
-          return upsertTrailOrdered(trails, updated);
+        const keepNew = comparePayments(nextPayment, existing.payment) < 0;
+        if (
+          !keepNew &&
+          nextIdentity === existing.identityId &&
+          nextStarted === existing.startedAt &&
+          nextUpdated === existing.updatedAt
+        ) {
+          return trails;
         }
-        return trails;
+        const updated: OfferFlowTrail = {
+          ...existing,
+          identityId: nextIdentity,
+          startedAt: nextStarted,
+          updatedAt: nextUpdated,
+          payment: keepNew ? nextPayment : existing.payment,
+        };
+        return upsertTrailOrdered(trails, updated);
       }
       const updated: OfferFlowTrail = {
         ...existing,
-        identityId: existing.identityId || event.identityId,
-        startedAt: earlierIso(existing.startedAt, event.at),
-        updatedAt: laterIso(existing.updatedAt, event.at),
+        identityId: nextIdentity,
+        startedAt: nextStarted,
+        updatedAt: nextUpdated,
         payment: nextPayment,
       };
       return upsertTrailOrdered(trails, updated);
@@ -410,10 +678,13 @@ export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTr
     };
 
     if (decision === "payment_required") {
+      const sameId =
+        attempt.requestId !== "" &&
+        updated.initialRequest !== undefined &&
+        attempt.requestId === updated.initialRequest.requestId;
       const keepNewInitial =
         !updated.initialRequest ||
-        (attempt.requestId !== updated.initialRequest.requestId &&
-          compareIso(attempt.at, updated.initialRequest.at) < 0);
+        (!sameId && compareAttempts(attempt, updated.initialRequest) < 0);
       updated = {
         ...updated,
         initialRequest: keepNewInitial ? attempt : updated.initialRequest,
@@ -423,22 +694,26 @@ export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTr
         updated.refusals,
         attempt,
         updated.omittedRefusals ?? 0,
+        updated.refusalFilter,
       );
       updated = {
         ...updated,
         refusals: merged.items,
         ...(merged.omitted > 0 ? { omittedRefusals: merged.omitted } : {}),
+        ...(merged.filter ? { refusalFilter: merged.filter } : {}),
       };
     } else {
       const merged = insertBoundedAttempt(
         updated.servedRequests,
         attempt,
         updated.omittedServedRequests ?? 0,
+        updated.servedFilter,
       );
       updated = {
         ...updated,
         servedRequests: merged.items,
         ...(merged.omitted > 0 ? { omittedServedRequests: merged.omitted } : {}),
+        ...(merged.filter ? { servedFilter: merged.filter } : {}),
       };
     }
     return upsertTrailOrdered(trails, updated);
@@ -471,14 +746,14 @@ export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTr
 function latestAttempt(list: FlowAttempt[]): FlowAttempt | undefined {
   let latest: FlowAttempt | undefined;
   for (const item of list) {
-    if (!latest || compareIso(item.at, latest.at) >= 0) {
+    if (!latest || compareAttempts(item, latest) > 0) {
       latest = item;
     }
   }
   return latest;
 }
 
-/** Derive the current lifecycle status of an offer trail solely from temporal event order. */
+/** Derive the current lifecycle status of an offer trail from deterministic event order. */
 export function deriveOfferStatus(trail: OfferFlowTrail): OfferTrailStatus {
   const lastServed = latestAttempt(trail.servedRequests);
   if (lastServed?.decision === "refunded") return "refunded";
