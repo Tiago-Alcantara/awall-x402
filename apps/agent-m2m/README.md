@@ -206,8 +206,9 @@ O que foi escrito aqui porque os pacotes não cobrem:
   precisar de uma chamada extra ao RPC. A expiração que vale é a que o pacote
   calcula ao assinar.
 - **Setup da testnet.** Não há nada nos pacotes `@x402/*` para friendbot ou
-  trustline; `src/testnet.ts` e `src/horizon.ts` fazem isso sobre o
-  `@stellar/stellar-sdk`.
+  trustline; `@awall/testnet` cria e financia a conta em XLM sobre o
+  `@stellar/stellar-sdk`, e `src/testnet.ts` adiciona a etapa de USDC
+  (trustline) que só o setup local precisa.
 
 ## Testes
 

@@ -8,7 +8,7 @@ import {
   TransactionBuilder,
   Keypair,
 } from "@stellar/stellar-sdk";
-import type { StellarTestnet, TestnetBalance } from "./testnet.js";
+import type { StellarTestnet, TestnetBalance, UsdcTrustline } from "./types.js";
 
 /** Cap on the fee we are willing to bid for the trustline, in stroops. */
 const MAX_FEE_STROOPS = 100_000;
@@ -17,8 +17,11 @@ const MAX_FEE_STROOPS = 100_000;
 export type HorizonTestnetOptions = {
   horizonUrl: string;
   friendbotUrl: string;
-  /** Classic issuer of the USDC asset. */
-  usdcIssuer: string;
+  /**
+   * Classic issuer of the USDC asset. Required only to compose the
+   * {@link UsdcTrustline} capability; omit it on an XLM-only setup.
+   */
+  usdcIssuer?: string;
   /** Network passphrase to sign with. */
   networkPassphrase?: string;
 };
@@ -26,15 +29,22 @@ export type HorizonTestnetOptions = {
 /**
  * The real testnet, over Horizon and friendbot.
  *
- * @param options - Endpoints and the USDC issuer.
+ * Without `usdcIssuer` the adapter covers only the XLM lifecycle — query,
+ * fund, read — and does not even build the USDC asset. Passing the issuer
+ * composes the trustline capability the agent's local setup drives.
+ *
+ * @param options - Endpoints and, for the USDC capability, the issuer.
  * @returns An implementation of the network interface the setup uses.
  */
-export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTestnet {
+export function createHorizonTestnet(
+  options: HorizonTestnetOptions & { usdcIssuer: string },
+): StellarTestnet & UsdcTrustline;
+export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTestnet;
+export function createHorizonTestnet(options: HorizonTestnetOptions) {
   const server = new Horizon.Server(options.horizonUrl);
-  const usdc = new Asset("USDC", options.usdcIssuer);
   const networkPassphrase = options.networkPassphrase ?? Networks.TESTNET;
 
-  return {
+  const testnet: StellarTestnet = {
     loadBalances: async address => {
       try {
         const account = await server.loadAccount(address);
@@ -55,7 +65,13 @@ export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTes
         );
       }
     },
+  };
 
+  if (options.usdcIssuer === undefined) return testnet;
+
+  const usdc = new Asset("USDC", options.usdcIssuer);
+  const withTrustline: StellarTestnet & UsdcTrustline = {
+    ...testnet,
     addTrustline: async secret => {
       const keypair = Keypair.fromSecret(secret);
       const account = await server.loadAccount(keypair.publicKey());
@@ -70,6 +86,7 @@ export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTes
       await server.submitTransaction(transaction);
     },
   };
+  return withTrustline;
 }
 
 /**
@@ -81,7 +98,9 @@ export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTes
 async function bidFee(server: Horizon.Server): Promise<string> {
   try {
     const stats = await server.feeStats();
-    return String(Math.min(Number(stats.fee_charged.p90), MAX_FEE_STROOPS));
+    const p90 = BigInt(stats.fee_charged.p90);
+    const cap = BigInt(MAX_FEE_STROOPS);
+    return (p90 < cap ? p90 : cap).toString();
   } catch {
     return BASE_FEE;
   }

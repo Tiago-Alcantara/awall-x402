@@ -1,42 +1,18 @@
 /**
- * Testnet account preparation, with the network behind an interface.
+ * USDC-specific testnet preparation, on top of the shared account helpers.
  *
  * The USDC of Stellar testnet is a Stellar Asset Contract wrapping a classic
  * asset, so holding it needs a classic trustline to the issuer. A missing
  * trustline is the quietest way for the paid flow to fail, which is why this
  * module exists and why it reports the trustline explicitly.
  */
-
-/** One balance line of a classic account. */
-export type TestnetBalance = {
-  /** `"native"` for XLM, `credit_alphanum4`/`credit_alphanum12` otherwise. */
-  assetType: string;
-  assetCode?: string;
-  assetIssuer?: string;
-  /** Balance as a decimal string, as Horizon reports it. */
-  balance: string;
-};
-
-/** The network operations the setup needs. */
-export type StellarTestnet = {
-  /**
-   * @param address - Account to read.
-   * @returns Its balances, or `undefined` when the account does not exist.
-   */
-  loadBalances(address: string): Promise<TestnetBalance[] | undefined>;
-  /**
-   * Create and fund the account with testnet XLM (friendbot).
-   *
-   * @param address - Account to fund.
-   */
-  fund(address: string): Promise<void>;
-  /**
-   * Submit a `changeTrust` operation for USDC, signed by the account itself.
-   *
-   * @param secret - Secret key of the account.
-   */
-  addTrustline(secret: string): Promise<void>;
-};
+import {
+  fundAccount,
+  xlmBalance,
+  type StellarTestnet,
+  type TestnetBalance,
+  type UsdcTrustline,
+} from "@awall/testnet";
 
 /** What the setup found and did for one account. */
 export type AccountReport = {
@@ -72,12 +48,11 @@ export function summarizeBalances(
   balances: TestnetBalance[],
   issuer: string,
 ): BalanceSummary {
-  const native = balances.find(balance => balance.assetType === "native");
   const usdc = balances.find(
     balance => balance.assetCode === "USDC" && balance.assetIssuer === issuer,
   );
   return {
-    xlm: native?.balance ?? "0",
+    xlm: xlmBalance(balances),
     usdc: usdc?.balance ?? "0",
     hasTrustline: usdc !== undefined,
   };
@@ -87,7 +62,7 @@ export function summarizeBalances(
  * Bring one account to the state the paid flow needs: funded, with a USDC
  * trustline, and reported.
  *
- * @param network - Injected network operations.
+ * @param network - Injected network operations, with the trustline capability.
  * @param account - Which account to prepare.
  * @param account.label - Human label for the report.
  * @param account.address - Public key of the account.
@@ -97,22 +72,12 @@ export function summarizeBalances(
  * @throws When the account is still missing after funding it.
  */
 export async function prepareAccount(
-  network: StellarTestnet,
+  network: StellarTestnet & UsdcTrustline,
   account: { label: string; address: string; secret: string; issuer: string },
 ): Promise<AccountReport> {
-  let balances = await network.loadBalances(account.address);
-  let created = false;
+  const funded = await fundAccount(network, account.address);
 
-  if (balances === undefined) {
-    await network.fund(account.address);
-    balances = await network.loadBalances(account.address);
-    created = true;
-    if (balances === undefined) {
-      throw new Error(`${account.address} is still missing after friendbot funded it`);
-    }
-  }
-
-  let summary = summarizeBalances(balances, account.issuer);
+  let summary = summarizeBalances(funded.balances, account.issuer);
   let trustlineAdded = false;
 
   if (!summary.hasTrustline) {
@@ -131,15 +96,7 @@ export async function prepareAccount(
     xlm: summary.xlm,
     usdc: summary.usdc,
     hasTrustline: summary.hasTrustline,
-    created,
+    created: funded.created,
     trustlineAdded,
   };
-}
-
-/**
- * @param balance - Balance as a decimal string.
- * @returns Whether the balance is zero.
- */
-export function isZero(balance: string): boolean {
-  return /^0(\.0*)?$/.test(balance.trim());
 }

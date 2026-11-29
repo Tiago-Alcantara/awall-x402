@@ -190,6 +190,9 @@ importers:
 
   apps/agent-m2m:
     dependencies:
+      '@awall/testnet':
+        specifier: workspace:*
+        version: link:../../packages/testnet
       '@stellar/stellar-sdk':
         specifier: ^16.4.1
         version: 16.4.1(debug@4.4.3)
@@ -347,6 +350,16 @@ importers:
       '@x402/core':
         specifier: ^2.31.0
         version: 2.31.0
+    devDependencies:
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@24.19.4)
+
+  packages/testnet:
+    dependencies:
+      '@stellar/stellar-sdk':
+        specifier: ^16.4.1
+        version: 16.4.1(debug@4.4.3)
     devDependencies:
       vitest:
         specifier: ^2.1.0
