@@ -18,6 +18,8 @@ import http2 from "node:http2";
 
 const port = Number(process.argv[2] ?? "8443");
 const LIMIT = 1024; // must match AWALL_MAX_BODY_BYTES in edge-upload-proof.sh
+// Any route whose body the gateway reads; the proof stack serves /v1/echo.
+const PATH = process.env.PROBE_PATH ?? "/v1/echo";
 
 const results = [];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -31,7 +33,7 @@ async function raceUpload(headers, pump, timeoutMs) {
   const session = http2.connect(`https://127.0.0.1:${port}`, { rejectUnauthorized: false });
   session.on("error", () => {});
   const started = Date.now();
-  const stream = session.request({ ":method": "POST", ":path": "/v1/echo", ...headers }, { endStream: false });
+  const stream = session.request({ ":method": "POST", ":path": PATH, ...headers }, { endStream: false });
   stream.on("error", () => {});
   let status = null;
   let stop = false;

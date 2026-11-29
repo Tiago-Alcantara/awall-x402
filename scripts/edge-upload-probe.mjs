@@ -14,6 +14,8 @@ import net from "node:net";
 
 const port = Number(process.argv[2] ?? "8480");
 const LIMIT = 1024; // must match AWALL_MAX_BODY_BYTES in the .sh
+// Any route whose body the gateway reads; the proof stack serves /v1/echo.
+const PATH = process.env.PROBE_PATH ?? "/v1/echo";
 
 const results = [];
 
@@ -67,7 +69,7 @@ function connect() {
   });
 }
 
-const CHUNK_HEAD = `POST /v1/echo HTTP/1.1\r\nHost: edge.test\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n`;
+const CHUNK_HEAD = `POST ${PATH} HTTP/1.1\r\nHost: edge.test\r\nTransfer-Encoding: chunked\r\nContent-Type: application/octet-stream\r\n\r\n`;
 
 // 1. A declared Content-Length over the edge limit: the 413 has to arrive
 //    while the declared body is still almost entirely unsent.
@@ -80,7 +82,7 @@ async function probeDeclared() {
       async () => {
         await write(
           sock,
-          `POST /v1/echo HTTP/1.1\r\nHost: edge.test\r\nContent-Length: ${declared}\r\nContent-Type: application/octet-stream\r\n\r\n`,
+          `POST ${PATH} HTTP/1.1\r\nHost: edge.test\r\nContent-Length: ${declared}\r\nContent-Type: application/octet-stream\r\n\r\n`,
         );
         // One 64 KiB slice, then keep the upload open: ~99% of the declared
         // body is still unsent, so any status now is mid-upload.
