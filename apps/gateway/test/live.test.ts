@@ -710,9 +710,11 @@ describe("live event correlation", () => {
   it("publishes a generic route label when no policy route matched", async () => {
     const db = await createTestDb();
     const { bus, events } = tap();
+    // `charge`, not `free`: a free route is served before PAYMENT-SIGNATURE
+    // is read (#61), so only a charged unmatched path can produce a refusal.
     const open = policySchema.parse({
       ...policyInput,
-      defaults: { unmatched: "free", credits: 1 },
+      defaults: { unmatched: "charge", credits: 1 },
     });
     const app = createApp(config, open, { db, bus });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
