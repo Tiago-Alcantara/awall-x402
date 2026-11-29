@@ -412,16 +412,26 @@ idempotência (`tx_hash`, `pix:<chargeId>`) decide.
 Três estados que não se confundem:
 
 - **Pendência**: `settlement_pending` é um `request` de decisão
-  `payment_refused` com `errorReason: "settlement_pending"` — o pagamento
-  existe como `pending` na tela Pagamentos, mas nenhum `payment` saiu e nenhum
-  crédito caiu.
-- **Recusa**: toda tentativa cujo `PAYMENT-SIGNATURE` é rejeitado gera um
-  `request` de decisão `payment_refused`, com `errorReason` (ex.:
+  `payment_refused` com `errorReason: "settlement_pending"` — nenhum `payment`
+  saiu e nenhum crédito caiu. O pagamento aparece como `pending` na tela
+  Pagamentos **somente quando a resposta do facilitador é reconciliável**, isto
+  é, traz o hash da transação; um `settlement_pending` sem hash é só recusa e
+  não grava linha de pagamento.
+- **Recusa**: toda tentativa cujo `PAYMENT-SIGNATURE` é rejeitado — na rota
+  protegida ou no `POST /awall/offers/:id/pay` do checkout — gera um `request`
+  de decisão `payment_refused`, com `errorReason` (ex.:
   `invalid_payment_requirements`) e `offerId` quando o payload nomeava uma
   offer. É publicado no stream mas não gravado em `usage_events`, que conta só
-  requisições atendidas.
+  requisições atendidas. O `offerId` é sempre o id canônico de uma offer que
+  existe no banco: um id que o cliente inventou e não resolve para nenhuma
+  offer não é publicado. O `errorReason` é sempre um código do catálogo
+  conhecido (`KNOWN_ERROR_REASONS` do `@awall/settlement`): texto livre que o
+  facilitador devolver é mapeado para `unexpected_verify_error` ou
+  `unexpected_settle_error`, e o corpo cru continua só em
+  `payments.settle_response`.
 - **Estorno**: origin 5xx ou inalcançável gera `request` de decisão
-  `refunded`, com `credits: 0` — é o estorno efetivado, não um pedido de
+  `refunded`, com `credits: 0`. O evento sai **depois** do lançamento de
+  estorno existir no `credit_ledger` — é o estorno efetivado, não um pedido de
   estorno.
 
 Nenhum evento carrega chave de API, segredo, corpo de requisição ou dado
