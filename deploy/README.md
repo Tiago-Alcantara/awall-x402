@@ -154,5 +154,18 @@ environment. Both files are copied into the image (`COPY . .` in the
 One caveat: a policy applied from the console is stored in Postgres and wins
 over `AWALL_POLICY` at boot — the file is only the fallback when no override
 exists. On a reused database volume the playground can come up under an older
-policy than the one compose names; check `GET /awall/policy` (`source` tells
-`yaml` or `override`) and reset the volume or reapply the file when in doubt.
+policy than the one compose names. Check the **effective** policy, not just
+the filename: `GET /awall/policy` (with the admin token) returns `source`
+(`yaml` or `override`) and the document in force — confirm
+`policy.payment.exact_assets` is `["xlm"]` and `policy.free_tier.credits` is
+`1` before pointing a reviewer at it:
+
+```bash
+curl -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" \
+  http://localhost/awall/policy | jq '.source, .policy.payment, .policy.free_tier'
+```
+
+To reapply a policy, run it through the configuration flow — `PUT
+/awall/policy` with the document as JSON, or the console's policy screen —
+which stores it as the new active version, instead of relying on the volume
+or the file alone.
