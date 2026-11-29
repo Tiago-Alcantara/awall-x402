@@ -65,6 +65,11 @@ inteiro também roda de uma vez:
 ./scripts/demo.sh
 ```
 
+Contra um deploy já de pé, `./scripts/playground.sh` faz o mesmo ciclo pela URL
+pública: lê `AWALL_BASE_URL`, `AWALL_ADMIN_TOKEN` e `STELLAR_SECRET` do
+ambiente, paga uma offer em XLM de testnet e acompanha uma offer no trilho Pix
+assistido.
+
 O console do operador entra com usuário e senha em `http://localhost:4179/console/login`.
 O primeiro usuário vem de um script, que lê a senha da entrada padrão:
 
