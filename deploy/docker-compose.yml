@@ -50,6 +50,8 @@ services:
       STELLAR_ASSET: ${STELLAR_ASSET:-}
       X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-}
       AWALL_ADMIN_TOKEN: ${AWALL_ADMIN_TOKEN:-}
+      # 1 makes the control plane read-only: for a published demo credential.
+      AWALL_READONLY_CONTROL: ${AWALL_READONLY_CONTROL:-}
       AWALL_TRUST_PROXY: "1"
       AWALL_CONSOLE_ORIGIN: ${AWALL_CONSOLE_ORIGIN:-http://localhost}
       AWALL_PUBLIC_BASE_URL: ${AWALL_PUBLIC_BASE_URL:-http://localhost}

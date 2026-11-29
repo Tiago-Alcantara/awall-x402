@@ -78,16 +78,29 @@ export async function admin(path: string, init: RequestInit = {}): Promise<Respo
 export type ConsoleUser = { id: string; username: string };
 
 /**
- * Who the current session belongs to.
+ * What `GET /awall/auth/me` says about the session.
  *
- * @returns The user, or `null` when there is no session - including when the
- *   caller is holding the admin token instead, which names nobody.
+ * `user` is null for the bearer token, which names nobody. `readOnlyControl`
+ * mirrors `AWALL_READONLY_CONTROL` on the gateway: when it is set the
+ * administrative writes answer 403, so the console hides the buttons that
+ * would only fail.
  */
-export async function whoami(): Promise<ConsoleUser | null> {
+export type ControlSession = { user: ConsoleUser | null; readOnlyControl: boolean };
+
+/**
+ * Who the current session belongs to, and whether the control plane refuses
+ * writes.
+ *
+ * @returns The session report, or `null` when there is no session at all.
+ */
+export async function whoami(): Promise<ControlSession | null> {
   const response = await admin("/awall/auth/me");
   if (!response.ok) return null;
-  const body = (await response.json().catch(() => ({}))) as { user?: ConsoleUser | null };
-  return body.user ?? null;
+  const body = (await response.json().catch(() => ({}))) as {
+    user?: ConsoleUser | null;
+    readOnlyControl?: boolean;
+  };
+  return { user: body.user ?? null, readOnlyControl: body.readOnlyControl === true };
 }
 
 /**

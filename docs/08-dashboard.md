@@ -195,7 +195,7 @@ Endpoints de leitura do console, todos sob o prefixo de controle:
 | --- | --- |
 | `POST /awall/auth/login` | sem autenticação: recebe `username` e `password`, devolve cookie de sessão |
 | `POST /awall/auth/logout` | revoga a sessão atual e limpa o cookie |
-| `GET /awall/auth/me` | o usuário da sessão, ou `{"auth":"bearer","user":null}` |
+| `GET /awall/auth/me` | o usuário da sessão, ou `{"auth":"bearer","user":null}`; `readOnlyControl` diz se o plano de controle está em leitura |
 | `POST /awall/stats/stream-ticket` | ticket de uso único para abrir o SSE |
 | `GET /awall/stats/stream?ticket=` | SSE com um evento por requisição e por pagamento |
 | `GET /awall/stats/summary?window=1h` | contadores, receita por trilho, requisições recuperadas |
@@ -206,6 +206,7 @@ Endpoints de leitura do console, todos sob o prefixo de controle:
 | `GET /awall/policy` | política efetiva, com a origem de cada valor (YAML ou override) |
 | `GET /awall/health/checks` | resultado das checagens da tela Saúde |
 | `PUT /awall/policy` | **fase 2**: aplica uma nova versão da política |
+| `POST /awall/maintenance/purge` | apaga os eventos brutos fora da retenção de 7 dias |
 
 ### Login de console: sessão em cookie
 
@@ -339,6 +340,15 @@ Formato do evento SSE (estável, porque o console depende dele):
   de checkout consultam. Ele devolve só status e créditos creditados, nunca dados
   da identidade.
 - CORS com allowlist de origens em `AWALL_CONSOLE_ORIGIN`, nunca `*`.
+- `AWALL_READONLY_CONTROL=1` coloca o plano de controle em leitura: `PUT
+  /awall/policy` e `POST /awall/maintenance/purge` respondem `403
+  {"error":"control_plane_readonly"}` para sessão e bearer, antes de ler o
+  corpo — a resposta é idêntica para um corpo válido e um inválido. Login,
+  logout, ticket de SSE e todas as leituras continuam funcionando. É o modo do
+  playground público: a credencial de demonstração publicada assiste ao
+  dashboard sem poder mudar preço nem apagar eventos. `GET /awall/auth/me`
+  devolve `readOnlyControl` e o console esconde o botão de aplicar política
+  quando ele vem ligado.
 - O prefixo `/awall` é **reservado**: o proxy nunca o encaminha para a origin. Se
   a API protegida já usa esse caminho, mude o prefixo em `AWALL_CONTROL_PREFIX`.
 - Recomendado em produção: servir o plano de controle numa porta separada

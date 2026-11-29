@@ -331,7 +331,7 @@ describe("admin token with login present", () => {
     const me = await app.request("/awall/auth/me", {
       headers: { authorization: "Bearer admin-secret" },
     });
-    expect(await me.json()).toEqual({ auth: "bearer", user: null });
+    expect(await me.json()).toEqual({ auth: "bearer", user: null, readOnlyControl: false });
 
     const wrong = await app.request("/awall/stats/summary", {
       headers: { authorization: "Bearer not-the-token" },

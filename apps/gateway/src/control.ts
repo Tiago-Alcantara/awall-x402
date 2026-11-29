@@ -332,11 +332,18 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
 
   app.get(`${prefix}/auth/me`, (c) => {
     const session = c.get("consoleSession");
-    if (!session) return c.json({ auth: "bearer", user: null });
+    if (!session) {
+      return c.json({
+        auth: "bearer",
+        user: null,
+        readOnlyControl: deps.config.readOnlyControl,
+      });
+    }
     return c.json({
       auth: "session",
       user: { id: session.userId, username: session.username },
       expiresAt: session.expiresAt.toISOString(),
+      readOnlyControl: deps.config.readOnlyControl,
     });
   });
 
@@ -418,6 +425,9 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
   });
 
   app.post(`${prefix}/maintenance/purge`, async (c) => {
+    if (deps.config.readOnlyControl) {
+      return c.json({ error: "control_plane_readonly" }, 403);
+    }
     const olderThan = new Date(Date.now() - deps.config.usageRetentionMs);
     const deleted = await purgeUsageEvents(deps.db, olderThan);
     await writeAdminAudit(deps.db, {
@@ -505,6 +515,12 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
   });
 
   app.put(`${prefix}/policy`, async (c) => {
+    // Refused before the body is even read: the 403 must be identical whether
+    // or not the payload would have parsed, or the answer leaks validity to
+    // whoever holds only the published demo credential.
+    if (deps.config.readOnlyControl) {
+      return c.json({ error: "control_plane_readonly" }, 403);
+    }
     const body = await c.req.json().catch(() => null);
     const parsed = policySchema.safeParse(body);
     if (!parsed.success) {
