@@ -1,11 +1,29 @@
 # Public edge for a single host.
 # The gateway keeps /awall for itself. Everything else is the protected API,
-# except the console paths, which stay on the static app.
+# except the landing, the documentation and the console paths, which stay on
+# the static app.
 #
 # {$AWALL_DOMAIN::80} is the site address: a hostname gives automatic HTTPS,
 # with Caddy obtaining and renewing the certificate, and the default `:80`
 # serves plain HTTP for a local run. Set AWALL_DOMAIN to the public name.
 {$AWALL_DOMAIN::80} {
+	# The landing page is a second entry of the console build (landing.html).
+	# The root and /landing are rewritten to it before the request reaches the
+	# static server, the same mapping apps/console/vercel.json applies on
+	# Vercel.
+	handle / {
+		rewrite * /landing.html
+		reverse_proxy console:4179
+	}
+	handle /landing* {
+		rewrite * /landing.html
+		reverse_proxy console:4179
+	}
+	# The technical documentation is its own app (apps/landing), embedded in
+	# the console bundle under /documentacao/ at build time.
+	handle /documentacao* {
+		reverse_proxy console:4179
+	}
 	handle /awall/* {
 		reverse_proxy gateway:8402
 	}
@@ -13,9 +31,6 @@
 		reverse_proxy console:4179
 	}
 	handle /login {
-		reverse_proxy console:4179
-	}
-	handle /landing {
 		reverse_proxy console:4179
 	}
 	handle /live* {
@@ -39,15 +54,12 @@
 	handle /health {
 		reverse_proxy console:4179
 	}
-	# The console is served from the root, and its bundle asks for
-	# /assets/* and /favicon.ico from the same origin.
+	# The console bundle asks for /assets/* and the favicons from the same
+	# origin.
 	handle /assets/* {
 		reverse_proxy console:4179
 	}
-	handle /favicon.ico {
-		reverse_proxy console:4179
-	}
-	handle / {
+	handle /favicon* {
 		reverse_proxy console:4179
 	}
 	handle {
