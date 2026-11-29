@@ -1,0 +1,143 @@
+# The same stack as docker-compose.yml, adjusted to run behind the Traefik
+# proxy that Coolify already keeps on the VPS.
+#
+# On a plain host, docker-compose.yml is the right file: Caddy is the edge,
+# publishes 80 and 443 and obtains the certificate itself when AWALL_DOMAIN
+# is set. On a Coolify VPS those ports belong to Coolify's Traefik, which
+# also terminates TLS, so this file differs in five ways:
+#
+#   - `caddy` publishes no ports. It listens on :80 inside the compose
+#     network, and the domain configured for it in Coolify is what routes the
+#     public traffic in.
+#   - AWALL_DOMAIN is pinned to `:80` so Caddy serves plain HTTP and never
+#     tries ACME on ports it does not own, even if AWALL_DOMAIN is set in the
+#     environment. TLS is Traefik's job.
+#   - Caddy runs Caddyfile.coolify, which trusts the X-Forwarded-* headers of
+#     the private Docker ranges, so the client IP and the original HTTPS
+#     scheme survive the Traefik -> Caddy -> gateway chain.
+#   - The caddy-data and caddy-config volumes are gone: with no certificates
+#     to obtain there is nothing to persist.
+#   - POSTGRES_PASSWORD has no fallback: a public deploy names its own
+#     credential, and `docker compose config` fails when it is missing.
+#
+# Use docker-compose.yml when Caddy is the public edge; use this file when
+# Coolify (or another TLS-terminating proxy) is. Everything here reads from
+# the environment, so no secret lives in this file. See deploy/README.md for
+# the checklist.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-awall}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required on a public deploy; see deploy/README.md}
+      POSTGRES_DB: ${POSTGRES_DB:-awall}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      # The gateway applies migrations at boot, so it must not start before
+      # Postgres answers.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-awall} -d ${POSTGRES_DB:-awall}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  origin:
+    # Stand-in for the protected API. Point `AWALL_ORIGIN` at the real one and
+    # drop this service.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["pnpm", "--filter", "@awall/origin-demo", "start"]
+    environment:
+      ORIGIN_PORT: "8787"
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    environment:
+      AWALL_PORT: "8402"
+      # The playground deployment sets AWALL_POLICY=/app/awall.playground.yaml;
+      # see README.md ("Which policy each environment uses").
+      AWALL_POLICY: ${AWALL_POLICY:-/app/awall.yaml}
+      # The policy file names a localhost port, which is not where the
+      # application lives inside this network.
+      AWALL_ORIGIN: ${AWALL_ORIGIN:-http://origin:8787}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-awall}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required on a public deploy; see deploy/README.md}@db:5432/${POSTGRES_DB:-awall}}
+      STELLAR_NETWORK: ${STELLAR_NETWORK:-stellar:testnet}
+      STELLAR_PAY_TO: ${STELLAR_PAY_TO:-}
+      STELLAR_ASSET: ${STELLAR_ASSET:-}
+      X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-}
+      # Only read by POST /awall/playground/wallet. The bare name passes the
+      # variable through when it is set and leaves it unset when it is not -
+      # an empty value would defeat the gateway's testnet default.
+      STELLAR_HORIZON_URL:
+      STELLAR_FRIENDBOT_URL:
+      AWALL_ADMIN_TOKEN: ${AWALL_ADMIN_TOKEN:-}
+      # 1 makes the control plane read-only: for a published demo credential.
+      AWALL_READONLY_CONTROL: ${AWALL_READONLY_CONTROL:-}
+      # Caddy is the only thing in front of the gateway, and it preserves the
+      # chain Traefik started: X-Forwarded-For carries the client IP and
+      # X-Forwarded-Proto carries the original scheme, which is what lets the
+      # session cookie be marked Secure.
+      AWALL_TRUST_PROXY: "1"
+      # The public URLs have no local default here: fill them with the FQDN
+      # assigned in Coolify. VITE_AWALL_URL stays empty on purpose - empty
+      # means same-origin, which is what a single host gives the console.
+      AWALL_CONSOLE_ORIGIN: ${AWALL_CONSOLE_ORIGIN:-}
+      AWALL_PUBLIC_BASE_URL: ${AWALL_PUBLIC_BASE_URL:-}
+      AWALL_CHECKOUT_BASE_URL: ${AWALL_CHECKOUT_BASE_URL:-}
+      REDIS_URL: ${REDIS_URL:-}
+      ABACATEPAY_API_KEY: ${ABACATEPAY_API_KEY:-}
+      ABACATEPAY_WEBHOOK_SECRET: ${ABACATEPAY_WEBHOOK_SECRET:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      origin:
+        condition: service_started
+
+  console:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    # The console is a static bundle Caddy serves from the console-dist
+    # volume: this service builds it and exits. The URL is baked in at build
+    # time, so it is built here and not in the image.
+    command:
+      [
+        "sh",
+        "-c",
+        "pnpm --filter @awall/console build && find /srv/console -mindepth 1 -delete && cp -r apps/console/dist/. /srv/console/",
+      ]
+    volumes:
+      - console-dist:/srv/console
+    environment:
+      # Empty means the console calls the gateway on its own origin, which is
+      # what a single host gives it.
+      VITE_AWALL_URL: ${VITE_AWALL_URL:-}
+      # Both set fills the login form in. See deploy/README.md.
+      VITE_DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
+      VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
+
+  caddy:
+    image: caddy:2
+    # No ports: the Coolify proxy is the public edge and routes the domain to
+    # this service on the compose network, port 80.
+    environment:
+      # `:80` serves plain HTTP no matter what the environment carries. A
+      # hostname here would make Caddy try ACME on ports Traefik owns.
+      AWALL_DOMAIN: ":80"
+    volumes:
+      - ./Caddyfile.coolify:/etc/caddy/Caddyfile:ro
+      - ./Caddyfile:/etc/caddy/site.caddy:ro
+      - console-dist:/srv/console:ro
+    depends_on:
+      gateway:
+        condition: service_started
+      # The volume has to hold the bundle before Caddy can serve it.
+      console:
+        condition: service_completed_successfully
+
+volumes:
+  db:
+  console-dist:

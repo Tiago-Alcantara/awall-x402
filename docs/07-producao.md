@@ -226,8 +226,17 @@ Duas coisas que o arquivo resolve e que a execução provou:
   depois de `docker compose restart gateway`, que é o teste que distingue
   Postgres de PGlite.
 
+`deploy/docker-compose.coolify.yml` é a mesma pilha para uma VPS que já tem
+Coolify: o Traefik dele é dono de 80 e 443 e termina o TLS, então o `caddy`
+não publica porta nenhuma, o `AWALL_DOMAIN` fica preso em `:80` (o Caddy não
+tenta ACME) e o `deploy/Caddyfile.coolify` — que importa a tabela de rotas
+compartilhada — marca as faixas privadas do Docker como proxies confiáveis.
+Sem isso, o Caddy sobrescreveria o `X-Forwarded-Proto` com `http` (o cookie de
+sessão perderia o `Secure`) e o `X-Forwarded-For` colapsaria todo cliente no
+endereço do proxy.
+
 O passo a passo, com a lista do que configurar antes de chamar de produção,
-está em `deploy/README.md`.
+está em `deploy/README.md` — inclusive a seção "Deploy on Coolify".
 
 ## Estado, réplicas e latência
 
