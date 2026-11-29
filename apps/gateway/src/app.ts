@@ -479,7 +479,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         msg: "request body refused",
         identityId: identity.id,
         error: bodyRead.error,
-        route: decision.route?.match ?? "unmatched",
+        route: routeLabel,
       });
       return c.json({ error: bodyRead.error }, bodyRead.status);
     }
