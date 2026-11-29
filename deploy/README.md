@@ -121,7 +121,7 @@ below with `<fqdn>` is the domain assigned to `caddy`.
 | `AWALL_CHECKOUT_BASE_URL` | `https://<fqdn>` | where `extra.checkoutUrl` in the 402 points |
 | `AWALL_CONSOLE_ORIGIN` | `https://<fqdn>` | CORS allowlist for the control plane |
 | `VITE_AWALL_URL` | leave empty | empty means the console calls the gateway on its own origin |
-| `POSTGRES_PASSWORD` | long random value | the `awall` default is for local runs |
+| `POSTGRES_PASSWORD` | long random value | **required**: the compose file has no fallback here, and `docker compose config` fails without it |
 | `STELLAR_PAY_TO` | receiving account | needs the USDC trustline already created |
 | `STELLAR_NETWORK` | `stellar:testnet` or `stellar:pubnet` | pubnet also requires `STELLAR_ASSET` and `X402_FACILITATOR_URL`, or the gateway refuses to start |
 | `ABACATEPAY_API_KEY` | from AbacatePay | Pix rail; empty disables it |

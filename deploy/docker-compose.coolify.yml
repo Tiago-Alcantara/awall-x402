@@ -4,7 +4,7 @@
 # On a plain host, docker-compose.yml is the right file: Caddy is the edge,
 # publishes 80 and 443 and obtains the certificate itself when AWALL_DOMAIN
 # is set. On a Coolify VPS those ports belong to Coolify's Traefik, which
-# also terminates TLS, so this file differs in four ways:
+# also terminates TLS, so this file differs in five ways:
 #
 #   - `caddy` publishes no ports. It listens on :80 inside the compose
 #     network, and the domain configured for it in Coolify is what routes the
@@ -17,6 +17,8 @@
 #     scheme survive the Traefik -> Caddy -> gateway chain.
 #   - The caddy-data and caddy-config volumes are gone: with no certificates
 #     to obtain there is nothing to persist.
+#   - POSTGRES_PASSWORD has no fallback: a public deploy names its own
+#     credential, and `docker compose config` fails when it is missing.
 #
 # Use docker-compose.yml when Caddy is the public edge; use this file when
 # Coolify (or another TLS-terminating proxy) is. Everything here reads from
@@ -27,7 +29,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-awall}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-awall}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required on a public deploy; see deploy/README.md}
       POSTGRES_DB: ${POSTGRES_DB:-awall}
     volumes:
       - db:/var/lib/postgresql/data
@@ -59,7 +61,7 @@ services:
       # The policy file names a localhost port, which is not where the
       # application lives inside this network.
       AWALL_ORIGIN: ${AWALL_ORIGIN:-http://origin:8787}
-      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-awall}:${POSTGRES_PASSWORD:-awall}@db:5432/${POSTGRES_DB:-awall}}
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-awall}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required on a public deploy; see deploy/README.md}@db:5432/${POSTGRES_DB:-awall}}
       STELLAR_NETWORK: ${STELLAR_NETWORK:-stellar:testnet}
       STELLAR_PAY_TO: ${STELLAR_PAY_TO:-}
       STELLAR_ASSET: ${STELLAR_ASSET:-}
