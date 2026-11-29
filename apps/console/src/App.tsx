@@ -58,6 +58,8 @@ export function App() {
   const [location, setLocation] = useState<Location>(readLocation);
   /** `undefined` while the session is still being checked. */
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
+  /** `AWALL_READONLY_CONTROL` on the gateway: admin writes answer 403. */
+  const [readOnlyControl, setReadOnlyControl] = useState(false);
 
   useEffect(() => {
     const sync = () => setLocation(readLocation());
@@ -71,8 +73,10 @@ export function App() {
     // The checkout is public and has no session to ask about.
     if (checkout) return;
     let cancelled = false;
-    void whoami().then((found) => {
-      if (!cancelled) setUser(found);
+    void whoami().then((me) => {
+      if (cancelled) return;
+      setUser(me?.user ?? null);
+      setReadOnlyControl(me?.readOnlyControl ?? false);
     });
     return () => {
       cancelled = true;
@@ -139,7 +143,7 @@ export function App() {
         {location.tab === "identities" && <Identities />}
         {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
         {location.tab === "payments" && <Payments />}
-        {location.tab === "policy" && <Policy />}
+        {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
         {location.tab === "health" && <Health />}
       </main>
     </div>
@@ -721,7 +725,7 @@ function Payments() {
   );
 }
 
-function Policy() {
+function Policy({ readOnly }: { readOnly: boolean }) {
   const { data, error, loading } = useAdmin<{ source: string; policy: unknown; versions: { id: string; appliedBy: string; createdAt: string }[] }>("/awall/policy");
   const original = useMemo(() => (data ? JSON.stringify(data.policy, null, 2) : ""), [data]);
   const [draft, setDraft] = useState("");
@@ -760,12 +764,20 @@ function Policy() {
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Política em JSON"
             spellCheck={false}
+            readOnly={readOnly}
           />
-          <div style={{ marginTop: 12 }}>
-            <button className="primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
-              Revisar Alteração
-            </button>
-          </div>
+          {readOnly && (
+            <p className="banner" style={{ marginTop: 12 }}>
+              Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL). Aplicar política devolveria 403, então o botão não aparece.
+            </p>
+          )}
+          {!readOnly && (
+            <div style={{ marginTop: 12 }}>
+              <button className="primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
+                Revisar Alteração
+              </button>
+            </div>
+          )}
           {confirming && (
             <div className="panel" style={{ marginTop: 16 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Comparativo de Alterações (Diff)</h3>

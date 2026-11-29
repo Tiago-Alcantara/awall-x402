@@ -90,6 +90,21 @@ the control plane, including editing the policy. Use it on a testnet deployment
 with nothing real behind it, and take the two variables out (rebuild the
 console) when the demo is over.
 
+To publish that credential without publishing the right to change the policy
+or purge events, run the gateway with `AWALL_READONLY_CONTROL=1`:
+
+```bash
+export AWALL_READONLY_CONTROL=1
+docker compose up -d --build gateway
+```
+
+With the flag on, `PUT /awall/policy` and `POST /awall/maintenance/purge`
+answer `403 {"error":"control_plane_readonly"}` for session and bearer alike,
+while reads, login/logout and the SSE stream ticket keep working — the judge
+sees the whole dashboard and changes nothing. Verify it before publishing the
+URL: `curl -X PUT -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" http://localhost/awall/policy`
+must answer `403`. Never publish `AWALL_ADMIN_TOKEN` itself.
+
 ## Before calling it production
 
 Read the checklist in `../docs/07-producao.md`. The items that bite first:

@@ -132,6 +132,15 @@ export type GatewayConfig = {
   databaseUrl: string;
   /** Bearer token for the console. Empty means every admin route answers 401. */
   adminToken: string;
+  /**
+   * Read-only control plane for the public playground.
+   *
+   * When set, the administrative writes - `PUT <prefix>/policy` and
+   * `POST <prefix>/maintenance/purge` - answer 403, so a published demo
+   * credential can watch the console but cannot change price or delete events.
+   * Reads, login/logout and stream tickets are unaffected.
+   */
+  readOnlyControl: boolean;
   /** Origins allowed to call the control plane. Never `*`. */
   consoleOrigins: string[];
   /** Prefix reserved for the gateway. The proxy never forwards it. */
@@ -238,6 +247,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     trustProxy: env["AWALL_TRUST_PROXY"] === "1",
     databaseUrl: env["DATABASE_URL"] ?? "",
     adminToken: env["AWALL_ADMIN_TOKEN"] ?? "",
+    readOnlyControl: env["AWALL_READONLY_CONTROL"] === "1",
     consoleOrigins: origins(env["AWALL_CONSOLE_ORIGIN"] ?? "http://localhost:4179"),
     controlPrefix: env["AWALL_CONTROL_PREFIX"] ?? "/awall",
     adminPort: adminPort ? Number(adminPort) : null,
