@@ -32,6 +32,7 @@ import {
   applyLiveEvent,
   defaultAssetDirectory,
   extendAssetDirectory,
+  parseLiveEvent,
   type AssetDirectory,
   type FlowTrail,
 } from "./flow";
@@ -396,7 +397,14 @@ function useLiveStream(enabled: boolean) {
     };
 
     const onEvent = (event: MessageEvent) => {
-      const parsed = JSON.parse(event.data) as LiveEvent;
+      let raw: unknown;
+      try {
+        raw = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      const parsed = parseLiveEvent(raw, event.type);
+      if (!parsed) return;
       setRows((current) => [parsed, ...current].slice(0, 80));
       setTrails((current) => applyLiveEvent(current, parsed));
       if (parsed.type === "payment" && parsed.rail === "exact" && parsed.asset) {
@@ -502,9 +510,9 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
             <tbody>
               {visible.map((row, index) => (
                 <tr key={`${row.at}-${index}`}>
-                  <td className="mono">{row.at.slice(11, 19)}</td>
-                  <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId}</td>
-                  <td>{row.type === "payment" ? <span className="pill allow_credit">pagamento {row.rail ?? ""}</span> : row.route}</td>
+                  <td className="mono">{row.at.length >= 19 ? row.at.slice(11, 19) : "—"}</td>
+                  <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId || "—"}</td>
+                  <td>{row.type === "payment" ? <span className="pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
                   <td>
                     {row.decision ? <StatusPill value={row.decision} /> : <StatusPill value={row.rail ?? "payment"} />}
                   </td>

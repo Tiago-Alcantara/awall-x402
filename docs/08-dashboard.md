@@ -159,8 +159,20 @@ pagamento e a retentativa atendida por `offerId`:
   da mesma cobrança Pix não duplicam a liquidação na trilha.
 - **Estados de falha**: tentativas `payment_refused` exibem o `errorReason`
   (destacando `settlement_pending` como pendência de liquidação), e falhas da
-  origin (`5xx` ou inalcançável) mostram a etapa de estorno (`refunded`).
-- **Sem dados inventados**: campos ausentes permanecem vazios, nunca zerados.
+  origin (`5xx` ou `originStatus: null` quando inalcançável) mostram a etapa de
+  estorno (`refunded`). Estado e horários derivam da ordem temporal dos eventos
+  (uma liquidação confirmada não regride para recusa ou pendência), e quando a
+  retentativa que carregava `PAYMENT-SIGNATURE` é atendida por cota livre já
+  reposta (`allow_free`), a trilha também fecha como atendida. O histórico por
+  offer mantém até 20 recusas e 20 retentativas atendidas mais recentes sem
+  descartar a liquidação nem o estado final.
+- **Sem dados inventados e validação na entrada**: frames SSE inválidos têm os
+  campos malformados descartados na entrada (dinheiro só em string de inteiro ou
+  inteiro, e `transaction` só no formato esperado pelo trilho), sem quebrar a
+  renderização nem exibir hash inválido em texto ou tooltip; campos ausentes
+  permanecem vazios, nunca zerados nem inferidos (`asset` ausente em Pix não
+  presume `BRL`, e `originStatus` omitido fica vazio em vez de "Origin
+  inalcançável").
 
 ### Requisições
 
@@ -380,6 +392,12 @@ header, então o console primeiro chama `POST /awall/stats/stream-ticket` com o
 header e recebe um ticket de uso único, válido por 30 segundos
 (`STREAM_TICKET_TTL_MS`), que é o que aparece na URL do SSE. Ticket gasto ou
 vencido devolve `401`; como ele vale uma vez, reconectar exige emitir outro.
+
+O stream (`GET /awall/stats/stream`) faz fan-out em memória pelo `LiveBus` do
+gateway, sem buffer nem replay de eventos: eventos emitidos entre a queda da
+conexão e a abertura da próxima com um novo ticket não são reenviados pelo SSE.
+O console preserva em memória as trilhas já recebidas durante a reconexão, e o
+histórico persistido continua consultável nas abas Requisições e Pagamentos.
 
 ### Paginação
 

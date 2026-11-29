@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LiveEvent } from "./api";
 import {
+  MAX_TRAIL_ATTEMPTS,
   STELLAR_TESTNET_USDC,
   STELLAR_TESTNET_XLM,
   applyLiveEvent,
@@ -12,6 +13,8 @@ import {
   formatAtomic7,
   formatBrlCents,
   formatTransactionLabel,
+  parseLiveEvent,
+  shortId,
   stellarExplorerUrl,
   type FlowTrail,
   type OfferFlowTrail,
@@ -20,6 +23,18 @@ import {
 
 function fold(events: LiveEvent[]): FlowTrail[] {
   return events.reduce<FlowTrail[]>(applyLiveEvent, []);
+}
+
+function permutations<T>(items: T[]): T[][] {
+  if (items.length <= 1) return [items];
+  const result: T[][] = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const rest = [...items.slice(0, i), ...items.slice(i + 1)];
+    for (const sub of permutations(rest)) {
+      result.push([items[i]!, ...sub]);
+    }
+  }
+  return result;
 }
 
 describe("flow correlation engine", () => {
@@ -511,5 +526,303 @@ describe("flow correlation engine", () => {
 
     const longPixId = `pix:pix_char_${"A9".repeat(32)}`;
     expect(formatTransactionLabel("pix", longPixId)).toBe("pix:pix_char_A9A9A9A…A9A9A9A9");
+  });
+
+  it("derives status and timestamps from temporal order across all permutations", () => {
+    const req402: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:01.000Z",
+      requestId: "req_402",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      route: "GET /v1/search",
+      decision: "payment_required",
+      credits: 2,
+      originStatus: null,
+      latencyMs: 3,
+    };
+    const paid: LiveEvent = {
+      type: "payment",
+      at: "2026-11-29T15:00:20.000Z",
+      requestId: "req_pay",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      rail: "exact",
+      amount: "50000000",
+      asset: STELLAR_TESTNET_XLM,
+      creditedCredits: 10000,
+      transaction: "a1".repeat(32),
+    };
+    const allowAt30: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:30.000Z",
+      requestId: "req_allow_30",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      route: "GET /v1/search",
+      decision: "allow_credit",
+      credits: 2,
+      originStatus: 200,
+      latencyMs: 12,
+    };
+    const refundAt40: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:40.000Z",
+      requestId: "req_refund_40",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      route: "GET /v1/search",
+      decision: "refunded",
+      credits: 0,
+      originStatus: 500,
+      latencyMs: 15,
+    };
+
+    for (const order of permutations([req402, paid, allowAt30, refundAt40])) {
+      const trails = fold(order);
+      expect(trails).toHaveLength(1);
+      const trail = trails[0] as OfferFlowTrail;
+      expect(deriveOfferStatus(trail)).toBe("refunded");
+      expect(trail.startedAt).toBe("2026-11-29T15:00:01.000Z");
+      expect(trail.updatedAt).toBe("2026-11-29T15:00:40.000Z");
+      expect(trail.servedRequests.map((r) => r.requestId)).toEqual([
+        "req_allow_30",
+        "req_refund_40",
+      ]);
+      expect(trail.payment?.requestId).toBe("req_pay");
+    }
+
+    // Reverse temporal order: refunded at 15:00:30 followed by allow_credit at 15:00:40 -> completed.
+    const refundAt30: LiveEvent = { ...refundAt40, at: "2026-11-29T15:00:30.000Z", requestId: "req_refund_30" };
+    const allowAt40: LiveEvent = { ...allowAt30, at: "2026-11-29T15:00:40.000Z", requestId: "req_allow_40" };
+    for (const order of permutations([req402, paid, refundAt30, allowAt40])) {
+      const trail = fold(order)[0] as OfferFlowTrail;
+      expect(deriveOfferStatus(trail)).toBe("completed");
+      expect(trail.startedAt).toBe("2026-11-29T15:00:01.000Z");
+      expect(trail.updatedAt).toBe("2026-11-29T15:00:40.000Z");
+      expect(trail.servedRequests.map((r) => r.requestId)).toEqual([
+        "req_refund_30",
+        "req_allow_40",
+      ]);
+    }
+
+    // Newer payment_refused + older settlement_pending -> never regresses status or clock.
+    const pendingOlder: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:10.000Z",
+      requestId: "req_pend_10",
+      offerId: "ofr_ref_perm",
+      identityId: "idt_perm",
+      decision: "payment_refused",
+      errorReason: "settlement_pending",
+    };
+    const refusedNewer: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:20.000Z",
+      requestId: "req_ref_20",
+      offerId: "ofr_ref_perm",
+      identityId: "idt_perm",
+      decision: "payment_refused",
+      errorReason: "insufficient_funds",
+    };
+    for (const order of permutations([pendingOlder, refusedNewer])) {
+      const trail = fold(order)[0] as OfferFlowTrail;
+      expect(deriveOfferStatus(trail)).toBe("refused");
+      expect(trail.startedAt).toBe("2026-11-29T15:00:10.000Z");
+      expect(trail.updatedAt).toBe("2026-11-29T15:00:20.000Z");
+      expect(trail.refusals.map((r) => r.requestId)).toEqual(["req_pend_10", "req_ref_20"]);
+    }
+
+    // Confirmed settlement never regresses when refusal or settlement_pending arrives later or with newer timestamp.
+    const lateRefusal: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:25.000Z",
+      requestId: "req_late_ref",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      decision: "payment_refused",
+      errorReason: "settlement_pending",
+    };
+    for (const order of permutations([req402, paid, lateRefusal])) {
+      const trail = fold(order)[0] as OfferFlowTrail;
+      expect(deriveOfferStatus(trail)).toBe("paid");
+      expect(trail.payment?.transaction).toBe("a1".repeat(32));
+    }
+
+    // 402 -> payment -> allow_free (refilled quota with same offerId) marks trail as completed.
+    const allowFreeOnOffer: LiveEvent = {
+      type: "request",
+      at: "2026-11-29T15:00:35.000Z",
+      requestId: "req_free_retry",
+      offerId: "ofr_perm_1",
+      identityId: "idt_perm",
+      route: "GET /v1/search",
+      decision: "allow_free",
+      credits: 2,
+      originStatus: 200,
+      latencyMs: 9,
+    };
+    for (const order of permutations([req402, paid, allowFreeOnOffer])) {
+      const trail = fold(order)[0] as OfferFlowTrail;
+      expect(deriveOfferStatus(trail)).toBe("completed");
+    }
+  });
+
+  it("caps per-offer attempts while keeping settlement, final state, and deduplication", () => {
+    let trails: FlowTrail[] = [];
+    for (let i = 0; i < 15_000; i += 1) {
+      trails = applyLiveEvent(trails, {
+        type: "request",
+        at: `2026-11-29T15:00:${String(Math.floor(i / 1000)).padStart(2, "0")}.${String(i % 1000).padStart(3, "0")}Z`,
+        requestId: `req_spam_${i}`,
+        offerId: "ofr_flood",
+        identityId: "idt_flood",
+        decision: "payment_refused",
+        errorReason: i === 14_999 ? "settlement_pending" : "insufficient_funds",
+      });
+    }
+
+    expect(trails).toHaveLength(1);
+    let offer = trails[0] as OfferFlowTrail;
+    expect(offer.refusals).toHaveLength(MAX_TRAIL_ATTEMPTS);
+    expect(offer.omittedRefusals).toBe(15_000 - MAX_TRAIL_ATTEMPTS);
+    expect(offer.refusals.at(-1)?.requestId).toBe("req_spam_14999");
+    expect(deriveOfferStatus(offer)).toBe("pending_settlement");
+
+    // Duplicate of a retained refusal must be ignored without inflating omitted count.
+    trails = applyLiveEvent(trails, {
+      type: "request",
+      at: "2026-11-29T15:00:14.999Z",
+      requestId: "req_spam_14999",
+      offerId: "ofr_flood",
+      identityId: "idt_flood",
+      decision: "payment_refused",
+      errorReason: "settlement_pending",
+    });
+    offer = trails[0] as OfferFlowTrail;
+    expect(offer.refusals).toHaveLength(MAX_TRAIL_ATTEMPTS);
+    expect(offer.omittedRefusals).toBe(15_000 - MAX_TRAIL_ATTEMPTS);
+
+    // Settlement and served retry still attach and drive final state cleanly.
+    trails = applyLiveEvent(trails, {
+      type: "payment",
+      at: "2026-11-29T15:00:20.000Z",
+      requestId: "req_paid",
+      offerId: "ofr_flood",
+      identityId: "idt_flood",
+      rail: "exact",
+      amount: "5000000",
+      asset: STELLAR_TESTNET_USDC,
+      creditedCredits: 10000,
+      transaction: "ab".repeat(32),
+    });
+    expect(deriveOfferStatus(trails[0] as OfferFlowTrail)).toBe("paid");
+
+    for (let i = 0; i < MAX_TRAIL_ATTEMPTS + 5; i += 1) {
+      trails = applyLiveEvent(trails, {
+        type: "request",
+        at: `2026-11-29T15:01:${String(i).padStart(2, "0")}.000Z`,
+        requestId: `req_srv_${i}`,
+        offerId: "ofr_flood",
+        identityId: "idt_flood",
+        decision: i === MAX_TRAIL_ATTEMPTS + 4 ? "refunded" : "allow_credit",
+        originStatus: i === MAX_TRAIL_ATTEMPTS + 4 ? 502 : 200,
+      });
+    }
+    offer = trails[0] as OfferFlowTrail;
+    expect(offer.servedRequests).toHaveLength(MAX_TRAIL_ATTEMPTS);
+    expect(offer.omittedServedRequests).toBe(5);
+    expect(deriveOfferStatus(offer)).toBe("refunded");
+    expect(offer.payment?.transaction).toBe("ab".repeat(32));
+  });
+
+  it("validates SSE frames strictly, discards invalid fields, and keeps missing values empty", () => {
+    expect(parseLiveEvent(null)).toBeNull();
+    expect(parseLiveEvent([])).toBeNull();
+    expect(parseLiveEvent({ type: "unknown" })).toBeNull();
+
+    // Non-string transaction (`5`), array-wrapped amount (`["50000000"]`), and HTML marker hash.
+    const badTxFrame = parseLiveEvent({
+      type: "payment",
+      at: "2026-11-29T15:10:00.000Z",
+      offerId: "ofr_bad_tx",
+      identityId: "idt_safe",
+      rail: "exact",
+      asset: STELLAR_TESTNET_XLM,
+      amount: ["50000000"],
+      transaction: 5,
+      creditedCredits: "10000",
+    });
+    expect(badTxFrame).not.toBeNull();
+    expect(badTxFrame?.transaction).toBeUndefined();
+    expect(badTxFrame?.amount).toBeUndefined();
+    expect(badTxFrame?.creditedCredits).toBeUndefined();
+    expect(badTxFrame?.asset).toBe(STELLAR_TESTNET_XLM);
+
+    const htmlTxFrame = parseLiveEvent({
+      type: "payment",
+      at: "2026-11-29T15:10:01.000Z",
+      offerId: "ofr_html_tx",
+      identityId: "idt_safe",
+      rail: "exact",
+      asset: STELLAR_TESTNET_XLM,
+      amount: 50000000,
+      transaction: "MARKER<script>alert(1)</script>",
+    });
+    expect(htmlTxFrame?.transaction).toBeUndefined();
+    expect(htmlTxFrame?.amount).toBe("50000000");
+
+    const trails = fold([badTxFrame!, htmlTxFrame!]);
+    expect(trails).toHaveLength(2);
+    const badTrail = trails.find((t) => t.kind === "offer" && t.offerId === "ofr_bad_tx") as OfferFlowTrail;
+    const htmlTrail = trails.find((t) => t.kind === "offer" && t.offerId === "ofr_html_tx") as OfferFlowTrail;
+    const badDescribed = describePayment(badTrail.payment!);
+    expect(badDescribed.assetCode).toBe("XLM");
+    expect(badDescribed.formattedAmount).toBe("");
+    expect(badDescribed.transactionLabel).toBe("");
+    expect(badDescribed.transaction).toBeUndefined();
+    expect(badDescribed.explorerUrl).toBeUndefined();
+
+    const htmlDescribed = describePayment(htmlTrail.payment!);
+    expect(htmlDescribed.formattedAmount).toBe("5.00");
+    expect(htmlDescribed.transactionLabel).toBe("");
+    expect(htmlDescribed.transaction).toBeUndefined();
+
+    // Direct formatting guards against coerced arrays/numbers and non-rail hashes.
+    expect(formatAtomic7(["50000000"] as unknown as string)).toBe("");
+    expect(formatBrlCents(["290"] as unknown as string)).toBe("");
+    expect(shortId(5 as unknown as string)).toBe("");
+    expect(formatTransactionLabel("exact", "not-hex")).toBe("");
+    expect(formatTransactionLabel("pix", "aa".repeat(32))).toBe("");
+    expect(formatTransactionLabel("pix", "pix:pix_char_valid123")).toBe("pix:pix_char_valid123");
+
+    // Pix without asset must not infer "BRL".
+    const pixNoAsset = describePayment({
+      at: "2026-11-29T15:10:02.000Z",
+      rail: "pix",
+      amount: "290",
+    });
+    expect(pixNoAsset.assetCode).toBe("");
+    expect(pixNoAsset.formattedAmount).toBe("R$ 2,90");
+
+    // Omitted originStatus stays undefined (never becomes null).
+    const omittedOrigin = parseLiveEvent({
+      type: "request",
+      at: "2026-11-29T15:10:03.000Z",
+      requestId: "req_omitted",
+      identityId: "idt_safe",
+      decision: "refunded",
+    });
+    expect(omittedOrigin?.originStatus).toBeUndefined();
+
+    const explicitNullOrigin = parseLiveEvent({
+      type: "request",
+      at: "2026-11-29T15:10:04.000Z",
+      requestId: "req_null",
+      identityId: "idt_safe",
+      decision: "refunded",
+      originStatus: null,
+    });
+    expect(explicitNullOrigin?.originStatus).toBeNull();
   });
 });

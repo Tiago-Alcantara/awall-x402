@@ -1,6 +1,7 @@
 import type { LiveEvent } from "./api";
 
 export const MAX_TRAILS = 80;
+export const MAX_TRAIL_ATTEMPTS = 20;
 
 /** Known Stellar SAC contracts from gateway configuration (no invented data). */
 export const STELLAR_TESTNET_USDC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
@@ -80,8 +81,10 @@ export type OfferFlowTrail = {
   updatedAt: string;
   initialRequest?: FlowAttempt;
   refusals: FlowAttempt[];
+  omittedRefusals?: number;
   payment?: FlowPayment;
   servedRequests: FlowAttempt[];
+  omittedServedRequests?: number;
 };
 
 export type RequestFlowTrail = {
@@ -119,6 +122,139 @@ export type FlowStatusCategory =
   | "refused"
   | "refunded";
 
+const STELLAR_HASH_RE = /^[0-9a-fA-F]{64}$/;
+const PIX_TRANSACTION_RE = /^pix:pix_char_[A-Za-z0-9]{1,64}$/;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readNonEmptyString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function readIsoTimestamp(value: unknown): string | undefined {
+  if (typeof value !== "string" || value.trim().length === 0) return undefined;
+  return Number.isFinite(Date.parse(value)) ? value : undefined;
+}
+
+function readMoneyString(value: unknown): string | undefined {
+  if (typeof value === "string") {
+    return /^\d+$/.test(value) ? value : undefined;
+  }
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0) {
+    return String(value);
+  }
+  return undefined;
+}
+
+function readSafeNonNegativeInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+
+function readNonNegativeFiniteNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function readOriginStatus(value: unknown): number | null | undefined {
+  if (value === null) return null;
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 100 && value <= 599) {
+    return value;
+  }
+  return undefined;
+}
+
+export function validateTransactionForRail(
+  rail: string | undefined,
+  transaction: unknown,
+): string | undefined {
+  if (typeof transaction !== "string" || transaction.length === 0) return undefined;
+  if (rail === "exact") return STELLAR_HASH_RE.test(transaction) ? transaction : undefined;
+  if (rail === "pix") return PIX_TRANSACTION_RE.test(transaction) ? transaction : undefined;
+  return undefined;
+}
+
+/**
+ * Validate and sanitize an incoming SSE frame at the boundary.
+ *
+ * Returns `null` only if the payload is not an object or lacks a recognized
+ * event `type`; individual fields with invalid types or formats (such as
+ * non-integer money, array-wrapped numbers, or malformed hashes) are discarded
+ * so valid fields still render safely.
+ */
+export function parseLiveEvent(raw: unknown, fallbackType?: string): LiveEvent | null {
+  if (!isPlainObject(raw)) return null;
+
+  const rawType = raw["type"];
+  const type =
+    rawType === "request" || rawType === "payment"
+      ? rawType
+      : rawType === undefined && (fallbackType === "request" || fallbackType === "payment")
+        ? fallbackType
+        : null;
+  if (!type) return null;
+
+  const at = readIsoTimestamp(raw["at"]) ?? "";
+  const identityId = typeof raw["identityId"] === "string" ? raw["identityId"] : "";
+  const requestId = readNonEmptyString(raw["requestId"]);
+  const offerId = readNonEmptyString(raw["offerId"]);
+  const errorReason = readNonEmptyString(raw["errorReason"]);
+  const route = readNonEmptyString(raw["route"]);
+  const decision = readNonEmptyString(raw["decision"]);
+  const credits = readSafeNonNegativeInt(raw["credits"]);
+  const originStatus = readOriginStatus(raw["originStatus"]);
+  const latencyMs = readNonNegativeFiniteNumber(raw["latencyMs"]);
+  const quotaScope = readNonEmptyString(raw["quotaScope"]);
+  const rail = readNonEmptyString(raw["rail"]);
+  const amount = readMoneyString(raw["amount"]);
+  const asset = readNonEmptyString(raw["asset"]);
+  const creditedCredits = readSafeNonNegativeInt(raw["creditedCredits"]);
+  const transaction = validateTransactionForRail(rail, raw["transaction"]);
+
+  return {
+    type,
+    at,
+    identityId,
+    ...(requestId !== undefined ? { requestId } : {}),
+    ...(offerId !== undefined ? { offerId } : {}),
+    ...(errorReason !== undefined ? { errorReason } : {}),
+    ...(route !== undefined ? { route } : {}),
+    ...(decision !== undefined ? { decision } : {}),
+    ...(credits !== undefined ? { credits } : {}),
+    ...(originStatus !== undefined ? { originStatus } : {}),
+    ...(latencyMs !== undefined ? { latencyMs } : {}),
+    ...(quotaScope !== undefined ? { quotaScope } : {}),
+    ...(rail !== undefined ? { rail } : {}),
+    ...(amount !== undefined ? { amount } : {}),
+    ...(asset !== undefined ? { asset } : {}),
+    ...(creditedCredits !== undefined ? { creditedCredits } : {}),
+    ...(transaction !== undefined ? { transaction } : {}),
+  };
+}
+
+function compareIso(a: string, b: string): number {
+  const ta = a ? Date.parse(a) : Number.NaN;
+  const tb = b ? Date.parse(b) : Number.NaN;
+  const va = Number.isFinite(ta);
+  const vb = Number.isFinite(tb);
+  if (va && vb) return ta - tb;
+  if (va && !vb) return 1;
+  if (!va && vb) return -1;
+  return 0;
+}
+
+function earlierIso(a: string, b: string): string {
+  if (!a) return b;
+  if (!b) return a;
+  return compareIso(a, b) <= 0 ? a : b;
+}
+
+function laterIso(a: string, b: string): string {
+  if (!a) return b;
+  if (!b) return a;
+  return compareIso(a, b) >= 0 ? a : b;
+}
+
 function attemptFromEvent(event: LiveEvent): FlowAttempt {
   return {
     requestId: event.requestId ?? "",
@@ -133,31 +269,60 @@ function attemptFromEvent(event: LiveEvent): FlowAttempt {
   };
 }
 
-function appendUniqueAttempt(list: FlowAttempt[], attempt: FlowAttempt): FlowAttempt[] {
+function insertBoundedAttempt(
+  list: FlowAttempt[],
+  attempt: FlowAttempt,
+  omittedCount: number,
+): { items: FlowAttempt[]; omitted: number } {
   if (attempt.requestId && list.some((entry) => entry.requestId === attempt.requestId)) {
-    return list;
+    return { items: list, omitted: omittedCount };
   }
-  return [...list, attempt];
+
+  let insertAt = list.length;
+  while (insertAt > 0 && compareIso(attempt.at, list[insertAt - 1]!.at) < 0) {
+    insertAt -= 1;
+  }
+
+  const next = [...list.slice(0, insertAt), attempt, ...list.slice(insertAt)];
+  if (next.length <= MAX_TRAIL_ATTEMPTS) {
+    return { items: next, omitted: omittedCount };
+  }
+
+  const drop = next.length - MAX_TRAIL_ATTEMPTS;
+  return {
+    items: next.slice(drop),
+    omitted: omittedCount + drop,
+  };
 }
 
-function moveUpdatedFirst(trails: FlowTrail[], updated: FlowTrail): FlowTrail[] {
+function upsertTrailOrdered(trails: FlowTrail[], updated: FlowTrail): FlowTrail[] {
   const without = trails.filter((trail) => trail.key !== updated.key);
-  return [updated, ...without].slice(0, MAX_TRAILS);
+  let insertAt = 0;
+  while (insertAt < without.length && compareIso(without[insertAt]!.updatedAt, updated.updatedAt) > 0) {
+    insertAt += 1;
+  }
+  const next = [...without.slice(0, insertAt), updated, ...without.slice(insertAt)];
+  return next.slice(0, MAX_TRAILS);
 }
 
 /**
  * Fold one SSE event into the active flow trails.
  *
  * - Events with `offerId` (`payment_required`, `payment_refused` on a canonical
- *   offer, `payment`, and `allow_credit`/`refunded` retries carrying
+ *   offer, `payment`, and `allow_credit`/`allow_free`/`refunded` retries carrying
  *   `PAYMENT-SIGNATURE`) join on `offerId` while keeping every attempt's own
  *   `requestId`.
  * - `payment` is deduplicated per `offerId` / `transaction` so racing Pix
  *   webhooks and polling or replayed signatures never show two settlements.
  * - `request` events without `offerId` (including aggregate-balance
  *   `allow_credit` debits) stay independent and are never attributed to an offer.
+ * - Per-offer attempt lists are sorted chronologically and bounded to
+ *   `MAX_TRAIL_ATTEMPTS` without ever dropping the settlement or latest status.
  */
-export function applyLiveEvent(trails: FlowTrail[], event: LiveEvent): FlowTrail[] {
+export function applyLiveEvent(trails: FlowTrail[], rawEvent: LiveEvent): FlowTrail[] {
+  const event = parseLiveEvent(rawEvent);
+  if (!event) return trails;
+
   if (event.type === "payment") {
     const offerId = event.offerId;
     if (!offerId) return trails;
@@ -177,18 +342,29 @@ export function applyLiveEvent(trails: FlowTrail[], event: LiveEvent): FlowTrail
     };
 
     if (existing) {
-      // Idempotency guard: if this offer already recorded a settlement (or same
-      // transaction), keep the existing settlement instead of duplicating it.
+      // Idempotency guard: if this offer already recorded a settlement, keep
+      // the chronologically earliest settlement instead of duplicating it.
       if (existing.payment) {
+        if (compareIso(nextPayment.at, existing.payment.at) < 0) {
+          const updated: OfferFlowTrail = {
+            ...existing,
+            identityId: existing.identityId || event.identityId,
+            startedAt: earlierIso(existing.startedAt, event.at),
+            updatedAt: laterIso(existing.updatedAt, event.at),
+            payment: nextPayment,
+          };
+          return upsertTrailOrdered(trails, updated);
+        }
         return trails;
       }
       const updated: OfferFlowTrail = {
         ...existing,
         identityId: existing.identityId || event.identityId,
-        updatedAt: event.at,
+        startedAt: earlierIso(existing.startedAt, event.at),
+        updatedAt: laterIso(existing.updatedAt, event.at),
         payment: nextPayment,
       };
-      return moveUpdatedFirst(trails, updated);
+      return upsertTrailOrdered(trails, updated);
     }
 
     const created: OfferFlowTrail = {
@@ -202,7 +378,7 @@ export function applyLiveEvent(trails: FlowTrail[], event: LiveEvent): FlowTrail
       payment: nextPayment,
       servedRequests: [],
     };
-    return moveUpdatedFirst(trails, created);
+    return upsertTrailOrdered(trails, created);
   }
 
   // Request event
@@ -229,26 +405,43 @@ export function applyLiveEvent(trails: FlowTrail[], event: LiveEvent): FlowTrail
       ...base,
       identityId: base.identityId || event.identityId,
       route: base.route ?? event.route,
-      updatedAt: event.at,
+      startedAt: earlierIso(base.startedAt, event.at),
+      updatedAt: laterIso(base.updatedAt, event.at),
     };
 
     if (decision === "payment_required") {
+      const keepNewInitial =
+        !updated.initialRequest ||
+        (attempt.requestId !== updated.initialRequest.requestId &&
+          compareIso(attempt.at, updated.initialRequest.at) < 0);
       updated = {
         ...updated,
-        initialRequest: updated.initialRequest ?? attempt,
+        initialRequest: keepNewInitial ? attempt : updated.initialRequest,
       };
     } else if (decision === "payment_refused") {
+      const merged = insertBoundedAttempt(
+        updated.refusals,
+        attempt,
+        updated.omittedRefusals ?? 0,
+      );
       updated = {
         ...updated,
-        refusals: appendUniqueAttempt(updated.refusals, attempt),
+        refusals: merged.items,
+        ...(merged.omitted > 0 ? { omittedRefusals: merged.omitted } : {}),
       };
     } else {
+      const merged = insertBoundedAttempt(
+        updated.servedRequests,
+        attempt,
+        updated.omittedServedRequests ?? 0,
+      );
       updated = {
         ...updated,
-        servedRequests: appendUniqueAttempt(updated.servedRequests, attempt),
+        servedRequests: merged.items,
+        ...(merged.omitted > 0 ? { omittedServedRequests: merged.omitted } : {}),
       };
     }
-    return moveUpdatedFirst(trails, updated);
+    return upsertTrailOrdered(trails, updated);
   }
 
   // Standalone request without offerId (allow_free, aggregate allow_credit,
@@ -272,24 +465,36 @@ export function applyLiveEvent(trails: FlowTrail[], event: LiveEvent): FlowTrail
     startedAt: event.at,
     updatedAt: event.at,
   };
-  return moveUpdatedFirst(trails, standalone);
+  return upsertTrailOrdered(trails, standalone);
 }
 
-/** Derive the current lifecycle status of an offer trail solely from observed events. */
+function latestAttempt(list: FlowAttempt[]): FlowAttempt | undefined {
+  let latest: FlowAttempt | undefined;
+  for (const item of list) {
+    if (!latest || compareIso(item.at, latest.at) >= 0) {
+      latest = item;
+    }
+  }
+  return latest;
+}
+
+/** Derive the current lifecycle status of an offer trail solely from temporal event order. */
 export function deriveOfferStatus(trail: OfferFlowTrail): OfferTrailStatus {
-  const lastServed = trail.servedRequests.at(-1);
+  const lastServed = latestAttempt(trail.servedRequests);
   if (lastServed?.decision === "refunded") return "refunded";
-  if (trail.servedRequests.some((req) => req.decision === "allow_credit")) return "completed";
+  if (lastServed?.decision === "allow_credit" || lastServed?.decision === "allow_free") {
+    return "completed";
+  }
   if (trail.payment) return "paid";
-  const lastRefusal = trail.refusals.at(-1);
+  const lastRefusal = latestAttempt(trail.refusals);
   if (lastRefusal?.errorReason === "settlement_pending") return "pending_settlement";
-  if (trail.refusals.length > 0) return "refused";
+  if (trail.refusals.length > 0 || (trail.omittedRefusals ?? 0) > 0) return "refused";
   return "waiting_payment";
 }
 
 /** Format 7-decimal Stellar atomic integer strings using BigInt (never float). */
 export function formatAtomic7(raw: string | undefined): string {
-  if (!raw || !/^\d+$/.test(raw)) return "";
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return "";
   const whole = BigInt(raw);
   const units = whole / 10_000_000n;
   const fracRaw = (whole % 10_000_000n).toString().padStart(7, "0");
@@ -300,20 +505,18 @@ export function formatAtomic7(raw: string | undefined): string {
 
 /** Format integer BRL centavos strings using BigInt (never float). */
 export function formatBrlCents(raw: string | undefined): string {
-  if (!raw || !/^\d+$/.test(raw)) return "";
+  if (typeof raw !== "string" || !/^\d+$/.test(raw)) return "";
   const cents = BigInt(raw);
   const reais = cents / 100n;
   const centavos = (cents % 100n).toString().padStart(2, "0");
   return `R$ ${reais.toString()},${centavos}`;
 }
 
-const STELLAR_HASH_RE = /^[0-9a-fA-F]{64}$/;
-
 export function stellarExplorerUrl(
   transaction: string | undefined,
   network: string | undefined,
 ): string | undefined {
-  if (!transaction || !STELLAR_HASH_RE.test(transaction)) return undefined;
+  if (typeof transaction !== "string" || !STELLAR_HASH_RE.test(transaction)) return undefined;
   if (network === "stellar:pubnet") {
     return `https://stellar.expert/explorer/public/tx/${encodeURIComponent(transaction)}`;
   }
@@ -328,6 +531,7 @@ export type DescribedPayment = {
   assetCode: string;
   formattedAmount: string;
   transactionLabel: string;
+  transaction?: string;
   explorerUrl?: string;
 };
 
@@ -336,15 +540,16 @@ export type DescribedPayment = {
  * - `pix`: `pix:<validated chargeId>` (`pix_char_[A-Za-z0-9]{1,64}`), kept
  *   intact at normal lengths and preserving the `pix:pix_char_` prefix when
  *   elided.
- * - `exact`: network transaction hash, shortened with `shortId`.
+ * - `exact`: 64-hex network transaction hash, shortened with `shortId`.
  */
 export function formatTransactionLabel(rail: string, transaction: string | undefined): string {
-  if (!transaction) return "";
+  const validTx = validateTransactionForRail(rail, transaction);
+  if (!validTx) return "";
   if (rail === "pix") {
-    if (transaction.length <= 42) return transaction;
-    return `${transaction.slice(0, 20)}…${transaction.slice(-8)}`;
+    if (validTx.length <= 42) return validTx;
+    return `${validTx.slice(0, 20)}…${validTx.slice(-8)}`;
   }
-  return shortId(transaction);
+  return shortId(validTx);
 }
 
 /** Resolve rail label, observed asset code, formatted amount and Stellar explorer link. */
@@ -353,31 +558,34 @@ export function describePayment(
   directory: AssetDirectory = defaultAssetDirectory(),
   fallbackNetwork?: string,
 ): DescribedPayment {
-  const railLabel = payment.rail || "";
+  const railLabel = typeof payment.rail === "string" ? payment.rail : "";
+  const validTx = validateTransactionForRail(railLabel, payment.transaction);
   if (railLabel === "pix") {
     return {
       railLabel: "pix",
-      assetCode: payment.asset || "BRL",
+      assetCode: typeof payment.asset === "string" ? payment.asset : "",
       formattedAmount: formatBrlCents(payment.amount),
-      transactionLabel: formatTransactionLabel("pix", payment.transaction),
+      transactionLabel: formatTransactionLabel("pix", validTx),
+      ...(validTx ? { transaction: validTx } : {}),
     };
   }
 
-  const info = payment.asset ? directory[payment.asset] : undefined;
+  const asset = typeof payment.asset === "string" ? payment.asset : undefined;
+  const info = asset ? directory[asset] : undefined;
   const assetCode =
-    info?.code ??
-    (payment.asset === "USDC" || payment.asset === "XLM" ? payment.asset : payment.asset ?? "");
+    info?.code ?? (asset === "USDC" || asset === "XLM" ? asset : asset ?? "");
   const network = info?.network ?? fallbackNetwork;
   const formattedAmount = formatAtomic7(payment.amount);
-  const transactionLabel = formatTransactionLabel(railLabel, payment.transaction);
+  const transactionLabel = formatTransactionLabel(railLabel, validTx);
   const explorerUrl =
-    railLabel === "exact" ? stellarExplorerUrl(payment.transaction, network) : undefined;
+    railLabel === "exact" ? stellarExplorerUrl(validTx, network) : undefined;
 
   return {
     railLabel,
     assetCode,
     formattedAmount,
     transactionLabel,
+    ...(validTx ? { transaction: validTx } : {}),
     ...(explorerUrl ? { explorerUrl } : {}),
   };
 }
@@ -411,7 +619,7 @@ export function filterFlowTrails(
 }
 
 export function shortId(id: string | undefined): string {
-  if (!id) return "";
+  if (typeof id !== "string" || id.length === 0) return "";
   if (id.length <= 16) return id;
   return `${id.slice(0, 8)}…${id.slice(-6)}`;
 }

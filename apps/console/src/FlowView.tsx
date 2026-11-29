@@ -30,7 +30,7 @@ const OFFER_STATUS_META: Record<OfferTrailStatus, { label: string; tone: string 
 };
 
 function formatClock(iso: string): string {
-  return iso.length >= 19 ? iso.slice(11, 19) : iso;
+  return typeof iso === "string" && iso.length >= 19 ? iso.slice(11, 19) : "";
 }
 
 function StepArrow() {
@@ -41,16 +41,18 @@ function StepArrow() {
   );
 }
 
+function originStatusLabel(originStatus: number | null | undefined, isRefunded: boolean): string {
+  if (typeof originStatus === "number") return `HTTP ${originStatus}`;
+  if (originStatus === null && isRefunded) return "Origin inalcançável";
+  return "";
+}
+
 function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
   const isRefunded = trail.decision === "refunded";
   const isRefused = trail.decision === "payment_refused";
   const isCredit = trail.decision === "allow_credit";
-  const originLabel =
-    trail.originStatus !== null && trail.originStatus !== undefined
-      ? `HTTP ${trail.originStatus}`
-      : isRefunded
-        ? "Origin inalcançável"
-        : "";
+  const originLabel = originStatusLabel(trail.originStatus, isRefunded);
+  const updatedClock = formatClock(trail.updatedAt);
 
   return (
     <div className="flow-track">
@@ -60,7 +62,7 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
           {shortId(trail.requestId)}
         </strong>
         {trail.route && <span className="flow-meta">{trail.route}</span>}
-        <span className="flow-meta mono">{formatClock(trail.updatedAt)}</span>
+        {updatedClock && <span className="flow-meta mono">{updatedClock}</span>}
       </div>
 
       <StepArrow />
@@ -76,14 +78,18 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
         </div>
       ) : isRefunded ? (
         <>
-          <div className="flow-step tone-bad">
-            <span className="flow-step-kicker">Origin</span>
-            <strong>{originLabel}</strong>
-            {typeof trail.latencyMs === "number" && (
-              <span className="flow-meta mono">{trail.latencyMs}ms</span>
-            )}
-          </div>
-          <StepArrow />
+          {(originLabel || typeof trail.latencyMs === "number") && (
+            <>
+              <div className="flow-step tone-bad">
+                <span className="flow-step-kicker">Origin</span>
+                {originLabel && <strong>{originLabel}</strong>}
+                {typeof trail.latencyMs === "number" && (
+                  <span className="flow-meta mono">{trail.latencyMs}ms</span>
+                )}
+              </div>
+              <StepArrow />
+            </>
+          )}
           <div className="flow-step tone-bad">
             <span className="flow-step-kicker">Estorno</span>
             <strong>refunded</strong>
@@ -154,10 +160,20 @@ function OfferTrailTrack({
         )}
       </div>
 
-      {trail.refusals.map((refusal) => {
+      {(trail.omittedRefusals ?? 0) > 0 && (
+        <>
+          <StepArrow />
+          <div className="flow-step tone-bad">
+            <span className="flow-step-kicker">Histórico limitado</span>
+            <strong className="mono">+{trail.omittedRefusals} anteriores</strong>
+          </div>
+        </>
+      )}
+
+      {trail.refusals.map((refusal, index) => {
         const isPending = refusal.errorReason === "settlement_pending";
         return (
-          <Fragment key={refusal.requestId}>
+          <Fragment key={refusal.requestId || `refusal-${index}`}>
             <StepArrow />
             <div className={`flow-step ${isPending ? "tone-wait" : "tone-bad"}`}>
               <span className="flow-step-kicker">
@@ -186,7 +202,7 @@ function OfferTrailTrack({
           <div className="flow-rail-line">
             <span className={`pill ${isPix ? "pix" : "stellar"}`}>
               <span className="pill-dot" />
-              {[payment.railLabel, payment.assetCode].filter(Boolean).join(" · ")}
+              {[payment.railLabel, payment.assetCode].filter(Boolean).join(" · ") || "pagamento"}
             </span>
           </div>
           {payment.formattedAmount && (
@@ -212,13 +228,13 @@ function OfferTrailTrack({
               href={payment.explorerUrl}
               target="_blank"
               rel="noopener noreferrer"
-              title={trail.payment.transaction}
+              title={payment.transaction}
             >
               {payment.transactionLabel} · stellar.expert ↗
             </a>
           ) : (
             payment.transactionLabel && (
-              <span className="flow-meta mono" title={trail.payment.transaction}>
+              <span className="flow-meta mono" title={payment.transaction}>
                 {payment.transactionLabel}
               </span>
             )
@@ -234,16 +250,21 @@ function OfferTrailTrack({
         </div>
       )}
 
-      {trail.servedRequests.map((req) => {
+      {(trail.omittedServedRequests ?? 0) > 0 && (
+        <>
+          <StepArrow />
+          <div className="flow-step tone-good">
+            <span className="flow-step-kicker">Histórico limitado</span>
+            <strong className="mono">+{trail.omittedServedRequests} anteriores</strong>
+          </div>
+        </>
+      )}
+
+      {trail.servedRequests.map((req, index) => {
         const isRefunded = req.decision === "refunded";
-        const originLabel =
-          req.originStatus !== null && req.originStatus !== undefined
-            ? `HTTP ${req.originStatus}`
-            : isRefunded
-              ? "Origin inalcançável"
-              : "";
+        const originLabel = originStatusLabel(req.originStatus, isRefunded);
         return (
-          <Fragment key={req.requestId}>
+          <Fragment key={req.requestId || `served-${index}`}>
             <StepArrow />
             <div className={`flow-step ${isRefunded ? "tone-bad" : "tone-good"}`}>
               <span className="flow-step-kicker">
@@ -336,7 +357,11 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
             const statusMeta =
               trail.kind === "offer"
                 ? OFFER_STATUS_META[deriveOfferStatus(trail)]
-                : { label: trail.decision, tone: trail.decision.toLowerCase() };
+                : {
+                    label: trail.decision || "request",
+                    tone: trail.decision ? trail.decision.toLowerCase() : "neutral",
+                  };
+            const updatedClock = formatClock(trail.updatedAt);
 
             return (
               <article key={trail.key} className="panel flow-trail">
@@ -350,19 +375,23 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
                         ? `OFFER ${shortId(trail.offerId)}`
                         : `REQ ${shortId(trail.requestId)}`}
                     </span>
-                    <button
-                      type="button"
-                      className="row-link"
-                      onClick={() => onNavigateIdentity(trail.identityId)}
-                    >
-                      {trail.identityId}
-                    </button>
+                    {trail.identityId && (
+                      <button
+                        type="button"
+                        className="row-link"
+                        onClick={() => onNavigateIdentity(trail.identityId)}
+                      >
+                        {trail.identityId}
+                      </button>
+                    )}
                     {trail.route && <span className="flow-route mono">{trail.route}</span>}
                   </div>
                   <div className="flow-head-meta">
-                    <span className="mono" style={{ color: "var(--text-3)" }}>
-                      {formatClock(trail.updatedAt)}
-                    </span>
+                    {updatedClock && (
+                      <span className="mono" style={{ color: "var(--text-3)" }}>
+                        {updatedClock}
+                      </span>
+                    )}
                     <span className={`pill ${statusMeta.tone}`}>
                       <span className="pill-dot" />
                       {statusMeta.label}
