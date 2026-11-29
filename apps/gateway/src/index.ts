@@ -60,7 +60,9 @@ if (active) {
 // A deployment addresses the application by its own hostname, which the policy
 // file in the repository cannot know. The override keeps one policy file usable
 // in development and in a deployment; `PUT /awall/policy` applies the same rule.
+const unpinnedOrigin = policy.origin;
 policy = withDeploymentOrigin(policy, config);
+const originPinned = policy.origin !== unpinnedOrigin;
 
 if (!config.payTo) {
   log({ msg: "STELLAR_PAY_TO is empty: the exact rail will advertise an empty payTo" });
@@ -101,10 +103,13 @@ const app = createApp(config, policy, {
 });
 
 serve({ fetch: app.fetch, port: config.port });
+// Host and port only: an origin URL can carry credentials in its userinfo,
+// path or query, and no secret goes to the log.
 log({
   msg: "gateway listening",
   port: config.port,
-  origin: policy.origin,
+  originHost: new URL(policy.origin).host,
+  originPinned,
   network: config.network,
   database: config.databaseUrl ? "postgres" : "pglite",
 });

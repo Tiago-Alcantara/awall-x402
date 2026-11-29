@@ -216,7 +216,9 @@ Duas coisas que o arquivo resolve e que a execução provou:
 - `AWALL_ORIGIN` sobrescreve o `origin` do arquivo de política. A política do
   repositório nomeia `http://localhost:8787`, que está certo num laptop e
   errado dentro de qualquer rede de containers. No boot o gateway loga qual
-  origin está usando. A regra vale para toda política posta em vigor: o
+  origin está usando — só host e porta (`originHost`), nunca userinfo, caminho
+  ou query, porque a URL pode carregar credencial. A regra vale para toda
+  política posta em vigor: o
   arquivo, o override gravado no banco e o documento aplicado por
   `PUT /awall/policy`. Reaplicar o arquivo do repositório não troca o nome do
   serviço pela porta do laptop; mudar a origin de um deploy é mudar
