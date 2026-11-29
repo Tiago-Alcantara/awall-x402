@@ -59,7 +59,13 @@ export const policySchema = z.object({
        * `["xlm"]` alone lets a friendbot-funded agent pay without a USDC
        * trustline; the default offers both.
        */
-      exact_assets: z.array(exactAssetSchema).min(1).default(["usdc", "xlm"]),
+      exact_assets: z
+        .array(exactAssetSchema)
+        .min(1)
+        .refine(assets => new Set(assets).size === assets.length, {
+          message: "exact_assets must not repeat an asset",
+        })
+        .default(["usdc", "xlm"]),
     })
     .default({ exact_assets: ["usdc", "xlm"] }),
   /** Shared quota, used by every route that has no `free_tier` of its own. */
