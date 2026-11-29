@@ -150,3 +150,9 @@ the reviewer guide matches the local demo.
 Set `AWALL_POLICY=/app/awall.playground.yaml` in the Coolify service's
 environment. Both files are copied into the image (`COPY . .` in the
 `Dockerfile`), so no build change is needed.
+
+One caveat: a policy applied from the console is stored in Postgres and wins
+over `AWALL_POLICY` at boot — the file is only the fallback when no override
+exists. On a reused database volume the playground can come up under an older
+policy than the one compose names; check `GET /awall/policy` (`source` tells
+`yaml` or `override`) and reset the volume or reapply the file when in doubt.
