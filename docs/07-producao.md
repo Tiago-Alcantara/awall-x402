@@ -216,7 +216,11 @@ Duas coisas que o arquivo resolve e que a execução provou:
 - `AWALL_ORIGIN` sobrescreve o `origin` do arquivo de política. A política do
   repositório nomeia `http://localhost:8787`, que está certo num laptop e
   errado dentro de qualquer rede de containers. No boot o gateway loga qual
-  origin está usando.
+  origin está usando. A regra vale para toda política posta em vigor: o
+  arquivo, o override gravado no banco e o documento aplicado por
+  `PUT /awall/policy`. Reaplicar o arquivo do repositório não troca o nome do
+  serviço pela porta do laptop; mudar a origin de um deploy é mudar
+  `AWALL_ORIGIN`.
 - `DATABASE_URL` aponta para o Postgres do stack, e as migrations rodam no
   boot. Uma offer lida com `GET /awall/offers/:id` continua respondendo `202`
   depois de `docker compose restart gateway`, que é o teste que distingue

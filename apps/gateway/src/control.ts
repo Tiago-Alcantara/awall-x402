@@ -33,7 +33,7 @@ import {
 } from "@awall/policy";
 import { checkStellarExactSupport, type FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
-import type { GatewayConfig } from "./config.js";
+import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
 import {
   MAX_PASSWORD_BYTES,
   MAX_USERNAME_LENGTH,
@@ -545,15 +545,22 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
       contentHash,
       appliedBy: actor,
     });
-    deps.holder.replace(parsed.data, "override");
+    // The stored version is the document as sent, like a file on disk; the
+    // policy in force takes the deployment's origin over it, exactly as the
+    // next boot will. Without this, reapplying a repository file swaps the
+    // compose service name for its localhost port and every proxied request
+    // fails with origin_unreachable until a restart.
+    const effective = withDeploymentOrigin(parsed.data, deps.config);
+    const originPinned = effective.origin !== parsed.data.origin;
+    deps.holder.replace(effective, "override");
     await writeAdminAudit(deps.db, {
       action: "apply_policy",
       actor,
-      payload: { versionId: version.id, contentHash },
+      payload: { versionId: version.id, contentHash, originPinned },
       result: "ok",
     });
-    log({ msg: "policy applied", versionId: version.id, actor });
-    return c.json({ version: jsonSafe(version), policy: parsed.data });
+    log({ msg: "policy applied", versionId: version.id, actor, origin: effective.origin, originPinned });
+    return c.json({ version: jsonSafe(version), policy: effective, originPinned });
   });
 
   app.get(`${prefix}/audit`, async (c) => {

@@ -178,7 +178,10 @@ isentas, cotas próprias, preço do pacote.
 Fase 2: edição. Alterar custo de rota, cota, preço do pacote e `defaults`, com
 validação pelo mesmo schema Zod do `@awall/policy` **antes** de aplicar, histórico
 de versões e quem aplicou. O YAML continua sendo o estado inicial; a edição grava
-uma versão no banco que passa a valer por cima dele.
+uma versão no banco que passa a valer por cima dele. A versão é gravada como
+enviada, mas a política em vigor recebe `AWALL_ORIGIN` por cima do `origin` do
+documento quando a variável está definida, igual ao boot; a resposta do `PUT`
+traz `originPinned: true` quando isso acontece.
 
 ### Saúde
 

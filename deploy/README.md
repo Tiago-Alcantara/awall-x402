@@ -130,6 +130,13 @@ Read the checklist in `../docs/07-producao.md`. The items that bite first:
 development and in a deployment. The policy file names `http://localhost:8787`,
 which is correct on a laptop and wrong inside any container network.
 
+The override holds for every policy the gateway puts in force: the file, a
+stored override at boot, and a document applied with `PUT /awall/policy` or the
+console. Reapplying a repository file therefore keeps the deployment's origin;
+the `PUT` response says so with `originPinned: true`. To move a deployment to
+another application, change `AWALL_ORIGIN` and restart; the `origin` inside the
+document only decides when the variable is empty.
+
 ## Which policy each environment uses
 
 The repository ships two policy files at the root, and `AWALL_POLICY` selects
@@ -168,4 +175,30 @@ curl -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" \
 To reapply a policy, run it through the configuration flow — `PUT
 /awall/policy` with the document as JSON, or the console's policy screen —
 which stores it as the new active version, instead of relying on the volume
-or the file alone.
+or the file alone. The file's `origin: http://localhost:8787` does not replace
+the deployment's `AWALL_ORIGIN` (see above), so the converted file can be sent
+as is. Then confirm the origin in force and the two-call sequence with a key
+nobody has used: the first search is served, the second answers `402` with
+`PAYMENT-REQUIRED`. A `502 origin_unreachable` on the first call means the
+origin is wrong; stop there.
+
+```bash
+# From the repository root, after `pnpm install`: convert the file with the
+# YAML parser the policy package already uses.
+TOKEN="$AWALL_ADMIN_TOKEN"
+pnpm --silent --filter @awall/policy exec node -e \
+  'process.stdout.write(JSON.stringify(require("yaml").parse(require("fs").readFileSync(process.argv[1], "utf8"))))' \
+  "$PWD/awall.playground.yaml" |
+  curl -fsS -X PUT -H "Authorization: Bearer $TOKEN" \
+    -H 'content-type: application/json' --data-binary @- \
+    http://localhost/awall/policy | jq '.originPinned, .policy.origin'
+curl -fsS -H "Authorization: Bearer $TOKEN" http://localhost/awall/policy |
+  jq '.source, .policy.origin, .policy.payment.exact_assets, .policy.free_tier.credits'
+
+KEY="check-$(date +%s)"
+for i in 1 2; do
+  curl -s -o /dev/null -w '%{http_code}\n' -H "x-api-key: $KEY" \
+    'http://localhost/v1/search?q=x402'
+done
+# expected: 200, then 402
+```

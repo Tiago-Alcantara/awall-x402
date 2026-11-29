@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import type { Policy } from "@awall/policy";
 
 /** Stellar testnet defaults. See docs/03-protocolo.md for why these exact values. */
 export const STELLAR_TESTNET_USDC =
@@ -193,6 +194,26 @@ function origins(value: string | undefined): string[] {
     .split(",")
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0 && entry !== "*");
+}
+
+/**
+ * Apply the deployment's origin to a policy.
+ *
+ * `AWALL_ORIGIN` names the protected API as the deployment reaches it, which a
+ * policy document cannot know: the files in the repository name a localhost
+ * port. The gateway applies it over every policy it puts in force - the file,
+ * the stored override at boot, and a document applied with
+ * `PUT /awall/policy` - so reapplying a file never points the proxy somewhere
+ * the next restart would not. Changing the origin of a deployment is a change
+ * to `AWALL_ORIGIN`, not to the policy.
+ *
+ * @param policy - Policy as parsed from the file, the database or a request.
+ * @param config - Gateway configuration; only `originUrl` is read.
+ * @returns The policy with `origin` replaced when `AWALL_ORIGIN` is set, or
+ *   the same object when it is empty.
+ */
+export function withDeploymentOrigin(policy: Policy, config: Pick<GatewayConfig, "originUrl">): Policy {
+  return config.originUrl ? { ...policy, origin: config.originUrl } : policy;
 }
 
 /**

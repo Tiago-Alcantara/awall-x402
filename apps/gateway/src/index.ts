@@ -4,7 +4,12 @@ import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient } from "@awall/settlement";
 import { activePolicyVersion } from "@awall/ledger";
 import { createApp } from "./app.js";
-import { GatewayConfigError, readConfig, type GatewayConfig } from "./config.js";
+import {
+  GatewayConfigError,
+  readConfig,
+  withDeploymentOrigin,
+  type GatewayConfig,
+} from "./config.js";
 import { openDatabase } from "./db.js";
 import { log } from "./log.js";
 import { SharedQuota } from "./quota.js";
@@ -52,8 +57,8 @@ if (active) {
 
 // A deployment addresses the application by its own hostname, which the policy
 // file in the repository cannot know. The override keeps one policy file usable
-// in development and in a deployment.
-if (config.originUrl) policy = { ...policy, origin: config.originUrl };
+// in development and in a deployment; `PUT /awall/policy` applies the same rule.
+policy = withDeploymentOrigin(policy, config);
 
 if (!config.payTo) {
   log({ msg: "STELLAR_PAY_TO is empty: the exact rail will advertise an empty payTo" });

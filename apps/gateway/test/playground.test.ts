@@ -3,7 +3,7 @@ import { getBalance } from "@awall/ledger";
 import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
 import { createApp } from "../src/app.js";
-import { readConfig } from "../src/config.js";
+import { readConfig, withDeploymentOrigin } from "../src/config.js";
 import { createTestDb } from "./db.js";
 
 const config = readConfig({
@@ -318,5 +318,69 @@ describe("asset revalidation against the policy in force", () => {
     });
     expect(paid.status).toBe(402);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("reapplying the playground file in a deployment", () => {
+  // The compose stack reaches the protected API by its service name, while the
+  // file names the laptop port. Reapplying the file used to swap one for the
+  // other and turn every proxied request into 502 origin_unreachable.
+  const deployed = readConfig({
+    AWALL_PORT: "8402",
+    STELLAR_PAY_TO: "GBHEGW3KWOY2OFH767EDALFGCUTBOEVBDQMCKU4APMDLQNBW5QV3W3KO",
+    AWALL_ADMIN_TOKEN: "admin-secret",
+    AWALL_ORIGIN: "http://origin:8787",
+  } as NodeJS.ProcessEnv);
+
+  function recordOrigin(): string[] {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        urls.push(input instanceof Request ? input.url : String(input));
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }),
+    );
+    return urls;
+  }
+
+  it("keeps AWALL_ORIGIN in force after a PUT of the file as JSON", async () => {
+    const urls = recordOrigin();
+    expect(policy.origin).toBe("http://localhost:8787");
+    const app = await createApp(deployed, withDeploymentOrigin(policy, deployed), {
+      db: await createTestDb(),
+    });
+    await exhaust(app, "before-reapply");
+
+    const put = await putPolicy(app, policy);
+    expect(put.status).toBe(200);
+    const applied = (await put.json()) as { policy: { origin: string }; originPinned: boolean };
+    expect(applied.policy.origin).toBe("http://origin:8787");
+    expect(applied.originPinned).toBe(true);
+
+    const current = (await (await app.request("/awall/policy", { headers: ADMIN })).json()) as {
+      source: string;
+      policy: { origin: string; payment: { exact_assets: string[] }; free_tier: { credits: number } };
+      versions: { content: { origin: string } }[];
+    };
+    expect(current.source).toBe("override");
+    expect(current.policy.origin).toBe("http://origin:8787");
+    expect(current.policy.payment.exact_assets).toEqual(["xlm"]);
+    expect(current.policy.free_tier.credits).toBe(1);
+
+    const { res } = await exhaust(app, "after-reapply");
+    expect(res.headers.get("PAYMENT-REQUIRED")).toBeTruthy();
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.every((url) => url.startsWith("http://origin:8787/"))).toBe(true);
+  });
+
+  it("takes the origin from the document when AWALL_ORIGIN is empty", async () => {
+    stubOrigin(200);
+    const app = await createApp(config, policy, { db: await createTestDb() });
+    const put = await putPolicy(app, { ...policy, origin: "http://127.0.0.1:59998" });
+    expect(put.status).toBe(200);
+    const applied = (await put.json()) as { policy: { origin: string }; originPinned: boolean };
+    expect(applied.policy.origin).toBe("http://127.0.0.1:59998");
+    expect(applied.originPinned).toBe(false);
   });
 });
