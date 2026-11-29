@@ -432,8 +432,12 @@ No deploy do Coolify existe um segundo proxy antes do Caddy: o Traefik que o
 Coolify mantém nas portas 80 e 443. O Traefik não liga full duplex: o código
 dele não chama `EnableFullDuplex` no caminho do proxy (conferido no master de
 25/11/2026), e nenhuma opção de configuração muda isso. Por baixo roda o mesmo
-servidor HTTP do Go, que em HTTP/1 drena o corpo antes de responder. O
-resultado depende do protocolo entre o cliente e o Traefik:
+servidor HTTP do Go, que em HTTP/1 não escreve a resposta enquanto o proxy
+ainda lê o corpo da requisição para repassá-lo. Isso vale mesmo quando o
+backend responde na hora e fecha: um backend Node que devolve `413` sem ler
+o corpo também não fez status nenhum chegar ao cliente. Nenhum ajuste no
+Caddy ou no gateway muda isso. O resultado depende do protocolo entre o
+cliente e o Traefik:
 
 | Cliente → Traefik | Quando a recusa chega | Medido localmente (Traefik v3.2 e v3.7.20) |
 | --- | --- | --- |
@@ -453,7 +457,11 @@ proxy:
 ```
 
 Com isso, um cliente HTTP/1.1 recebe o `413`/`408` do gateway em no máximo
-20 s (medido localmente com 3 s: `413` e `408` chegaram em ~3,0 s). O valor
+20 s (medido localmente com 3 s: `413` e `408` chegaram em ~3,0 s). O
+`readTimeout` limita a leitura da requisição, não a resposta: um stream SSE
+de 8 s atrás de `readTimeout` de 3 s chegou inteiro em HTTP/1.1 e HTTP/2,
+então o
+`/awall/stats/stream` do console não é cortado. O valor
 fica acima de `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), que fica acima de
 `AWALL_BODY_READ_TIMEOUT_MS` (10 s), para que o `408` semântico continue sendo
 o do gateway. O ajuste é por entrypoint e vale para **todas** as aplicações

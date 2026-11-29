@@ -193,9 +193,12 @@ address and `trusted_proxies` is not doing its job.
 while a body is still arriving. On Coolify, Traefik sits in front of Caddy,
 and Traefik never turns full duplex on: its source has no
 `EnableFullDuplex` call in the proxy path (checked on master, 2026-11-25).
-Go's HTTP/1 server under it drains the request body before it writes the
-response. So the refusal reaches the client at different times depending on
-the protocol the client speaks to Traefik:
+Over HTTP/1, Go's server under it does not write the response while the
+proxy is still reading the request body to forward it. This holds even when
+the backend answers at once and closes: a bare Node backend that replies
+`413` without reading also got no status through to the client. No setting
+on Caddy or the gateway can change this. So the refusal reaches the client
+at different times depending on the protocol the client speaks to Traefik:
 
 | Client to Traefik | When the refusal arrives | Measured locally (Traefik v3.2 and v3.7.20) |
 | --- | --- | --- |
@@ -215,7 +218,9 @@ restart the proxy:
 ```
 
 An HTTP/1.1 client then gets the gateway's `413`/`408` no later than 20 s.
-Keep the value above `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), which stays above
+`readTimeout` bounds reading the request, not the response: an 8 s SSE
+stream behind a 3 s `readTimeout` arrived whole over HTTP/1.1 and HTTP/2, so the
+console's `/awall/stats/stream` is not cut. Keep the value above `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), which stays above
 `AWALL_BODY_READ_TIMEOUT_MS` (10 s), so the semantic `408` is the gateway's.
 The setting is per entrypoint, so it applies to **every** application behind
 that Coolify proxy: choose a value above the slowest legitimate upload of any
@@ -226,7 +231,9 @@ offline.
 (Traefik in front of `Caddyfile.coolify`, HTTP/1.1 probes on plain HTTP and
 HTTP/2 probes on TLS). Add `TRAEFIK_IMAGE=traefik:v3.7` to match Coolify's
 image, and `TRAEFIK_ARGS="--entryPoints.web.transport.respondingTimeouts.readTimeout=3s"`
-to see the bound. This has not been verified yet on the real TLS chain of
+to see the bound: the declared and chunked probes then get `413`/`408` at
+~3.0 s. The drip probe gets its `408` at the same moment, but reports FAIL
+because Traefik closes the socket under its next write. This has not been verified yet on the real TLS chain of
 the public deploy (issue #47).
 
 ## Demo login for a hackathon
