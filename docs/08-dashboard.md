@@ -389,6 +389,11 @@ entram, nenhum existente muda de nome ou de tipo):
 }
 ```
 
+`route` é o padrão configurado na política (`GET /v1/search`). Quando nenhuma
+rota tem match e `defaults.unmatched` decide `free` ou `charge`, o campo sai
+com o rótulo fixo `"(unmatched)"`: o caminho recebido pode carregar parâmetros
+e dado pessoal, e nunca é publicado no feed nem gravado em `usage_events`.
+
 Correlação:
 
 - `requestId` identifica **uma tentativa HTTP**. Uma repetição da mesma chamada

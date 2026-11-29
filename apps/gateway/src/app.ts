@@ -95,6 +95,16 @@ type Reservation = {
 };
 
 /**
+ * `route` value for a request the policy did not match.
+ *
+ * The label is a constant on purpose: a matched route names the policy's own
+ * pattern, but an unmatched one would name the client-sent path, which may
+ * carry parameters and personal data. The feed and `usage_events` only ever
+ * see the configured pattern or this label — never the request target.
+ */
+const UNMATCHED_ROUTE_LABEL = "(unmatched)";
+
+/**
  * Best-effort client address, used only by the fingerprint fallback.
  *
  * @param c - Request context.
@@ -400,7 +410,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       return c.json({ error: decision.reason, path: input.path }, 404);
     }
 
-    const routeLabel = decision.route?.match ?? `${input.method} ${input.path}`;
+    const routeLabel = decision.route?.match ?? UNMATCHED_ROUTE_LABEL;
 
     let settled: SettleSuccess | undefined;
     const signature = c.req.header("payment-signature");

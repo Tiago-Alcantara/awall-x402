@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createOffer, getBalance, getOffer, grantCredits, listLedgerEntries } from "@awall/ledger";
+import {
+  createOffer,
+  getBalance,
+  getOffer,
+  grantCredits,
+  listLedgerEntries,
+  listUsageEvents,
+} from "@awall/ledger";
 import { AbacatePayClient } from "@awall/pix";
 import { policySchema } from "@awall/policy";
 import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
@@ -20,7 +27,7 @@ const ASSET = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const XLM = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
 const TX = "ab".repeat(32);
 
-const policy = policySchema.parse({
+const policyInput = {
   origin: "http://127.0.0.1:59999",
   free_tier: { window_seconds: 60, credits: 4, burst: 0 },
   pricing: {
@@ -31,7 +38,9 @@ const policy = policySchema.parse({
     max_multiplier: 3,
   },
   routes: [{ match: "GET /v1/search", credits: 2 }],
-});
+};
+
+const policy = policySchema.parse(policyInput);
 
 type RequestEvent = Extract<LiveEvent, { type: "request" }>;
 type PaymentEvent = Extract<LiveEvent, { type: "payment" }>;
@@ -613,6 +622,41 @@ describe("live event correlation", () => {
     // be committed already — the stream confirms a fact, it does not predict.
     expect(snapshots).toHaveLength(1);
     expect(await snapshots[0]).toContain("refund");
+  });
+
+  it("publishes a generic route label when no policy route matched", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    const open = policySchema.parse({
+      ...policyInput,
+      defaults: { unmatched: "free", credits: 1 },
+    });
+    const app = createApp(config, open, { db, bus });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const path = "/users/MARKER-QA-PII-123/statement";
+
+    // A refused payment on a path the policy does not list: the refusal frame
+    // still goes out, but `route` cannot be the raw path — it carries whatever
+    // the client put there, which is how personal data reached the feed.
+    const refused = await app.request(path, {
+      headers: { "x-api-key": "qa", "payment-signature": "e30=" },
+    });
+    expect(refused.status).toBe(402);
+    const refusal = requests(events).find((event) => event.decision === "payment_refused");
+    expect(refusal).toBeTruthy();
+
+    // A served unmatched request records and publishes the same label.
+    const served = await app.request(path, { headers: { "x-api-key": "qa" } });
+    expect(served.status).toBe(200);
+    const free = requests(events).find((event) => event.decision === "allow_free");
+    expect(free).toBeTruthy();
+
+    expect(refusal?.route).toBe("(unmatched)");
+    expect(free?.route).toBe("(unmatched)");
+    const stored = await listUsageEvents(db);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((row) => row.route === "(unmatched)")).toBe(true);
+    expect(JSON.stringify(events)).not.toContain("MARKER-QA-PII-123");
   });
 });
 
