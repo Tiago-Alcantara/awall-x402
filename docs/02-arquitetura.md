@@ -244,6 +244,7 @@ awall-x402/
 │   ├── policy/           parser do YAML, cálculo de créditos, preço e multiplicador
 │   ├── ledger/           Postgres + Drizzle, ledger e idempotência
 │   ├── pix/              scheme `pix`: construção dos termos, adapter AbacatePay
+│   ├── settlement/       tipos x402 v2, codec dos headers, client do facilitator e leitura Horizon
 │   └── testnet/          preparação de conta de testnet em XLM, adapter Horizon + friendbot
 ├── docs/
 ├── specs/

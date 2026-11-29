@@ -63,6 +63,16 @@ export type {
   VerifyOutcome,
 } from "./facilitator.js";
 
+export { HORIZON_TIMEOUT_MS, HorizonChainReader, findPayingTransfer } from "./horizon.js";
+
+export type {
+  ChainLookup,
+  ChainReader,
+  ChainTransfer,
+  ExpectedTransfer,
+  HorizonChainReaderOptions,
+} from "./horizon.js";
+
 export { revalidateAccepted } from "./revalidate.js";
 
 export type { RevalidatedField, RevalidationResult } from "./revalidate.js";

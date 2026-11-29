@@ -351,6 +351,13 @@ mensagem nomeia cada variável; não há modo degradado.
 (`CDLZFC3S…` em testnet, `CAS3J7GY…` em pubnet) são contratos reais e conhecidos,
 então o default acompanha a rede em vez de exigir configuração.
 
+`STELLAR_HORIZON_URL` também acompanha a rede (`horizon-testnet` /
+`horizon.stellar.org`) e só precisa ser definida para uma rede customizada ou
+um mirror próprio. É o endpoint que reconcilia pagamentos `exact` que ficaram
+`settlement_pending`: a linha `pending` em `payments` é conferida pelo
+`tx_hash` direto na Horizon, e uma transferência confirmada que bate contrato,
+destino e valor credita o pacote pelo mesmo caminho de idempotência do settle.
+
 ## Se o AWall cair
 
 Decisão de operação, não de código, e precisa ser explícita:

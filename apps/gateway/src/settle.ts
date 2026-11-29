@@ -13,10 +13,12 @@ import {
   isKnownErrorReason,
   isReconcilableTransaction,
   revalidateAccepted,
+  type ChainReader,
   type FacilitatorClient,
   type PaymentPayload,
   type SettlementResponse,
 } from "@awall/settlement";
+import { reconcilePendingPayments } from "./reconcile.js";
 import { exactKindForAsset, exactRequirements } from "./x402.js";
 
 export type SettleSuccess = {
@@ -68,6 +70,8 @@ export type SettleFailure = {
  * @param policy - Policy in force. The paid asset has to be in its
  *   `payment.exact_assets` as well as in the offer's recorded set, so a pending
  *   offer stops accepting an asset the operator removed after issuing it.
+ * @param chain - On-chain lookup for pending payments, or null when none is
+ *   configured.
  * @returns The credited offer, or a 402 reason.
  */
 export async function settlePayment(
@@ -76,6 +80,7 @@ export async function settlePayment(
   header: string,
   identityId: string,
   policy: Policy,
+  chain: ChainReader | null = null,
 ): Promise<SettleSuccess | SettleFailure> {
   const decoded = decodePaymentPayload(header);
   if (!decoded.ok) {
@@ -95,9 +100,6 @@ export async function settlePayment(
 
   const offer = await getOffer(db, offerId);
   if (!offer) return fail("offer_not_found", "invalid_payment_requirements");
-  if (offer.status === "expired") {
-    return fail("offer_expired", "invalid_payment_requirements", undefined, offer.id);
-  }
   if (offer.identityId !== identityId) {
     return fail(
       "offer_identity_mismatch",
@@ -105,6 +107,28 @@ export async function settlePayment(
       receipt(offer.network, "invalid_payment_requirements"),
       offer.id,
     );
+  }
+
+  // A settle that answered `settlement_pending` may have confirmed since. Its
+  // signature can never pass `/verify` again — the auth entries were consumed
+  // on-chain — so the transaction hash is reconciled against Horizon instead
+  // of asking the facilitator once more. This runs ahead of the expiry and
+  // asset checks: a confirmed transfer already took the client's money, so
+  // the credit is owed whatever the offer state or the policy in force now.
+  const reconciled = await reconcilePendingPayments(db, chain, offer);
+  if (reconciled) {
+    return {
+      ok: true,
+      offer,
+      balance: reconciled.balanceAfter,
+      response: reconciled.response,
+      paid: { amount: reconciled.payment.amount, asset: reconciled.payment.asset },
+      credited: reconciled.credited,
+    };
+  }
+
+  if (offer.status === "expired") {
+    return fail("offer_expired", "invalid_payment_requirements", undefined, offer.id);
   }
 
   // The asset must hold in both sets: the terms the offer recorded when it was

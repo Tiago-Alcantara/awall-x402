@@ -1,7 +1,7 @@
 import { serve } from "@hono/node-server";
 import { AbacatePayClient } from "@awall/pix";
 import { loadPolicy, policySchema } from "@awall/policy";
-import { FacilitatorClient } from "@awall/settlement";
+import { FacilitatorClient, HorizonChainReader } from "@awall/settlement";
 import { activePolicyVersion } from "@awall/ledger";
 import { createHorizonTestnet } from "@awall/testnet";
 import { createApp } from "./app.js";
@@ -82,6 +82,12 @@ const facilitator = new FacilitatorClient({
   baseUrl: config.facilitatorUrl,
   timeoutMs: config.facilitatorTimeoutMs,
 });
+// Horizon is the source of truth for payments the facilitator broadcast but
+// could not confirm: their signatures fail `/verify` once consumed on-chain.
+const chain = new HorizonChainReader({
+  horizonUrl: config.horizonUrl,
+  timeoutMs: config.facilitatorTimeoutMs,
+});
 const pix = config.abacatePayApiKey
   ? new AbacatePayClient({ apiKey: config.abacatePayApiKey, timeoutMs: config.facilitatorTimeoutMs })
   : null;
@@ -96,6 +102,7 @@ const testnet = createHorizonTestnet({
 const app = createApp(config, policy, {
   db,
   facilitator,
+  chain,
   pix,
   testnet,
   policySource,

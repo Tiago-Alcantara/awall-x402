@@ -1,7 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import type { Database } from "./db.js";
 import { newPaymentId } from "./ids.js";
-import { creditLedger, identities, offers, payments } from "./schema.js";
+import { creditLedger, identities, offers, payments, type Payment } from "./schema.js";
 
 /** Credit amounts are whole numbers; accept either representation. */
 export type CreditAmount = number | bigint;
@@ -433,6 +433,53 @@ export async function promotePendingPayment(
       entryId: entry.entryId,
     };
   });
+}
+
+/**
+ * Pending payments recorded for an offer, oldest first.
+ *
+ * A `settlement_pending` settle leaves one row here. The gateway reads it back
+ * to reconcile the hash on-chain: the facilitator cannot re-verify a signature
+ * whose transaction already confirmed, so Horizon is the only check left.
+ *
+ * @param db - Connection or open transaction.
+ * @param offerId - Offer the payments settle.
+ * @returns The `pending` rows, normally zero or one.
+ */
+export async function findPendingPaymentsForOffer(
+  db: Database,
+  offerId: string,
+): Promise<Payment[]> {
+  return db
+    .select()
+    .from(payments)
+    .where(and(eq(payments.offerId, offerId), eq(payments.status, "pending")))
+    .orderBy(asc(payments.createdAt));
+}
+
+/**
+ * Mark a pending payment as terminally failed.
+ *
+ * Written when the chain itself answers that the transaction hash exists and
+ * failed: a failed transaction can never confirm, so keeping the row `pending`
+ * would re-read Horizon on every later poll for a hash that is already final.
+ * The idempotency key is left untouched — the row still blocks a duplicate
+ * insert with the same key.
+ *
+ * @param db - Connection or open transaction.
+ * @param input - Idempotency key of the pending payment and the code to record.
+ * @returns The updated row, or `null` when nothing pending had that key.
+ */
+export async function failPendingPayment(
+  db: Database,
+  input: { idempotencyKey: string; errorReason: string },
+): Promise<Payment | null> {
+  const [row] = await db
+    .update(payments)
+    .set({ status: "failed", errorReason: input.errorReason })
+    .where(and(eq(payments.idempotencyKey, input.idempotencyKey), eq(payments.status, "pending")))
+    .returning();
+  return row ?? null;
 }
 
 export async function ledgerSum(db: Database, identityId: string): Promise<bigint> {
