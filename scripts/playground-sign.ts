@@ -10,14 +10,16 @@
  *
  * Usage:
  *
- *   pnpm exec tsx scripts/playground-sign.ts <payment-required.json>
+ *   pnpm exec tsx scripts/playground-sign.ts <payment-required.json|->
  *
  * Environment: `STELLAR_SECRET` (required, funded testnet account),
  * `STELLAR_NETWORK` (default `stellar:testnet`), `SOROBAN_RPC_URL`,
  * `STELLAR_PAY_ASSET` (default `xlm`) and `AGENT_MAX_PAYMENT_USD` (default
- * `$2`). Stdout carries only the header value; every diagnostic goes to
- * stderr and the secret is never printed.
+ * `$2`). `-` reads the document from stdin so it never sits in a temp file.
+ * Stdout carries only the header value; every diagnostic goes to stderr and
+ * the secret is never printed.
  */
+import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import {
   createPaymentClient,
@@ -36,7 +38,9 @@ if (!path) {
   process.exit(2);
 }
 
-const required: PaymentRequired = JSON.parse(await readFile(path, "utf8"));
+const required: PaymentRequired = JSON.parse(
+  path === "-" ? readFileSync(0, "utf8") : await readFile(path, "utf8"),
+);
 const secret = readSecret();
 const network = parseNetwork(process.env["STELLAR_NETWORK"] ?? "stellar:testnet");
 const rpcUrl = process.env["SOROBAN_RPC_URL"] ?? DEFAULT_RPC_URL;

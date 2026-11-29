@@ -12,6 +12,7 @@ step that failed.
 import base64
 import hashlib
 import json
+import re
 import shlex
 import sys
 
@@ -52,7 +53,10 @@ def extra_of(entry: object) -> dict:
     return extra if isinstance(extra, dict) else {}
 
 
-def cmd_identity(api_key: str) -> None:
+def cmd_identity(source: str) -> None:
+    # The api key arrives on stdin so it never sits on a command line.
+    api_key = sys.stdin.read().strip() if source == "-" else source
+    require(api_key, "empty api key")
     digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
     emit(identity_id=f"idt_k_{digest[:16]}")
 
@@ -139,34 +143,24 @@ def cmd_offer(path: str) -> None:
 
 
 def cmd_pix_charge(path: str, charge_id: str) -> None:
+    """Validate a `GET /v2/transparents/list?id=<chargeId>` response.
+
+    `data` is a list of charge objects; `devMode` lives there, not on the
+    `check` endpoint. Only a literal `true` proves a test charge, and the
+    failure lines quote no provider field — a provider may echo anything.
+    """
     body = load(path)
     data = body.get("data") if isinstance(body, dict) else None
-    if not isinstance(data, dict):
-        data = body
-    require(isinstance(data, dict), "charge check has no data object")
-    require(data.get("id") == charge_id,
-            f"charge check answers for {data.get('id')!r}, not {charge_id}")
-    require(data.get("devMode") is True,
-            f"charge {charge_id} is not a test charge (devMode is {data.get('devMode')!r})")
-    emit(charge_status=data.get("status") or "")
-
-
-def cmd_provider_error(path: str) -> None:
-    try:
-        text = sys.stdin.read() if path == "-" else open(path, encoding="utf-8").read()
-        body = json.loads(text)
-    except (OSError, json.JSONDecodeError):
-        print("provider body unreadable")
-        return
-    if isinstance(body, dict):
-        parts = [
-            f"{key}={body[key]}"
-            for key in ("error", "message", "status", "code")
-            if isinstance(body.get(key), (str, int))
-        ]
-        print("; ".join(parts) if parts else "unstructured JSON body")
-    else:
-        print("provider body is not an object")
+    require(isinstance(data, list),
+            f"provider list response has no data array — cannot prove {charge_id} is a test charge")
+    matches = [c for c in data if isinstance(c, dict) and c.get("id") == charge_id]
+    require(len(matches) == 1,
+            f"provider list carries {len(matches)} charge(s) for {charge_id}, expected exactly 1")
+    charge = matches[0]
+    require(charge.get("devMode") is True,
+            f"charge {charge_id} is not a devMode charge — refusing to settle it as a test")
+    status = charge.get("status")
+    emit(charge_status=status if isinstance(status, str) and re.fullmatch(r"[A-Z_]{1,40}", status) else "")
 
 
 def cmd_offer_paid(path: str) -> None:
@@ -197,8 +191,10 @@ def cmd_grants(path: str, offer_id: str, pack: str, identity_id: str) -> None:
     body = load(path)
     require(isinstance(body, dict) and isinstance(body.get("identity"), dict),
             "identity body is not an object")
-    require(body["identity"].get("id") == identity_id,
-            f"identity body is for {body['identity'].get('id')!r}, not {identity_id}")
+    seen = body["identity"].get("id")
+    require(isinstance(seen, str) and bool(seen), "identity body has no id")
+    require(seen == identity_id,
+            f"identity body is for {seen!r}, not {identity_id}")
 
     rows = body.get("payments")
     payments = [p for p in (rows if isinstance(rows, list) else [])
@@ -206,18 +202,28 @@ def cmd_grants(path: str, offer_id: str, pack: str, identity_id: str) -> None:
     settled = [p for p in payments if p.get("status") == "settled"]
     require(len(settled) == 1, f"expected 1 settled payment for {offer_id}, found {len(settled)}")
     paid = settled[0]
+    paid_id = paid.get("id")
+    require(isinstance(paid_id, str) and bool(paid_id),
+            "the offer's settled payment has no id")
 
     ledger = body.get("ledger")
     require(isinstance(ledger, list), "identity body has no ledger")
     grants = [e for e in ledger if isinstance(e, dict) and e.get("reason") == "grant"]
     require(len(grants) == 1, f"expected exactly 1 credit grant, found {len(grants)}")
-    require(grants[0].get("identityId") == identity_id,
-            f"grant belongs to {grants[0].get('identityId')!r}, not {identity_id}")
-    require(str(grants[0].get("deltaCredits")) == str(pack),
-            f"grant is {grants[0].get('deltaCredits')} credits, expected {pack}")
-    require(grants[0].get("paymentId") == paid.get("id"),
-            f"grant paymentId {grants[0].get('paymentId')!r} is not the offer's "
-            f"settled payment {paid.get('id')!r}")
+    grant = grants[0]
+    grant_identity = grant.get("identityId")
+    require(isinstance(grant_identity, str) and bool(grant_identity),
+            "the credit grant has no identityId")
+    require(grant_identity == identity_id,
+            f"grant belongs to {grant_identity!r}, not {identity_id}")
+    require(str(grant.get("deltaCredits")) == str(pack),
+            f"grant is {grant.get('deltaCredits')} credits, expected {pack}")
+    grant_payment = grant.get("paymentId")
+    require(isinstance(grant_payment, str) and bool(grant_payment),
+            "the credit grant has no paymentId")
+    require(grant_payment == paid_id,
+            f"grant paymentId {grant_payment!r} is not the offer's "
+            f"settled payment {paid_id!r}")
     balance = body["identity"].get("creditBalance", "")
     require(str(balance).isdigit(), f"creditBalance {balance!r} is not an integer")
     emit(
@@ -268,7 +274,6 @@ COMMANDS = {
     "offer-paid": cmd_offer_paid,
     "payment-response": cmd_payment_response,
     "pix-charge": cmd_pix_charge,
-    "provider-error": cmd_provider_error,
     "grants": cmd_grants,
     "allow-credit": cmd_allow_credit,
     "summary": cmd_summary,
@@ -279,7 +284,13 @@ def main(argv: list[str]) -> int:
     if len(argv) < 2 or argv[1] not in COMMANDS:
         print(f"usage: playground_check.py <{'|'.join(COMMANDS)}> [args]", file=sys.stderr)
         return 2
-    COMMANDS[argv[1]](*argv[2:])
+    try:
+        COMMANDS[argv[1]](*argv[2:])
+    except SystemExit:
+        raise
+    except Exception as error:
+        # A checker never prints a traceback: the shell surfaces one line.
+        die(f"unexpected {type(error).__name__}")
     return 0
 
 
