@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureIdentity, recordUsageEvent, usageEvents } from "@awall/ledger";
+import { ensureIdentity, playgroundWallets, recordUsageEvent, usageEvents } from "@awall/ledger";
 import { policySchema } from "@awall/policy";
+import type { StellarTestnet } from "@awall/testnet";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
 import { runUsageRetention } from "../src/maintenance.js";
@@ -70,6 +71,31 @@ const chunk = (text: string) => new TextEncoder().encode(text);
 /** A client address the gateway believes, behind a trusted edge. */
 function fromIp(ip: string): { "x-forwarded-for": string } {
   return { "x-forwarded-for": ip };
+}
+
+const ADMIN = { authorization: "Bearer admin-secret" };
+
+/**
+ * A fake Stellar testnet where every friendbot call lands: the account shows
+ * up with a confirmed balance on the re-read, like Horizon answers after a
+ * successful funding.
+ */
+function fundedTestnet(): StellarTestnet {
+  const accounts = new Set<string>();
+  return {
+    loadBalances: async (address) =>
+      accounts.has(address) ? [{ assetType: "native", balance: "10000.0000000" }] : undefined,
+    fund: async (address) => {
+      accounts.add(address);
+    },
+  };
+}
+
+function mintWallet(
+  app: ReturnType<typeof createApp>,
+  headers: Record<string, string>,
+): Promise<Response> | Response {
+  return app.request("/awall/playground/wallet", { method: "POST", headers });
 }
 
 afterEach(() => {
@@ -302,5 +328,61 @@ describe("scheduled usage retention", () => {
     });
     expect(purge.status).toBe(403);
     await expect(purge.json()).resolves.toEqual({ error: "control_plane_readonly" });
+  });
+});
+
+describe("playground wallet limits under concurrency", () => {
+  it("lets only the remaining daily slots through under parallel calls", async () => {
+    const db = await createTestDb();
+    // Ninety-nine wallets already minted today, recorded the way the route
+    // records them, so exactly one slot of the instance cap is left.
+    await db.insert(playgroundWallets).values(
+      Array.from({ length: 99 }, (_, i) => ({
+        publicKey: `G${String(i).padStart(55, "0")}`,
+      })),
+    );
+    const app = createApp(trusting, echoPolicy, { db, testnet: fundedTestnet() });
+
+    const responses = await Promise.all(
+      Array.from({ length: 10 }, (_, i) =>
+        mintWallet(app, { ...ADMIN, ...fromIp(`203.0.113.${40 + i}`) }),
+      ),
+    );
+    const statuses = responses.map((res) => res.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(1);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(9);
+    expect(await db.select().from(playgroundWallets)).toHaveLength(100);
+  });
+
+  it("serves another client address while one is at the per-IP limit", async () => {
+    const app = createApp(trusting, echoPolicy, {
+      db: await createTestDb(),
+      testnet: fundedTestnet(),
+    });
+    for (let i = 0; i < 5; i += 1) {
+      expect((await mintWallet(app, { ...ADMIN, ...fromIp("203.0.113.50") })).status).toBe(200);
+    }
+    const refused = await mintWallet(app, { ...ADMIN, ...fromIp("203.0.113.50") });
+    expect(refused.status).toBe(429);
+    await expect(refused.json()).resolves.toEqual({ error: "rate_limited" });
+    // A different client address the edge reported is not the limited one.
+    expect((await mintWallet(app, { ...ADMIN, ...fromIp("203.0.113.51") })).status).toBe(200);
+  });
+
+  it("does not let a forged X-Forwarded-For escape the limit without a trusted edge", async () => {
+    // No AWALL_TRUST_PROXY: every caller shares the socket address, so a
+    // made-up header value changes nothing and the limit still binds.
+    const app = createApp(config, echoPolicy, {
+      db: await createTestDb(),
+      testnet: fundedTestnet(),
+    });
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      statuses.push(
+        (await mintWallet(app, { ...ADMIN, ...fromIp(`198.51.100.${i}`) })).status,
+      );
+    }
+    expect(statuses.filter((status) => status === 200)).toHaveLength(5);
+    expect(statuses[5]).toBe(429);
   });
 });
