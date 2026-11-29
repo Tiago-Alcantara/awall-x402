@@ -539,17 +539,20 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
       return c.json({ error: "invalid_policy", issues: parsed.error.issues }, 400);
     }
     const actor = actorOf(c);
-    const contentHash = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
+    // The stored version is the document as sent, like a file on disk: the
+    // schema's defaults (`free`, `metered` on each route, ...) are filled in
+    // only for the policy in force, exactly as the boot does when it parses
+    // the stored version again. The hash is over the same stored document.
+    const contentHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
     const version = await savePolicyVersion(deps.db, {
-      content: parsed.data,
+      content: body,
       contentHash,
       appliedBy: actor,
     });
-    // The stored version is the document as sent, like a file on disk; the
-    // policy in force takes the deployment's origin over it, exactly as the
-    // next boot will. Without this, reapplying a repository file swaps the
-    // compose service name for its localhost port and every proxied request
-    // fails with origin_unreachable until a restart.
+    // The policy in force takes the deployment's origin over the document,
+    // as the next boot will. Without this, reapplying a repository file swaps
+    // the compose service name for its localhost port and every proxied
+    // request fails with origin_unreachable until a restart.
     const effective = withDeploymentOrigin(parsed.data, deps.config);
     const originPinned = effective.origin !== parsed.data.origin;
     deps.holder.replace(effective, "override");
@@ -559,7 +562,15 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
       payload: { versionId: version.id, contentHash, originPinned },
       result: "ok",
     });
-    log({ msg: "policy applied", versionId: version.id, actor, origin: effective.origin, originPinned });
+    // Host and port only: an origin URL can carry credentials in its userinfo,
+    // path or query, and no secret goes to the log.
+    log({
+      msg: "policy applied",
+      versionId: version.id,
+      actor,
+      originHost: new URL(effective.origin).host,
+      originPinned,
+    });
     return c.json({ version: jsonSafe(version), policy: effective, originPinned });
   });
 

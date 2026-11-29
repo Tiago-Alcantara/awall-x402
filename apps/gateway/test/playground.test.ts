@@ -383,4 +383,41 @@ describe("reapplying the playground file in a deployment", () => {
     expect(applied.policy.origin).toBe("http://127.0.0.1:59998");
     expect(applied.originPinned).toBe(false);
   });
+
+  it("stores the version exactly as sent and fills the defaults only in force", async () => {
+    stubOrigin(200);
+    const app = await createApp(config, policy, { db: await createTestDb() });
+    // The route carries no `free` or `metered`, like the converted YAML file.
+    const sent = policyWith(["xlm"]);
+    expect((await putPolicy(app, sent)).status).toBe(200);
+    const current = (await (await app.request("/awall/policy", { headers: ADMIN })).json()) as {
+      policy: { routes: Record<string, unknown>[] };
+      versions: { content: unknown }[];
+    };
+    expect(current.versions[0]?.content).toEqual(sent);
+    expect(current.policy.routes[0]).toMatchObject({ free: false, metered: false });
+  });
+
+  it("logs the origin's host and port, never its path or query", async () => {
+    stubOrigin(200);
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => {
+      lines.push(String(line));
+    });
+    try {
+      const app = await createApp(config, policy, { db: await createTestDb() });
+      const marker = "SYNTHETIC-SECRET-MARKER";
+      const put = await putPolicy(app, {
+        ...policyWith(["xlm"]),
+        origin: `http://user:${marker}@127.0.0.1:59998/base?token=${marker}`,
+      });
+      expect(put.status).toBe(200);
+      const applied = lines.find((line) => line.includes('"policy applied"'));
+      expect(applied).toBeDefined();
+      expect(lines.some((line) => line.includes(marker))).toBe(false);
+      expect(JSON.parse(applied ?? "{}")).toMatchObject({ originHost: "127.0.0.1:59998", originPinned: false });
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

@@ -179,9 +179,12 @@ Fase 2: edição. Alterar custo de rota, cota, preço do pacote e `defaults`, co
 validação pelo mesmo schema Zod do `@awall/policy` **antes** de aplicar, histórico
 de versões e quem aplicou. O YAML continua sendo o estado inicial; a edição grava
 uma versão no banco que passa a valer por cima dele. A versão é gravada como
-enviada, mas a política em vigor recebe `AWALL_ORIGIN` por cima do `origin` do
-documento quando a variável está definida, igual ao boot; a resposta do `PUT`
-traz `originPinned: true` quando isso acontece.
+enviada: os defaults do schema (`free` e `metered` de cada rota, por exemplo)
+entram só na política em vigor, e o hash é do documento gravado. A política em
+vigor também recebe `AWALL_ORIGIN` por cima do `origin` do documento quando a
+variável está definida, igual ao boot; a resposta do `PUT` traz
+`originPinned: true` quando isso acontece. O log `policy applied` publica só
+host e porta da origem (`originHost`), nunca caminho nem query.
 
 ### Saúde
 
