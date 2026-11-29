@@ -4,8 +4,13 @@ export type TestnetBalance = {
   assetType: string;
   assetCode?: string;
   assetIssuer?: string;
-  /** Balance as a decimal string, as Horizon reports it. */
-  balance: string;
+  /**
+   * Balance as a decimal string, as Horizon reports it. Typed `unknown`
+   * because the value crosses an HTTP boundary: a number, a sign or malformed
+   * text arrives here before anyone validates it, and callers that act on the
+   * amount must check it themselves.
+   */
+  balance: unknown;
 };
 
 /** The network operations an XLM testnet setup needs. */

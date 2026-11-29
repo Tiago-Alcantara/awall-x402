@@ -1,9 +1,11 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import {
+  confirmedXlmBalance,
   createHorizonTestnet,
   fundAccount,
   generateKeypair,
+  isPositiveDecimal,
   isZero,
   provisionWallet,
   xlmBalance,
@@ -87,6 +89,40 @@ describe("fundAccount", () => {
   });
 });
 
+describe("isPositiveDecimal", () => {
+  it("accepts a positive decimal string, decided on the text", () => {
+    expect(isPositiveDecimal("10000.0000000")).toBe(true);
+    expect(isPositiveDecimal("0.0000001")).toBe(true);
+    expect(isPositiveDecimal(" 42 ")).toBe(true);
+  });
+
+  it("rejects zero, negatives, malformed text and non-strings", () => {
+    expect(isPositiveDecimal("0")).toBe(false);
+    expect(isPositiveDecimal("0.0000000")).toBe(false);
+    expect(isPositiveDecimal("-2.0000000")).toBe(false);
+    expect(isPositiveDecimal("not-a-number")).toBe(false);
+    expect(isPositiveDecimal("1e3")).toBe(false);
+    expect(isPositiveDecimal("2.")).toBe(false);
+    expect(isPositiveDecimal(10000)).toBe(false);
+    expect(isPositiveDecimal(undefined)).toBe(false);
+    expect(isPositiveDecimal(null)).toBe(false);
+  });
+});
+
+describe("confirmedXlmBalance", () => {
+  it("returns the native balance when it is a positive decimal", () => {
+    expect(confirmedXlmBalance([NATIVE])).toBe("10000.0000000");
+  });
+
+  it("refuses a balance Horizon cannot be trusted to have sent", () => {
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "-2.0000000" }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "not-a-number" }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: 10000 }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "0.0000000" }])).toBeUndefined();
+    expect(confirmedXlmBalance([])).toBeUndefined();
+  });
+});
+
 describe("isZero", () => {
   it("recognizes the balances Horizon reports as empty", () => {
     expect(isZero("0")).toBe(true);
@@ -155,6 +191,20 @@ describe("provisionWallet", () => {
     const result = await provisionWallet(network, keys);
 
     expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports balance_unconfirmed when the balance is not a positive decimal", async () => {
+    const keys = generateKeypair();
+    for (const balance of ["-2.0000000", "not-a-number", 10000]) {
+      const network: StellarTestnet = {
+        loadBalances: async () => [{ assetType: "native", balance }],
+        fund: async () => {},
+      };
+
+      const result = await provisionWallet(network, keys);
+
+      expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+    }
   });
 });
 

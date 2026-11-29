@@ -432,14 +432,16 @@ const pubnetConfig = readConfig({
   AWALL_ADMIN_TOKEN: "admin-secret",
 } as NodeJS.ProcessEnv);
 
+type TestnetMode = "fund" | "zero" | "negative" | "garbage" | "numeric";
+
 /**
  * A fake Stellar testnet that behaves like Horizon plus friendbot.
  *
- * @param mode - `fund` makes the faucet throw, `zero` leaves a funded account
- * with no positive XLM balance.
+ * @param mode - `fund` makes the faucet throw; the other modes leave the
+ * funded account with a balance Horizon should never report.
  * @returns The fake network and a log of the calls it received.
  */
-function fakeTestnet(mode?: "fund" | "zero"): { network: StellarTestnet; calls: string[] } {
+function fakeTestnet(mode?: TestnetMode): { network: StellarTestnet; calls: string[] } {
   const calls: string[] = [];
   const accounts = new Set<string>();
   return {
@@ -448,9 +450,17 @@ function fakeTestnet(mode?: "fund" | "zero"): { network: StellarTestnet; calls: 
       loadBalances: async (address) => {
         calls.push(`load ${address}`);
         if (!accounts.has(address)) return undefined;
-        return [
-          { assetType: "native", balance: mode === "zero" ? "0.0000000" : "10000.0000000" },
-        ];
+        const balance =
+          mode === "zero"
+            ? "0.0000000"
+            : mode === "negative"
+              ? "-2.0000000"
+              : mode === "garbage"
+                ? "not-a-number"
+                : mode === "numeric"
+                  ? 10000
+                  : "10000.0000000";
+        return [{ assetType: "native", balance }];
       },
       fund: async (address) => {
         calls.push(`fund ${address}`);
@@ -597,5 +607,17 @@ describe("playground wallet", () => {
     const response = await mintWallet(app);
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+  });
+
+  it("refuses a funded account whose balance is not a positive decimal", async () => {
+    for (const mode of ["negative", "garbage", "numeric"] as const) {
+      const { network } = fakeTestnet(mode);
+      const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+      const response = await mintWallet(app);
+      // Never 200 with a presumed or malformed balance, never a generic 500.
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+    }
   });
 });

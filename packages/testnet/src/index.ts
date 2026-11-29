@@ -1,5 +1,5 @@
 export { fundAccount, type FundedAccount } from "./account.js";
-export { isZero, xlmBalance } from "./balances.js";
+export { confirmedXlmBalance, isPositiveDecimal, isZero, xlmBalance } from "./balances.js";
 export {
   generateKeypair,
   provisionWallet,

@@ -53,7 +53,7 @@ export function summarizeBalances(
   );
   return {
     xlm: xlmBalance(balances),
-    usdc: usdc?.balance ?? "0",
+    usdc: typeof usdc?.balance === "string" ? usdc.balance : "0",
     hasTrustline: usdc !== undefined,
   };
 }

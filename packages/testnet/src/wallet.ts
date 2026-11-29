@@ -1,6 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { fundAccount } from "./account.js";
-import { isZero, xlmBalance } from "./balances.js";
+import { confirmedXlmBalance } from "./balances.js";
 import type { StellarTestnet } from "./types.js";
 
 /**
@@ -38,8 +38,8 @@ export type ProvisionWalletResult =
       address: string;
       /**
        * `funding_failed`: friendbot or Horizon errored, or the account stayed
-       * missing. `balance_unconfirmed`: the account exists but no positive XLM
-       * balance could be read back.
+       * missing. `balance_unconfirmed`: the account exists but no positive
+       * XLM balance could be read back and validated.
        */
       reason: "funding_failed" | "balance_unconfirmed";
     };
@@ -66,8 +66,8 @@ export async function provisionWallet(
   } catch {
     return { ok: false, address: keys.address, reason: "funding_failed" };
   }
-  const xlm = xlmBalance(funded.balances);
-  if (isZero(xlm)) {
+  const xlm = confirmedXlmBalance(funded.balances);
+  if (xlm === undefined) {
     return { ok: false, address: keys.address, reason: "balance_unconfirmed" };
   }
   return { ok: true, wallet: { address: keys.address, xlm } };
