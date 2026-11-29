@@ -7,6 +7,7 @@ import {
   usageEvents,
 } from "@awall/ledger";
 import { policySchema } from "@awall/policy";
+import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
 import type { StellarTestnet } from "@awall/testnet";
 import { createApp } from "../src/app.js";
 import { hashPassword } from "../src/auth.js";
@@ -469,3 +470,138 @@ describe("playground refusal actor", () => {
     }
   });
 });
+
+describe("body read before settlement", () => {
+  it("refuses an oversized body without touching the facilitator", async () => {
+    const db = await createTestDb();
+    const calls: string[] = [];
+    const app = createApp(config, chargedEchoPolicy, {
+      db,
+      facilitator: recordingFacilitator(calls),
+    });
+    stubOrigin(200);
+    const { offerId, amount } = await exhaust(app, "fat-body-payer");
+
+    const refused = await app.request("/v1/echo", {
+      method: "POST",
+      headers: {
+        "x-api-key": "fat-body-payer",
+        "payment-signature": signature(offerId, amount),
+        "content-length": "65",
+      },
+      body: "x".repeat(65),
+    });
+    expect(refused.status).toBe(413);
+    // Nothing was verified or settled: the client still holds the payment,
+    // so the refusal carries no PAYMENT-RESPONSE receipt.
+    expect(calls).toEqual([]);
+    expect(refused.headers.get("PAYMENT-RESPONSE")).toBeNull();
+
+    // The same signature still pays once the body is inside the limit.
+    const paid = await app.request("/v1/echo", {
+      method: "POST",
+      headers: {
+        "x-api-key": "fat-body-payer",
+        "payment-signature": signature(offerId, amount),
+      },
+      body: "small",
+    });
+    expect(paid.status).toBe(200);
+    expect(paid.headers.get("PAYMENT-RESPONSE")).toBeTruthy();
+    expect(calls).toEqual(["/verify", "/settle"]);
+  });
+
+  it("answers 408 on a stalled body without touching the facilitator", async () => {
+    const db = await createTestDb();
+    const calls: string[] = [];
+    const app = createApp(config, chargedEchoPolicy, {
+      db,
+      facilitator: recordingFacilitator(calls),
+    });
+    stubOrigin(200);
+    const { offerId, amount } = await exhaust(app, "slow-body-payer");
+
+    const request = streamRequest(
+      "http://localhost/v1/echo",
+      [chunk("x"), chunk("y")],
+      [0, 60_000],
+    );
+    request.headers.set("x-api-key", "slow-body-payer");
+    request.headers.set("payment-signature", signature(offerId, amount));
+    const refused = await app.request(request);
+    expect(refused.status).toBe(408);
+    await expect(refused.json()).resolves.toEqual({ error: "body_read_timeout" });
+    expect(calls).toEqual([]);
+    expect(refused.headers.get("PAYMENT-RESPONSE")).toBeNull();
+  });
+});
+
+/** GET /v1/search to mint an offer, POST /v1/echo to spend it on a body. */
+const chargedEchoPolicy = policySchema.parse({
+  origin: "http://127.0.0.1:59999",
+  free_tier: { window_seconds: 60, credits: 4, burst: 0 },
+  pricing: {
+    pack_credits: 10000,
+    price_usdc: "0.50",
+    price_xlm: "5.00",
+    price_brl_cents: 290,
+    max_multiplier: 3.0,
+  },
+  routes: [
+    { match: "GET /v1/search", credits: 2 },
+    { match: "POST /v1/echo", credits: 2 },
+  ],
+});
+
+const TESTNET_ASSET = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
+
+function recordingFacilitator(calls: string[]): FacilitatorClient {
+  return new FacilitatorClient({
+    baseUrl: "http://facilitator.test",
+    fetch: async (url) => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      const body = path.endsWith("/verify")
+        ? { isValid: true, payer: "GBUYER" }
+        : { success: true, transaction: "ab".repeat(32), network: "stellar:testnet", payer: "GBUYER" };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+}
+
+function signature(offerId: string, amount: string): string {
+  return encodeHeader({
+    x402Version: 2,
+    accepted: {
+      scheme: "exact",
+      network: "stellar:testnet",
+      amount,
+      asset: TESTNET_ASSET,
+      payTo: config.payTo,
+      maxTimeoutSeconds: 60,
+      extra: { areFeesSponsored: true, packCredits: 10000, offerId },
+    },
+    payload: { transaction: "signed" },
+  });
+}
+
+/** Spend the free quota of a key and return the offer the 402 names. */
+async function exhaust(
+  app: ReturnType<typeof createApp>,
+  key: string,
+): Promise<{ offerId: string; amount: string }> {
+  const headers = { "x-api-key": key };
+  for (let i = 0; i < 2; i += 1) await app.request("/v1/search", { headers });
+  const res = await app.request("/v1/search", { headers });
+  expect(res.status).toBe(402);
+  const decoded = decodeHeader(res.headers.get("PAYMENT-REQUIRED") ?? "");
+  if (!decoded.ok) throw new Error("no payment required");
+  const accepts = decoded.value["accepts"] as {
+    amount: string;
+    extra: { offerId: string };
+  }[];
+  return { offerId: accepts[0]?.extra.offerId ?? "", amount: accepts[0]?.amount ?? "" };
+}

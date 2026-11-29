@@ -466,6 +466,24 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
     const routeLabel = decision.route?.match ?? UNMATCHED_ROUTE_LABEL;
 
+    // The body is validated before any money moves: a request that ends in
+    // 413 or 408 here has not touched the client's payment yet, so the
+    // refusal needs no receipt in PAYMENT-RESPONSE.
+    const bodyRead = input.decide
+      ? { ok: true as const }
+      : await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) {
+      // Route pattern only, never the raw path: the path is whatever the
+      // client sent, and refusal logs carry no client-controlled value.
+      log({
+        msg: "request body refused",
+        identityId: identity.id,
+        error: bodyRead.error,
+        route: decision.route?.match ?? "unmatched",
+      });
+      return c.json({ error: bodyRead.error }, bodyRead.status);
+    }
+
     let settled: SettleSuccess | undefined;
     const signature = c.req.header("payment-signature");
     // A free route is served before any signature is read: `GET /v1/health`
@@ -521,21 +539,6 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
           transaction: result.response.transaction,
         });
       }
-    }
-
-    const bodyRead = input.decide
-      ? { ok: true as const }
-      : await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
-    if (!bodyRead.ok) {
-      // Route pattern only, never the raw path: the path is whatever the
-      // client sent, and refusal logs carry no client-controlled value.
-      log({
-        msg: "request body refused",
-        identityId: identity.id,
-        error: bodyRead.error,
-        route: decision.route?.match ?? "unmatched",
-      });
-      return c.json({ error: bodyRead.error }, bodyRead.status);
     }
 
     const hash = requestHash(input.method, input.path, input.search, bodyRead.body);
