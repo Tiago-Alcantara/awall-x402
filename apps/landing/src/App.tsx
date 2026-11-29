@@ -24,15 +24,23 @@ type Page = "docs" | "wallet-tutorial";
 type RailTab = "m2m" | "pix" | "full";
 type WireMode = "awall" | "legacy";
 
-function readPageFromLocation(): Page {
-  if (typeof window === "undefined") return "docs";
-  const params = new URLSearchParams(window.location.search);
+const TUTORIAL_STEP_HASHES = new Set(
+  COPY.pt.walletTutorial.steps.map((step) => `#${step.id}`),
+);
+
+export function readPageFromLocation(
+  loc: { search: string; hash: string } | undefined =
+    typeof window === "undefined" ? undefined : window.location,
+): Page {
+  if (!loc) return "docs";
+  const params = new URLSearchParams(loc.search);
   const queryPage = params.get("page");
-  const hash = window.location.hash;
+  const hash = loc.hash;
   if (
     queryPage === "wallet-tutorial" ||
     hash === "#wallet-tutorial" ||
-    hash === "#/wallet-tutorial"
+    hash === "#/wallet-tutorial" ||
+    TUTORIAL_STEP_HASHES.has(hash)
   ) {
     return "wallet-tutorial";
   }
@@ -197,7 +205,7 @@ function FlowArrow({ label }: { label: string }) {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
-  const [page, setPage] = useState<Page>(readPageFromLocation);
+  const [page, setPage] = useState<Page>(() => readPageFromLocation());
   const [wireMode, setWireMode] = useState<WireMode>("awall");
   const [railTab, setRailTab] = useState<RailTab>("m2m");
   const [quickTab, setQuickTab] = useState<string>("dev");

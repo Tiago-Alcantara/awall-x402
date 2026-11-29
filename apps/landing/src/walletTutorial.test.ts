@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { App } from "./App.js";
+import { App, readPageFromLocation } from "./App.js";
 import { WalletTutorial } from "./WalletTutorial.js";
 import {
   COPY,
@@ -52,7 +52,32 @@ describe("wallet tutorial i18n and safety", () => {
       expect(serialized).toContain("AWALL_POLICY");
       expect(serialized).toContain("Caddy");
       expect(serialized).toContain("unexpected_settle_error");
+      expect(serialized).toContain("150000000");
+      expect(serialized).toContain("/flow");
+      expect(serialized).toContain("POST /awall/offers/:offerId/pay");
+      expect(serialized).toContain("promotePendingPayment");
     }
+  });
+
+  it("uses explicit atomic XLM spend controls, /v1/search, and stops on 402/settlement_pending in snippet", () => {
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("150000000");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("allowedAssets: true");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("/v1/search?q=camera");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("settlement_pending");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("PAYMENT-SIGNATURE");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("res.status === 402");
+  });
+
+  it("keeps the tutorial mounted when navigating TOC step hashes after hash entry", () => {
+    expect(readPageFromLocation({ search: "", hash: "#wallet-tutorial" })).toBe("wallet-tutorial");
+    expect(readPageFromLocation({ search: "", hash: "#/wallet-tutorial" })).toBe("wallet-tutorial");
+    expect(readPageFromLocation({ search: "?page=wallet-tutorial", hash: "" })).toBe("wallet-tutorial");
+    for (const step of COPY.pt.walletTutorial.steps) {
+      expect(readPageFromLocation({ search: "", hash: `#${step.id}` })).toBe("wallet-tutorial");
+    }
+    expect(readPageFromLocation({ search: "", hash: "#rails" })).toBe("docs");
+    expect(readPageFromLocation({ search: "", hash: "" })).toBe("docs");
   });
 
   it("never embeds a real Stellar secret key in copy or snippets", () => {

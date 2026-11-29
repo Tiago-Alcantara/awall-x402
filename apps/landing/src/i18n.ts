@@ -209,6 +209,8 @@ const secret = process.env["STELLAR_SECRET"];
 const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
 if (!secret) throw new Error("Set STELLAR_SECRET in .env first.");
 
+const XLM_TESTNET_SAC = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+
 const signer = createEd25519Signer(secret, "stellar:testnet");
 const scheme = new ExactStellarScheme(signer, {
   url: "https://soroban-testnet.stellar.org",
@@ -227,25 +229,73 @@ function selectXlm(_version: number, accepts: PaymentRequirements[]): PaymentReq
 const client = new x402Client(selectXlm)
   .register("stellar:testnet", scheme)
   .setSpendControls({
-    maxAmountPerPayment: "$2",
-    allowedAssets: true,
+    maxAmountPerPayment: "$2", // USD cap for default assets (e.g. USDC)
+    allowedAssets: [
+      {
+        network: "stellar:testnet",
+        asset: XLM_TESTNET_SAC,
+        // Explicit 7-decimal atomic cap for XLM: 15.0000000 XLM (5 XLM up to 3.0x multiplier).
+        maxAmountPerPayment: "150000000",
+      },
+    ],
   });
 
-const fetchWithPay = wrapFetchWithPayment(fetch, client);
+let lastSignature: string | undefined;
+const captureFetch: typeof fetch = (input, init) => {
+  const sig =
+    input instanceof Request
+      ? input.headers.get("PAYMENT-SIGNATURE")
+      : new Headers(init?.headers).get("PAYMENT-SIGNATURE");
+  if (sig) lastSignature = sig;
+  return fetch(input, init);
+};
+
+const fetchWithPay = wrapFetchWithPayment(captureFetch, client);
+
+function readOfferIdFromSignature(signature: string): string | undefined {
+  const decoded = JSON.parse(Buffer.from(signature, "base64").toString("utf8"));
+  const offerId = decoded?.accepted?.extra?.offerId;
+  return typeof offerId === "string" && offerId.length > 0 ? offerId : undefined;
+}
 
 async function main() {
   for (let i = 1; i <= 6; i += 1) {
-    const res = await fetchWithPay(\`\${gatewayUrl}/v1/completions\`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-api-key": "my-agent" },
-      body: JSON.stringify({ prompt: "hello awall x402 tutorial test" }),
+    const res = await fetchWithPay(\`\${gatewayUrl}/v1/search?q=camera\`, {
+      headers: { "x-api-key": "my-agent" },
     });
     const credits = res.headers.get("X-AWall-Credits-Remaining");
     const freeLeft = res.headers.get("X-AWall-Free-Remaining-Credits");
-    const receipt = res.headers.get("PAYMENT-RESPONSE");
+    const receiptHeader = res.headers.get("PAYMENT-RESPONSE");
+    const receipt = receiptHeader
+      ? JSON.parse(Buffer.from(receiptHeader, "base64").toString("utf8"))
+      : undefined;
+
     console.log(\`#\${i} HTTP \${res.status} · paidCredits=\${credits} · freeLeft=\${freeLeft}\`);
-    if (receipt) {
-      console.log("settled:", JSON.parse(Buffer.from(receipt, "base64").toString("utf8")));
+
+    if (res.status === 402) {
+      const body = await res.json().catch(() => null);
+      const reason = receipt?.errorReason ?? body?.errorReason ?? "payment_failed";
+      if (reason === "settlement_pending" && lastSignature) {
+        const savedAttempt = {
+          offerId: readOfferIdFromSignature(lastSignature),
+          transaction: receipt?.transaction,
+          paymentSignature: lastSignature,
+        };
+        console.error("settlement_pending — stop and keep this attempt to resend:", {
+          offerId: savedAttempt.offerId,
+          transaction: savedAttempt.transaction,
+          paymentSignatureBytes: savedAttempt.paymentSignature.length,
+        });
+      }
+      throw new Error(\`Payment did not settle on #\${i}: \${reason}\`);
+    }
+
+    if (!res.ok) {
+      throw new Error(\`Unexpected HTTP \${res.status} on #\${i}\`);
+    }
+
+    if (receipt?.success === true) {
+      console.log("settled:", receipt);
     }
   }
 }
@@ -600,7 +650,7 @@ export const COPY: Record<Lang, Copy> = {
         {
           tone: "info",
           title: "Fora do playground: USDC também é aceito (7 decimais)",
-          body: "O playground seleciona awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), usando apenas XLM nativo porque o Friendbot financia XLM na hora. Na política padrão local (awall.yaml) ou em produção com STELLAR_PAY_ASSET=usdc, o AWall também liquida em USDC SEP-41 (sempre 7 casas decimais na Stellar: 0.50 USDC = \"5000000\").",
+          body: "O playground seleciona awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), usando apenas XLM nativo porque o Friendbot financia XLM na hora. Para liquidar em USDC SEP-41 (sempre 7 casas decimais na Stellar: 0.50 USDC = \"5000000\"), o gateway precisa oferecer \"usdc\" em payment.exact_assets (como na política padrão local awall.yaml) e estar configurado para a rede e o contrato de ativo correspondentes; no agente de referência, STELLAR_PAY_ASSET=usdc apenas escolhe o ativo quando o gateway o anuncia.",
         },
       ],
       tocTitle: "7 etapas deste percurso",
@@ -683,7 +733,7 @@ export const COPY: Record<Lang, Copy> = {
             "Conecte createEd25519Signer e ExactStellarScheme ao x402Client com wrapFetchWithPayment para lidar automaticamente com o 402 e retentar com PAYMENT-SIGNATURE.",
           paragraphs: [
             "No seu próprio agente em TypeScript/Node 24, instale @x402/fetch e @x402/stellar (série v2 escopada; não use o pacote legado x402 sem escopo).",
-            "Dois detalhes práticos fazem a chamada XLM funcionar sem falha silenciosa: (1) passe um seletor para escolher scheme: \"exact\" com extra.assetCode === \"XLM\" no array accepts do 402, e (2) configure .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: true }) — sem allowedAssets: true, o spend control do cliente descarta ativos não padrão como XLM antes mesmo do seletor rodar; e o teto padrão de \"$1\" ficaria abaixo do pacote sob multiplicador de abuso (até 3.0×).",
+            "Dois detalhes práticos fazem a chamada XLM funcionar com controle de gasto real: (1) passe um seletor para escolher scheme: \"exact\" com extra.assetCode === \"XLM\" no array accepts do 402, e (2) configure .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: [{ network: \"stellar:testnet\", asset: XLM_TESTNET_SAC, maxAmountPerPayment: \"150000000\" }] }). O teto em dólar (maxAmountPerPayment: \"$2\") só limita ativos padrão como USDC — usar allowedAssets: true liberaria XLM sem teto por ativo. Listar o contrato SAC de XLM com maxAmountPerPayment em unidades atômicas inteiras (7 casas decimais: \"150000000\" = 15.0000000 XLM) cobre o pacote de 5 XLM até o multiplicador máximo de 3.0× e recusa qualquer cobrança acima disso.",
           ],
           blocks: [
             {
@@ -694,7 +744,7 @@ export const COPY: Record<Lang, Copy> = {
             {
               title: "agent.ts — executa cota livre, liquida 402 em XLM e segue com créditos",
               lang: "ts",
-              note: "Trecho executado ponta a ponta contra gateway local (:8402), origin-demo (:8787), Soroban RPC testnet e x402.org/facilitator.",
+              note: "Trecho executado ponta a ponta contra gateway local (:8402) com awall.playground.yaml (cota livre de 1 crédito; GET /v1/search custa 1 crédito, então #1 usa a cota livre, #2 liquida o 402 em XLM e #3–#6 seguem em allow_credit), origin-demo (:8787), Soroban RPC testnet e x402.org/facilitator.",
               code: SNIPPET_TUTORIAL_AGENT_TS,
             },
             {
@@ -728,13 +778,13 @@ export const COPY: Record<Lang, Copy> = {
             "Validar que a integração funcionou vai além de ver um HTTP 200: é preciso confirmar a liquidação on-chain, o lançamento no ledger e o débito off-chain nas chamadas seguintes.",
           paragraphs: [
             "Na resposta HTTP da chamada paga, decodifique o header PAYMENT-RESPONSE (base64 → JSON) para obter o hash transaction de 64 caracteres hexadecimais na stellar:testnet e o endereço payer. Abra https://stellar.expert/explorer/testnet/tx/<hash> para confirmar a transferência no SAC nativo de XLM e verificar que a taxa foi patrocinada pelo facilitator.",
-            "No console do operador (stream SSE ao vivo em Ao vivo /live e visualização de fluxo, conforme docs/08-dashboard.md), o ciclo completo aparece correlacionado por requestId e offerId em vez de linhas soltas:",
+            "No console do operador, abra a aba Fluxo (/flow no build, ou /console/flow em dev — entregue pelo PR #66 sobre o mesmo stream SSE de Ao vivo /live, conforme docs/08-dashboard.md) para acompanhar a correlação por requestId e offerId:",
           ],
           bullets: [
-            "1. Cota livre (allow_free): as primeiras requisições dentro da cota aparecem como trilha curta (tentativa → decisão → origin), sem etapa de pagamento.",
-            "2. Oferta e liquidação (402 → payment → 200): a tentativa payment_required cria a offer, o evento SSE payment publica transaction validado por trilho (em exact, o hash hex de 64 caracteres na rede da offer; em pix, pix:<chargeId> validado), +10000 créditos e o valor em 7 decimais (XLM no stellar.expert), e a retentativa responde HTTP 200. Recibo de outra rede, hash fora do formato ou id Pix inválido é recusado sem creditar.",
-            "3. Retomada com allow_credit: as requisições seguintes da mesma identidade já não disparam 402 nem nova transação Stellar — elas aparecem como allow_credit, debitando do saldo credit_balance (registrado em append-only no credit_ledger) até o pacote acabar.",
-            "4. Segurança e estorno: se a origin responder 5xx ou ficar inalcançável, o painel exibe refunded com 0 créditos cobrados; e nas abas Pagamentos e Identidades cada crédito aponta para sua chave de idempotência única (tx_hash em exact, pix:<chargeId> no Pix).",
+            "1. Cota livre (allow_free): as primeiras requisições dentro da cota aparecem na aba Fluxo como trilha avulsa (Tentativa → Cota livre → Origin HTTP 200), sem etapa de pagamento.",
+            "2. Oferta e liquidação (402 → payment → 200): unidas por offerId na trilha da offer, a etapa 402 Offer criada (payment_required) liga-se ao card Liquidação — que exibe exact · XLM, o valor formatado em 7 decimais, +10000 créditos e o link stellar.expert ↗ para o hash hex de 64 caracteres validado (ou pix:<chargeId> validado no Pix) — e à Retentativa atendida (HTTP 200). Recibo de outra rede, hash fora do formato ou id Pix inválido é recusado sem creditar.",
+            "3. Retomada com allow_credit: as requisições seguintes da mesma identidade (sem PAYMENT-SIGNATURE) não disparam 402 nem nova transação Stellar — elas debitam o saldo agregado credit_balance (registrado em append-only no credit_ledger) e aparecem na aba Fluxo como trilhas avulsas allow_credit (Saldo da identidade · Sem offer atribuída) até o pacote acabar.",
+            "4. Estorno 5xx e abas de consulta: se a origin responder 5xx ou ficar inalcançável, o card marca Origin 5xx → Estorno (refunded, 0 cr cobrados). A aba Pagamentos (/payments) lista a tabela de offers emitidas (Offer ID, status, valores em USDC/XLM/Pix e pacote de créditos) e a aba Identidades (/identities) mostra o saldo atual, o multiplicador de abuso e o extrato do credit_ledger (a chave de idempotência UNIQUE tx_hash / pix:<chargeId> é aplicada no Postgres e o hash aparece no PAYMENT-RESPONSE e nos eventos SSE).",
           ],
         },
         {
@@ -748,16 +798,16 @@ export const COPY: Record<Lang, Copy> = {
             "Nesse caso, o gateway não credita o saldo adiantado: ele registra o pagamento como status \"pending\" no Postgres usando o tx_hash como chave de idempotência UNIQUE somente quando o recibo é da rede da offer e transaction está no formato reconciliável da rede (64 caracteres hexadecimais na Stellar), mantendo a offer pendente.",
           ],
           bullets: [
-            "Não gere uma nova offer nem assine outro pagamento imediatamente: assinar outra transação enquanto a primeira confirma pode fazer você pagar duas offers.",
-            "Leia transaction em PAYMENT-RESPONSE e aguarde alguns segundos (~5s por ledger na Stellar) consultando o status da transação no Horizon (/transactions/<hash>) ou o status da offer em GET /awall/offers/:offerId.",
-            "Quando a transação confirmar e o /settle retornar success: true para o mesmo tx_hash e a mesma offer, o gateway executa promotePendingPayment e credita os 10.000 créditos uma única vez pela mesma chave de idempotência (sem crédito duplicado).",
-            "Se settlement_pending vier sem transaction ou com valor fora do formato de hash da rede (não reconciliável), nenhum registro pendente é gravado no banco; e recibo de outra rede é recusado com unexpected_settle_error — aguarde e tente novamente apenas depois de confirmar que a conta não foi debitada.",
+            "Pare o loop imediatamente, guarde o header PAYMENT-SIGNATURE e o offerId dessa tentativa e saia com erro (nunca continue assinando novas offers nem encerre com saída 0 como se estivesse pago): assinar outra transação enquanto a primeira confirma pode fazer você pagar duas offers.",
+            "GET /awall/offers/:offerId apenas consulta o estado gravado no banco (e reconcilia Pix via AbacatePay) — ele não liquida Stellar. Para promover uma tentativa Stellar pendente, é preciso reenviar a mesma assinatura (PAYMENT-SIGNATURE) na rota protegida ou em POST /awall/offers/:offerId/pay para que promotePendingPayment rode após novo /settle retornar success: true com o mesmo tx_hash e a mesma offerId.",
+            "Condições para reenviar essa mesma tentativa: a offer ainda precisa estar pendente e dentro da validade no Postgres (TTL de 15 minutos), e as auth entries assinadas dentro de PAYMENT-SIGNATURE ainda não podem ter expirado no ledger (currentLedger + ceil(maxTimeoutSeconds / ~5s)).",
+            "Antes de reenviar ou desistir, aguarde alguns segundos (~5s por ledger na Stellar) e confira o hash no Horizon (/transactions/<hash>). Se as auth entries já expiraram ou settlement_pending veio sem hash reconciliável (nenhum registro pendente é gravado no banco; recibo de outra rede é recusado com unexpected_settle_error), só assine uma nova offer após confirmar que a conta não foi debitada.",
             "No stream ao vivo do console, a tentativa pendente aparece como payment_refused com errorReason: \"settlement_pending\" (sem evento payment) até confirmar e creditar.",
           ],
           callout: {
             tone: "warn",
             title: "Resumo prático para o código do agente",
-            body: "Ao receber 402 com errorReason === \"settlement_pending\", faça backoff de alguns segundos e reconcilie pelo hash/status da offer antes de assinar uma nova tentativa.",
+            body: "Ao receber HTTP 402 com errorReason === \"settlement_pending\", interrompa o loop, guarde PAYMENT-SIGNATURE e offerId, aguarde alguns segundos e só reenvie essa mesma tentativa enquanto a offer e as auth entries estiverem válidas (ou confira o Horizon antes de gerar outra offer).",
           },
         },
       ],
@@ -1105,7 +1155,7 @@ export const COPY: Record<Lang, Copy> = {
         {
           tone: "info",
           title: "Outside the playground: USDC is also accepted (7 decimals)",
-          body: "The playground selects awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), offering native XLM only because Friendbot funds XLM in one click. Under the default local policy (awall.yaml) or in production with STELLAR_PAY_ASSET=usdc, AWall also settles in SEP-41 USDC (always 7 decimal places on Stellar: 0.50 USDC = \"5000000\").",
+          body: "The playground selects awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), offering native XLM only because Friendbot funds XLM in one click. To settle in SEP-41 USDC (always 7 decimal places on Stellar: 0.50 USDC = \"5000000\"), the gateway must advertise \"usdc\" in payment.exact_assets (such as under the default local policy awall.yaml) and be configured for the target network and asset contract; on the reference agent, STELLAR_PAY_ASSET=usdc only selects that rail when the gateway offers it.",
         },
       ],
       tocTitle: "7 steps in this walkthrough",
@@ -1188,7 +1238,7 @@ export const COPY: Record<Lang, Copy> = {
             "Wire createEd25519Signer and ExactStellarScheme into x402Client with wrapFetchWithPayment to handle 402 responses and retry with PAYMENT-SIGNATURE automatically.",
           paragraphs: [
             "In your own TypeScript/Node 24 agent, install @x402/fetch and @x402/stellar (the scoped v2 packages; do not use the unscoped legacy x402 package).",
-            "Two details make XLM settlement work without silent rejection: (1) register a selector that picks scheme: \"exact\" with extra.assetCode === \"XLM\" from the 402 accepts array, and (2) call .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: true }) — without allowedAssets: true, x402 spend controls drop non-default assets like XLM before the selector runs, and the default \"$1\" cap is below the pack price when an abuse multiplier (up to 3.0×) applies.",
+            "Two practical details make XLM settlement work with an actual spending limit: (1) register a selector that picks scheme: \"exact\" with extra.assetCode === \"XLM\" from the 402 accepts array, and (2) configure .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: [{ network: \"stellar:testnet\", asset: XLM_TESTNET_SAC, maxAmountPerPayment: \"150000000\" }] }). The USD cap (maxAmountPerPayment: \"$2\") only caps recognized default assets such as USDC — passing allowedAssets: true would allow XLM uncapped. Listing the XLM SAC contract with an integer atomic maxAmountPerPayment (7 decimals: \"150000000\" = 15.0000000 XLM) covers the 5 XLM pack up to the 3.0× abuse multiplier and rejects any higher amount.",
           ],
           blocks: [
             {
@@ -1199,7 +1249,7 @@ export const COPY: Record<Lang, Copy> = {
             {
               title: "agent.ts — spends free quota, settles 402 in XLM, and continues on credits",
               lang: "ts",
-              note: "Executed end-to-end against local gateway (:8402), origin-demo (:8787), testnet Soroban RPC, and x402.org/facilitator.",
+              note: "Executed end-to-end against local gateway (:8402) with awall.playground.yaml (1-credit free tier; GET /v1/search costs 1 credit, so #1 spends the free quota, #2 settles 402 in XLM, and #3–#6 continue on allow_credit), origin-demo (:8787), testnet Soroban RPC, and x402.org/facilitator.",
               code: SNIPPET_TUTORIAL_AGENT_TS,
             },
             {
@@ -1233,13 +1283,13 @@ export const COPY: Record<Lang, Copy> = {
             "Confirming a working integration means more than seeing HTTP 200: check the on-chain hash, the offer credit, and off-chain allow_credit debits on subsequent calls.",
           paragraphs: [
             "On the paid response, base64-decode PAYMENT-RESPONSE to read the 64-character hex transaction hash on stellar:testnet and the payer address. Open https://stellar.expert/explorer/testnet/tx/<hash> to confirm the native XLM SAC transfer and verify that fees were sponsored by the facilitator.",
-            "In the operator console (the live SSE stream on Live /live and the flow view, per docs/08-dashboard.md), the entire lifecycle is correlated by requestId and offerId rather than isolated log lines:",
+            "In the operator console, open the Flow tab (/flow in production build, or /console/flow in dev — delivered by PR #66 on top of the same live SSE stream as Live /live, per docs/08-dashboard.md) to inspect the lifecycle correlated by requestId and offerId:",
           ],
           bullets: [
-            "1. Free tier (allow_free): requests within free quota appear as a short trail (request → decision → origin) with no payment stage.",
-            "2. Offer and settlement (402 → payment → 200): the payment_required request creates the offer, the SSE payment event publishes a per-rail validated transaction (on exact, the 64-char hex hash on the offer's network; on pix, a validated pix:<chargeId>), +10000 credits, and the 7-decimal XLM amount (linked on stellar.expert), and the retried request resolves as HTTP 200. Any receipt from another network, malformed hash, or out-of-format Pix id is refused without crediting.",
-            "3. Resumption via allow_credit: follow-up requests from the same identity do not trigger a new 402 or Stellar transaction — they show as allow_credit, debiting credit_balance (backed by append-only credit_ledger entries) until the pack runs out.",
-            "4. Refunds & audit: if origin returns 5xx or is unreachable, the trail shows refunded with 0 credits charged; Payments and Identities tabs link every credit grant to its UNIQUE idempotency key (tx_hash on exact, pix:<chargeId> on Pix).",
+            "1. Free tier (allow_free): requests within the free quota appear in the Flow tab as standalone trails (Tentativa → Cota livre → Origin HTTP 200) with no payment stage.",
+            "2. Offer and settlement (402 → payment → 200): joined by offerId inside the offer trail, the 402 Offer criada (payment_required) step connects to the Liquidação card — showing exact · XLM, the 7-decimal formatted amount, +10000 créditos, and the stellar.expert ↗ link for the validated 64-char hex hash (or validated pix:<chargeId> on Pix) — and to Retentativa atendida (HTTP 200). Any receipt from another network, malformed hash, or out-of-format Pix id is refused without crediting.",
+            "3. Resumption via allow_credit: follow-up requests from the same identity (without PAYMENT-SIGNATURE) do not trigger a new 402 or Stellar transaction — they debit the aggregate credit_balance (backed by append-only credit_ledger entries) and appear in Flow as standalone allow_credit trails (Saldo da identidade · Sem offer atribuída) until the pack runs out.",
+            "4. 5xx refunds & ledger views: if origin returns 5xx or is unreachable, the trail marks Origin 5xx → Estorno (refunded, 0 cr cobrados). The Payments tab (/payments) lists issued offers (Offer ID, status, USDC/XLM/Pix prices, and pack credits) and the Identities tab (/identities) shows current balance, abuse multiplier, and credit_ledger delta entries (the UNIQUE tx_hash / pix:<chargeId> idempotency key is enforced in Postgres and the hash appears in PAYMENT-RESPONSE and live SSE events).",
           ],
         },
         {
@@ -1253,16 +1303,16 @@ export const COPY: Record<Lang, Copy> = {
             "The gateway does not grant credits prematurely: it records the payment row with status \"pending\" in Postgres keyed by tx_hash only when the receipt matches the offer's network and transaction matches that network's reconcilable hash format (64 hex characters on Stellar), keeping the offer open.",
           ],
           bullets: [
-            "Do not mint another offer or sign a fresh payment right away — signing a second transaction while the first settles can pay two separate offers.",
-            "Read transaction from PAYMENT-RESPONSE, wait a few seconds (~5s per Stellar ledger), and check finality on Horizon (/transactions/<hash>) or offer status on GET /awall/offers/:offerId.",
-            "Once confirmed and /settle returns success: true for the same tx_hash and offer, the gateway runs promotePendingPayment and credits the 10,000-credit pack exactly once under the UNIQUE tx_hash constraint.",
-            "If settlement_pending arrives without transaction or with a value outside the network's hash format (unreconcilable), no pending payment row is stored; a receipt from another network is rejected with unexpected_settle_error — wait and verify the account was not debited before retrying.",
+            "Stop the loop immediately, save the PAYMENT-SIGNATURE header and the offerId of that attempt, and exit non-zero (never keep signing fresh offers or exit 0 as if paid): signing a second transaction while the first settles can pay two separate offers.",
+            "GET /awall/offers/:offerId only reads the stored offer state (and reconciles Pix via AbacatePay) — it does not settle Stellar. Promoting a pending Stellar attempt requires resending the same PAYMENT-SIGNATURE (to the protected route or POST /awall/offers/:offerId/pay) so promotePendingPayment runs once /settle returns success: true with the same tx_hash and the same offerId.",
+            "Conditions for resending that same attempt: the offer must still be pending and unexpired in Postgres (15-minute TTL), and the signed Soroban auth entries inside PAYMENT-SIGNATURE must not have passed their ledger expiration (currentLedger + ceil(maxTimeoutSeconds / ~5s)).",
+            "Before resending or giving up, wait a few seconds (~5s per Stellar ledger) and check Horizon (/transactions/<hash>). If the auth entries already expired or settlement_pending arrived without a reconcilable hash (no pending row is stored; receipts from another network fail with unexpected_settle_error), only sign a new offer after confirming the account was not debited.",
             "In the console live stream, the pending attempt appears as payment_refused with errorReason: \"settlement_pending\" (no payment event emitted) until it confirms and credits.",
           ],
           callout: {
             tone: "warn",
             title: "Practical rule for your agent loop",
-            body: "When you see HTTP 402 with errorReason === \"settlement_pending\", back off for a few seconds and reconcile using the transaction hash or offer status before signing a new attempt.",
+            body: "When you see HTTP 402 with errorReason === \"settlement_pending\", break out of the loop, keep PAYMENT-SIGNATURE and offerId, wait a few seconds, and only resend that same attempt while both the offer and its auth entries remain valid (or verify Horizon before creating a new offer).",
           },
         },
       ],
