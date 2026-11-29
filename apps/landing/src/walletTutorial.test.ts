@@ -10,6 +10,8 @@ import {
   SNIPPET_TUTORIAL_HORIZON,
   SNIPPET_TUTORIAL_INSTALL,
   SNIPPET_TUTORIAL_REF_AGENT,
+  SNIPPET_TUTORIAL_RESEND_RUN,
+  SNIPPET_TUTORIAL_RESEND_TS,
   SNIPPET_TUTORIAL_RUN,
   consoleWalletUrl,
 } from "./i18n.js";
@@ -56,17 +58,34 @@ describe("wallet tutorial i18n and safety", () => {
       expect(serialized).toContain("/flow");
       expect(serialized).toContain("POST /awall/offers/:offerId/pay");
       expect(serialized).toContain("promotePendingPayment");
+      expect(serialized).toContain("invalid_exact_stellar_payload_simulation_failed");
+      expect(serialized).toContain(".awall-pending.json");
+      expect(serialized).toContain("0600");
+      expect(serialized).not.toContain("PR #66");
+      expect(serialized).not.toContain("Offer criada");
+      expect(serialized).not.toContain("Origin 5xx → Estorno");
+      expect(serialized).not.toContain("+10000 créditos");
     }
   });
 
-  it("uses explicit atomic XLM spend controls, /v1/search, and stops on 402/settlement_pending in snippet", () => {
+  it("uses explicit atomic XLM spend controls, /v1/search, fresh identity, and 0600 pending file guard", () => {
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("150000000");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC");
     expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("allowedAssets: true");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("my-agent");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("AWALL_API_KEY");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain(".awall-pending.json");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("0o600");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("existsSync(PENDING_FILE)");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("/v1/search?q=camera");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("settlement_pending");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("PAYMENT-SIGNATURE");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("res.status === 402");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("paymentSignatureBytes");
+    expect(SNIPPET_TUTORIAL_RESEND_TS).toContain(".awall-pending.json");
+    expect(SNIPPET_TUTORIAL_RESEND_TS).toContain("PAYMENT-SIGNATURE");
+    expect(SNIPPET_TUTORIAL_RESEND_TS).not.toContain("@x402/fetch");
+    expect(SNIPPET_TUTORIAL_RESEND_TS).not.toContain("wrapFetchWithPayment(");
   });
 
   it("keeps the tutorial mounted when navigating TOC step hashes after hash entry", () => {
@@ -89,6 +108,8 @@ describe("wallet tutorial i18n and safety", () => {
       SNIPPET_TUTORIAL_INSTALL,
       SNIPPET_TUTORIAL_AGENT_TS,
       SNIPPET_TUTORIAL_RUN,
+      SNIPPET_TUTORIAL_RESEND_TS,
+      SNIPPET_TUTORIAL_RESEND_RUN,
     ].join("\n");
     expect(allText).not.toMatch(/\bS[A-Z2-7]{55}\b/);
   });
