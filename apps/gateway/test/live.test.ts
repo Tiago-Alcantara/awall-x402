@@ -7,6 +7,7 @@ import {
   listLedgerEntries,
   listPayments,
   listUsageEvents,
+  listUsageRollups,
 } from "@awall/ledger";
 import { AbacatePayClient } from "@awall/pix";
 import { policySchema } from "@awall/policy";
@@ -742,6 +743,52 @@ describe("live event correlation", () => {
     expect(stored.length).toBeGreaterThan(0);
     expect(stored.every((row) => row.route === "(unmatched)")).toBe(true);
     expect(JSON.stringify(events)).not.toContain("MARKER-QA-PII-123");
+  });
+
+  it("keeps the client path out of the 402 frame, usage events and rollups once the quota is spent", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    // Supported configuration, not the published playground one (`deny`): an
+    // unmatched path is charged, so the free quota runs out and the next call
+    // is a 402 without any PAYMENT-SIGNATURE in play.
+    const open = policySchema.parse({
+      ...policyInput,
+      defaults: { unmatched: "charge", credits: 2 },
+    });
+    const app = createApp(config, open, { db, bus });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const path = "/users/MARKER-QA-PATH-58/statement";
+    const call = () =>
+      app.request(`${path}?doc=MARKER-QA-QUERY-58`, {
+        method: "POST",
+        headers: { "x-api-key": "qa-charge-58", "content-type": "application/json" },
+        body: JSON.stringify({ note: "MARKER-QA-BODY-58" }),
+      });
+
+    // 4 free credits at 2 per call: two served, then the quota is spent.
+    expect((await call()).status).toBe(200);
+    expect((await call()).status).toBe(200);
+    const exhausted = await call();
+    expect(exhausted.status).toBe(402);
+
+    const required = requests(events).find((event) => event.decision === "payment_required");
+    expect(required?.route).toBe("(unmatched)");
+    expect(requests(events).every((event) => event.route === "(unmatched)")).toBe(true);
+
+    const stored = await listUsageEvents(db);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((row) => row.route === "(unmatched)")).toBe(true);
+    const rollups = await listUsageRollups(db);
+    expect(rollups.length).toBeGreaterThan(0);
+    expect(rollups.every((row) => row.route === "(unmatched)")).toBe(true);
+
+    // Usage rows carry bigint credits, which JSON.stringify refuses.
+    const text = (value: unknown) =>
+      JSON.stringify(value, (_key, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
+    const published = text(events) + text(stored) + text(rollups);
+    for (const marker of ["MARKER-QA-PATH-58", "MARKER-QA-QUERY-58", "MARKER-QA-BODY-58"]) {
+      expect(published).not.toContain(marker);
+    }
   });
 
   it("refuses to credit a settle receipt whose transaction is not a hash", async () => {

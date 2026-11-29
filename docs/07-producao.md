@@ -229,8 +229,9 @@ Duas coisas que o arquivo resolve e que a execução provou:
 `deploy/docker-compose.coolify.yml` é a mesma pilha para uma VPS que já tem
 Coolify: o Traefik dele é dono de 80 e 443 e termina o TLS, então o `caddy`
 não publica porta nenhuma, o `AWALL_DOMAIN` fica preso em `:80` (o Caddy não
-tenta ACME) e o `deploy/Caddyfile.coolify` — que importa a tabela de rotas
-compartilhada — marca as faixas privadas do Docker como proxies confiáveis.
+tenta ACME) e o `deploy/Caddyfile.coolify` — que importa `deploy/site.caddy`,
+a tabela de rotas compartilhada — marca as faixas privadas do Docker como
+proxies confiáveis.
 Sem isso, o Caddy sobrescreveria o `X-Forwarded-Proto` com `http` (o cookie de
 sessão perderia o `Secure`) e o `X-Forwarded-For` colapsaria todo cliente no
 endereço do proxy.
@@ -362,6 +363,118 @@ Decisão de operação, não de código, e precisa ser explícita:
 Em qualquer dos dois, pagamento parcial nunca fica pendurado: crédito só existe
 após liquidação confirmada, com chave de idempotência.
 
+## Limites de entrada
+
+O corpo de cada requisição é lido como stream e contado enquanto chega: sem
+`Content-Length` nada muda, porque a recusa acontece no byte `maxBytes + 1`,
+não depois de bufferizar o corpo inteiro. Dois limites se aplicam a essa
+leitura, na API protegida e nos POSTs do plano de controle (webhook, checkout,
+login, uso):
+
+| Limite | Variável | Default | Recusa |
+| --- | --- | --- | --- |
+| Tamanho do corpo | `AWALL_MAX_BODY_BYTES` | `1000000` | `413 {"error":"body_too_large"}` |
+| Tempo total de leitura | `AWALL_BODY_READ_TIMEOUT_MS` | `10000` | `408 {"error":"body_read_timeout"}` |
+
+O tempo é do corpo inteiro, não por chunk: um cliente gotejando um byte por vez
+esgota o mesmo prazo que um corpo parado. O timeout da origin
+(`AWALL_ORIGIN_TIMEOUT_MS`) é separado e cobre a chamada ao upstream, como
+antes.
+
+### A mesma recusa na borda
+
+Um proxy reverso HTTP/1 normalmente drena o corpo da requisição antes de
+devolver qualquer resposta ao cliente — é o comportamento padrão do servidor
+HTTP do Go, que roda por baixo do Caddy. Sem correção na borda, um `413` ou
+`408` fica esperando o upload terminar, e um cliente que nunca termina nunca
+ouve a recusa. A borda publicada resolve os dois lados:
+
+- `enable_full_duplex` no bloco `servers` dos dois arquivos principais
+  (`deploy/Caddyfile` e `deploy/Caddyfile.coolify`) deixa uma resposta sair
+  enquanto o corpo ainda chega, então tanto a recusa da própria borda quanto
+  o `408` do gateway alcançam o cliente no meio do upload. O bloco global
+  não pode vir por `import`, então fica nos arquivos principais e não no
+  `site.caddy` compartilhado;
+- `request_body { max_size }` em `deploy/site.caddy` aplica o mesmo
+  `AWALL_MAX_BODY_BYTES` na borda:
+  `Content-Length` declarado acima do limite é recusado antes do primeiro
+  byte, e um corpo chunked é cortado no byte seguinte ao limite;
+- `read_body` é só a rede de segurança para quando a borda está sem a rota
+  certa: fica acima de `AWALL_BODY_READ_TIMEOUT_MS` de propósito, porque o
+  `408` semântico é o do gateway.
+
+O corpo continua nunca inteiro em memória na borda: o que o limite da borda
+corta é o stream, e o que chega truncado ao gateway morre no timeout dele.
+`./scripts/edge-upload-proof.sh` prova as três recusas sobre socket real
+através do `Caddyfile` publicado: `413` com `Content-Length` declarado, recusa
+no meio de um corpo chunked que cruza o limite e `408` no gotejamento lento.
+
+| Limite | Variável | Onde | Default |
+| --- | --- | --- | --- |
+| Tamanho do corpo | `AWALL_MAX_BODY_BYTES` | gateway **e** Caddy | `1000000` |
+| Tempo total de leitura | `AWALL_BODY_READ_TIMEOUT_MS` | gateway | `10000` |
+| Backstop de leitura | `AWALL_EDGE_READ_BODY_TIMEOUT` | Caddy | `15s` |
+
+Os dois composes (`deploy/docker-compose.yml` e
+`deploy/docker-compose.coolify.yml`) escrevem esses defaults com `${VAR:-valor}`
+e repassam `AWALL_MAX_BODY_BYTES` e `AWALL_BODY_READ_TIMEOUT_MS` ao gateway,
+então mudar uma variável no deploy muda a borda e o gateway juntos. O default
+fica no Compose, e não só no `{$VAR:default}` do Caddy, porque o Caddy usa o
+fallback apenas quando a variável está ausente: o Compose entrega string vazia,
+`max_size` e `read_body` ficam sem argumento e o Caddy não sobe. No gateway,
+valor vazio conta como ausente, e um valor que não é inteiro positivo (`1MB`,
+`0`) derruba a subida com o nome da variável, em vez de virar `0` (recusa tudo)
+ou `NaN` (limite nenhum).
+
+### Com o Traefik do Coolify na frente
+
+No deploy do Coolify existe um segundo proxy antes do Caddy: o Traefik que o
+Coolify mantém nas portas 80 e 443. O Traefik não liga full duplex: o código
+dele não chama `EnableFullDuplex` no caminho do proxy (conferido no master de
+25/11/2026), e nenhuma opção de configuração muda isso. Por baixo roda o mesmo
+servidor HTTP do Go, que em HTTP/1 não escreve a resposta enquanto o proxy
+ainda lê o corpo da requisição para repassá-lo. Isso vale mesmo quando o
+backend responde na hora e fecha: um backend Node que devolve `413` sem ler
+o corpo também não fez status nenhum chegar ao cliente. Nenhum ajuste no
+Caddy ou no gateway muda isso. O resultado depende do protocolo entre o
+cliente e o Traefik:
+
+| Cliente → Traefik | Quando a recusa chega | Medido localmente (Traefik v3.2 e v3.7.20) |
+| --- | --- | --- |
+| HTTP/2 sobre TLS (navegador, `curl` em `https://`) | com o upload ainda aberto | `413` em ~60 ms declarado; `408` em ~1,6 s em stream e gotejamento |
+| HTTP/1.1 (`fetch` do Node, vários SDKs, `curl --http1.1`) | só quando o upload termina ou quando vence o `readTimeout` do entrypoint | nenhum status em 5 s declarado, 4 s chunked, 15 s gotejamento |
+
+Nos dois casos o gateway e o Caddy param de ler nos próprios limites; quem
+segura a conexão lenta é só o Traefik. O que o operador controla é por quanto
+tempo. O proxy do Coolify não define `respondingTimeouts`, então vale o
+`readTimeout` padrão do Traefik, 60 s. Para limitar, acrescente ao `command`
+do proxy em **Servers > (servidor) > Proxy > Configuration** e reinicie o
+proxy:
+
+```yaml
+      - '--entrypoints.http.transport.respondingTimeouts.readTimeout=20s'
+      - '--entrypoints.https.transport.respondingTimeouts.readTimeout=20s'
+```
+
+Com isso, um cliente HTTP/1.1 recebe o `413`/`408` do gateway em no máximo
+20 s (medido localmente com 3 s: `413` e `408` chegaram em ~3,0 s). O
+`readTimeout` limita a leitura da requisição, não a resposta: um stream SSE
+de 8 s atrás de `readTimeout` de 3 s chegou inteiro em HTTP/1.1 e HTTP/2,
+então o
+`/awall/stats/stream` do console não é cortado. O valor
+fica acima de `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), que fica acima de
+`AWALL_BODY_READ_TIMEOUT_MS` (10 s), para que o `408` semântico continue sendo
+o do gateway. O ajuste é por entrypoint e vale para **todas** as aplicações
+atrás daquele proxy do Coolify: escolha um valor acima do upload legítimo mais
+lento de qualquer uma delas. Reiniciar o proxy derruba por instantes todas as
+aplicações roteadas.
+
+`EDGE_FRONT=traefik ./scripts/edge-upload-proof.sh` monta essa cadeia
+localmente (Traefik na frente do `Caddyfile.coolify`, probes HTTP/1.1 em HTTP
+e HTTP/2 em TLS); `TRAEFIK_IMAGE=traefik:v3.7` usa a imagem do Coolify e
+`TRAEFIK_ARGS` testa o `readTimeout`. **Pendente:** validar na cadeia real de
+TLS do deploy público (issue #47).
+
 ## Checklist antes de colocar em produção
 
 - [ ] Bucket em Redis; mais de uma réplica só depois disso. Confira que `PTTL`
@@ -375,6 +488,9 @@ após liquidação confirmada, com chave de idempotência.
 - [ ] Subida testada com a configuração real: sem as três variáveis acima o
       gateway sai com código 1 nomeando o que falta.
 - [ ] Política de falha (fail-open ou fail-closed) decidida e configurada.
+- [ ] No Coolify: `readTimeout` dos entrypoints do Traefik decidido (seção
+      "Com o Traefik do Coolify na frente"); sem ele, um cliente HTTP/1.1
+      espera até 60 s pela recusa de um upload aberto.
 - [ ] Timeout do ForwardAuth menor que o timeout da borda, e requisições com
       `PAYMENT-SIGNATURE` roteadas fora dele.
 - [ ] Alarme em taxa de `402`, taxa de liquidação falha e latência da decisão.

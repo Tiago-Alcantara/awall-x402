@@ -27,3 +27,20 @@ export function log(fields: Record<string, unknown>): void {
   }
   console.log(JSON.stringify(safe));
 }
+
+/**
+ * Driver error code, or the error class name.
+ *
+ * The message is never used: a database error message can carry the
+ * connection string, and the connection string carries a password.
+ *
+ * @param error - The thrown value.
+ * @returns A short label safe for a log field.
+ */
+export function errorLabel(error: unknown): string {
+  if (typeof error === "object" && error !== null && "code" in error) {
+    const code = Reflect.get(error, "code");
+    if (typeof code === "string" && code.length > 0) return code;
+  }
+  return error instanceof Error ? error.name : "error";
+}

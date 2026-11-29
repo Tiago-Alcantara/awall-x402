@@ -346,6 +346,22 @@ tem só o link da offer. Para esse caso existe `POST /awall/offers/:id/pay`.
 - `200` devolve `creditedCredits`, o hash e o header `PAYMENT-RESPONSE`; falha
   terminal devolve `402` com o `errorReason`; offer desconhecida devolve `404`.
 
+Os dois endpoints públicos do checkout têm limites operacionais em janela fixa
+de um minuto, por endereço de cliente e por par endereço+offer, porque o
+playground fica exposto na internet:
+
+| Rota | Por offer | Por endereço |
+| --- | --- | --- |
+| `GET /awall/offers/:id` | 60/min | 600/min |
+| `POST /awall/offers/:id/pay` | 10/min | 60/min |
+
+Estourar responde `429` com `{"error":"rate_limited"}` e `Retry-After` — é
+limite operacional, não cota comercial: a cota da API protegida continua
+respondendo `402`, como sempre. O orçamento por offer acomoda o polling que o
+checkout faz a cada dois segundos, e o webhook do provedor
+(`POST /awall/webhooks/abacatepay`) é outra rota e nunca consome esses baldes:
+a retentativa do provedor é tráfego legítimo, não polling de cliente.
+
 ## Endpoints próprios do gateway
 
 | Método e rota | Função |

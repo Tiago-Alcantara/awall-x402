@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Hono, type Context } from "hono";
-import { getConnInfo } from "@hono/node-server/conninfo";
 import {
   bumpUsageRollup,
   createOffer,
@@ -46,8 +45,10 @@ import {
   type PixPaidNotice,
 } from "./pix-flow.js";
 import { MemoryQuota, type Quota } from "./quota.js";
+import { FixedWindows, clientAddress } from "./ratelimit.js";
 import { ReservationStore } from "./reservations.js";
-import { forward, isTimeout, readBody } from "./proxy.js";
+import { bodyJson, bodyText, readBody } from "./body.js";
+import { forward, isTimeout } from "./proxy.js";
 import { meteredCost } from "./meter.js";
 import { buildPaymentRequired, encodeHeader } from "./x402.js";
 import { describeIdentity } from "./identity.js";
@@ -80,6 +81,23 @@ export type GatewayDeps = {
   now?: () => number;
 };
 
+/**
+ * The checkout page polls the offer every few seconds for as long as the
+ * charge lives. The per-offer budget leaves that poll untouched, and the
+ * per-address ceiling bounds enumeration, which only ever produces 404s.
+ * Both windows are a minute.
+ */
+const OFFER_STATUS_PER_OFFER = 60;
+const OFFER_STATUS_PER_ADDRESS = 600;
+/**
+ * A payment post calls the facilitator when the payload names the offer: one
+ * attempt is the norm and retries are rare, so each call costs an external
+ * round trip. Both windows are a minute.
+ */
+const OFFER_PAY_PER_OFFER = 10;
+const OFFER_PAY_PER_ADDRESS = 60;
+const CHECKOUT_WINDOW_MS = 60_000;
+
 type Spend =
   | { kind: "free"; credits: number; bucketKey?: string; limits?: BucketLimits }
   | { kind: "credit"; credits: number; bucketKey: string; limits: BucketLimits };
@@ -103,27 +121,6 @@ type Reservation = {
  * see the configured pattern or this label — never the request target.
  */
 const UNMATCHED_ROUTE_LABEL = "(unmatched)";
-
-/**
- * Best-effort client address, used only by the fingerprint fallback.
- *
- * @param c - Request context.
- * @param trustProxy - Whether `X-Forwarded-For` may be believed.
- * @returns The client address, or `"unknown"`.
- */
-function remoteAddress(c: Context, trustProxy: boolean): string {
-  if (trustProxy) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
-  }
-  try {
-    const address = getConnInfo(c).remote.address;
-    if (address) return address;
-  } catch {
-    // no socket (tests, or a non-node runtime)
-  }
-  return "unknown";
-}
 
 function requestHash(method: string, path: string, search: string, body?: Uint8Array): string {
   const hash = createHash("sha256");
@@ -162,6 +159,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   };
   const abuse = new Map<string, AbuseState>();
   const reservations = new ReservationStore<Reservation>();
+  // Operational buckets for the public checkout routes. The provider webhook
+  // is a different path and never draws from them: the provider's retries
+  // are legitimate traffic, not a client polling.
+  const checkout = new FixedWindows();
   const prefix = config.controlPrefix;
 
   const app = new Hono<ControlEnv>();
@@ -189,6 +190,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   };
 
   app.get(`${prefix}/offers/:id`, async (c) => {
+    const limited = checkout.tryAcquire(
+      checkoutBuckets(c, "offer-status", OFFER_STATUS_PER_ADDRESS, OFFER_STATUS_PER_OFFER),
+      now(),
+    );
+    if (!limited.ok) return rateLimited(c, "offer_status", limited.retryAfterSeconds);
     const result = await offerStatus(db, pix, c.req.param("id"), now(), onPixCredited);
     return c.json(result.body, result.status as 200);
   });
@@ -199,6 +205,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   // is for the Pix poll, and the credits land on the offer's own identity -
   // never on whoever posted here.
   app.post(`${prefix}/offers/:id/pay`, async (c) => {
+    const limited = checkout.tryAcquire(
+      checkoutBuckets(c, "offer-pay", OFFER_PAY_PER_ADDRESS, OFFER_PAY_PER_OFFER),
+      now(),
+    );
+    if (!limited.ok) return rateLimited(c, "offer_pay", limited.retryAfterSeconds);
     const offerId = c.req.param("id");
     const requestId = newId("req");
     const started = now();
@@ -217,16 +228,16 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         quotaScope: "none",
       });
 
-    const header =
-      c.req.header("payment-signature") ??
-      (await c.req
-        .json()
-        .then((body: unknown) =>
-          body && typeof body === "object" && typeof (body as { payment?: unknown }).payment === "string"
-            ? ((body as { payment: string }).payment)
-            : "",
-        )
-        .catch(() => ""));
+    let header = c.req.header("payment-signature");
+    if (!header) {
+      const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+      if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+      const body = bodyJson(bodyRead.body);
+      header =
+        body && typeof body === "object" && typeof (body as { payment?: unknown }).payment === "string"
+          ? (body as { payment: string }).payment
+          : "";
+    }
     if (!header) {
       refused("invalid_payload");
       return c.json({ error: "missing_payment", errorReason: "invalid_payload" }, 402);
@@ -279,7 +290,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   });
 
   app.post(`${prefix}/webhooks/abacatepay`, async (c) => {
-    const raw = await c.req.text();
+    // Bounded like every other body: the signature check needs the raw bytes,
+    // not an unbounded buffer.
+    const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const raw = bodyText(bodyRead.body);
     const result = await handlePixWebhook(
       db,
       pix,
@@ -317,17 +332,23 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   app.all(`${prefix}/decide/*`, (c) => decideHandler(c, 200));
 
   app.post(`${prefix}/usage`, async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const reservationId =
-      body && typeof body === "object" && typeof body.reservationId === "string"
-        ? body.reservationId
-        : "";
+    const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const body = bodyJson(bodyRead.body);
+    const read =
+      body && typeof body === "object"
+        ? (name: string): unknown => Reflect.get(body, name)
+        : (): undefined => undefined;
+    const reservationField = read("reservationId");
+    const originField = read("originStatus");
+    const tokensField = read("outputTokens");
+    const reservationId = typeof reservationField === "string" ? reservationField : "";
     // An expired reservation is refused exactly like an unknown one: after the
     // lifetime the edge no longer gets to decide what this request cost.
     const reservation = reservations.take(reservationId, now());
     if (!reservation) return c.json({ error: "reservation_not_found" }, 404);
-    const originStatus = typeof body.originStatus === "number" ? body.originStatus : null;
-    const outputTokens = typeof body.outputTokens === "number" ? body.outputTokens : null;
+    const originStatus = typeof originField === "number" ? originField : null;
+    const outputTokens = typeof tokensField === "number" ? tokensField : null;
     const spend = reservation.spend;
     let charged = spend.credits;
     const failed = originStatus !== null && originStatus >= 500;
@@ -372,6 +393,39 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
   return app;
 
+  /**
+   * The two buckets a public checkout call is charged to.
+   *
+   * The address scope bounds enumeration and total load from one client; the
+   * offer scope bounds hammering a single live offer — the poll a real
+   * checkout runs fits well inside it, so legitimate polling is untouched.
+   */
+  function checkoutBuckets(
+    c: Context,
+    scope: string,
+    perAddress: number,
+    perOffer: number,
+  ): { key: string; limit: number; windowMs: number }[] {
+    const address = clientAddress(c, config.trustProxy);
+    return [
+      { key: `${scope}:${address}`, limit: perAddress, windowMs: CHECKOUT_WINDOW_MS },
+      { key: `${scope}:${address}|${c.req.param("id")}`, limit: perOffer, windowMs: CHECKOUT_WINDOW_MS },
+    ];
+  }
+
+  /**
+   * The 429 an operational limit answers — never the proxy path, where an
+   * exhausted quota is always a 402.
+   *
+   * The log line names the endpoint and the wait only: no address, no offer
+   * id, nothing the client sent.
+   */
+  function rateLimited(c: Context, endpoint: string, retryAfterSeconds: number): Response {
+    c.header("Retry-After", String(retryAfterSeconds));
+    log({ msg: "checkout request refused", reason: "rate_limited", endpoint, retryAfterSeconds });
+    return c.json({ error: "rate_limited" }, 429);
+  }
+
   async function handle(
     c: Context,
     input: {
@@ -393,7 +447,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       );
     }
 
-    const described = describeIdentity(c.req.raw.headers, remoteAddress(c, config.trustProxy));
+    const described = describeIdentity(c.req.raw.headers, clientAddress(c, config.trustProxy));
     const identity = await ensureIdentity(db, described);
     // One id per HTTP attempt: a retried call is a new event, not an edit of
     // the old one. The value is random, never the request hash, because the
@@ -411,6 +465,24 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     }
 
     const routeLabel = decision.route?.match ?? UNMATCHED_ROUTE_LABEL;
+
+    // The body is validated before any money moves: a request that ends in
+    // 413 or 408 here has not touched the client's payment yet, so the
+    // refusal needs no receipt in PAYMENT-RESPONSE.
+    const bodyRead = input.decide
+      ? { ok: true as const }
+      : await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) {
+      // Route pattern only, never the raw path: the path is whatever the
+      // client sent, and refusal logs carry no client-controlled value.
+      log({
+        msg: "request body refused",
+        identityId: identity.id,
+        error: bodyRead.error,
+        route: routeLabel,
+      });
+      return c.json({ error: bodyRead.error }, bodyRead.status);
+    }
 
     let settled: SettleSuccess | undefined;
     const signature = c.req.header("payment-signature");
@@ -468,9 +540,6 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         });
       }
     }
-
-    const bodyRead = input.decide ? { ok: true as const } : await readBody(c.req.raw, config.maxBodyBytes);
-    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, 413);
 
     const hash = requestHash(input.method, input.path, input.search, bodyRead.body);
 

@@ -13,28 +13,6 @@ const STRIPPED = new Set([
   "content-length",
 ]);
 
-export type BodyRead =
-  | { ok: true; body?: Uint8Array }
-  | { ok: false; status: 413; error: "body_too_large" };
-
-/**
- * Read the request body, refusing anything over the configured limit.
- *
- * @param request - Incoming request.
- * @param maxBytes - Maximum accepted body size.
- * @returns The bytes, or a 413.
- */
-export async function readBody(request: Request, maxBytes: number): Promise<BodyRead> {
-  if (request.method === "GET" || request.method === "HEAD") return { ok: true };
-  const declared = request.headers.get("content-length");
-  if (declared && Number(declared) > maxBytes) {
-    return { ok: false, status: 413, error: "body_too_large" };
-  }
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.byteLength > maxBytes) return { ok: false, status: 413, error: "body_too_large" };
-  return { ok: true, body };
-}
-
 /**
  * Forward a request to the origin.
  *

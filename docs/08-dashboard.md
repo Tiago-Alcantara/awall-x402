@@ -237,6 +237,13 @@ Endpoints de leitura do console, todos sob o prefixo de controle:
 | `POST /awall/maintenance/purge` | apaga os eventos brutos fora da retenção de 7 dias |
 | `POST /awall/playground/wallet` | gera e financia uma carteira de testnet pronta para pagar |
 
+A retenção dos eventos brutos não depende do endpoint HTTP: o gateway aplica a
+mesma operação em processo uma vez por hora, e `pnpm --filter @awall/gateway
+purge-usage` a aplica sob demanda — é o comando que uma tarefa agendada
+(Scheduled Task no serviço do gateway, no Coolify, ou cron) deve rodar. As
+duas vias falam direto com o Postgres, então funcionam com o plano de controle
+em leitura, sem desbloquear o `POST` protegido.
+
 ### Login de console: sessão em cookie
 
 `POST /awall/auth/login` recebe `username` e `password` em JSON e devolve um
@@ -498,7 +505,10 @@ pessoal: só ids gerados pelo gateway, a decisão, custos e status.
   `sessionStorage`: o cookie é `HttpOnly` e o JavaScript da página não o lê.
 - `GET /awall/offers/:id` continua público: é o endpoint que o agente e a página
   de checkout consultam. Ele devolve só status e créditos creditados, nunca dados
-  da identidade.
+  da identidade. Ele e `POST /awall/offers/:id/pay` têm limites operacionais
+  por cliente e por offer (`429 rate_limited`), detalhados em
+  `docs/03-protocolo.md` — o polling legítimo do checkout cabe neles, e o
+  webhook do provedor não passa por eles.
 - CORS com allowlist de origens em `AWALL_CONSOLE_ORIGIN`, nunca `*`.
 - `AWALL_READONLY_CONTROL=1` coloca o plano de controle em leitura: `PUT
   /awall/policy` e `POST /awall/maintenance/purge` respondem `403

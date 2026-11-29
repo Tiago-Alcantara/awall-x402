@@ -157,6 +157,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "$BASE$(curl -s "$BASE/documentacao/" |
 # console routes: login, the Fluxo tab on a direct refresh, checkout
 curl -s -o /dev/null -w "login %{http_code}\n" "$BASE/login"
 curl -s -o /dev/null -w "live %{http_code}\n" "$BASE/live"
+curl -s -o /dev/null -w "wallet %{http_code}\n" "$BASE/wallet"   # 200, the SPA, not the gateway's 404
 
 # an offer from a real 402, then its checkout page
 offer=$(curl -s -H "x-api-key: k" "$BASE/v1/search?q=x" \
@@ -185,6 +186,55 @@ new `idt_f_*` fingerprint per real client address — the fingerprint is a
 hash, so the raw IP never needs to be logged. One anonymous fingerprint for
 the whole world means the chain collapsed every client onto the proxy
 address and `trusted_proxies` is not doing its job.
+
+### Upload refusals behind Coolify's Traefik
+
+`enable_full_duplex` in `Caddyfile.coolify` lets Caddy answer `413`/`408`
+while a body is still arriving. On Coolify, Traefik sits in front of Caddy,
+and Traefik never turns full duplex on: its source has no
+`EnableFullDuplex` call in the proxy path (checked on master, 2026-11-25).
+Over HTTP/1, Go's server under it does not write the response while the
+proxy is still reading the request body to forward it. This holds even when
+the backend answers at once and closes: a bare Node backend that replies
+`413` without reading also got no status through to the client. No setting
+on Caddy or the gateway can change this. So the refusal reaches the client
+at different times depending on the protocol the client speaks to Traefik:
+
+| Client to Traefik | When the refusal arrives | Measured locally (Traefik v3.2 and v3.7.20) |
+| --- | --- | --- |
+| HTTP/2 over TLS (browsers, curl on `https://`) | while the upload is open | `413` in ~60 ms declared; `408` in ~1.6 s streamed and drip |
+| HTTP/1.1 (Node `fetch`, many SDKs, `curl --http1.1`) | only when the upload ends, or when Traefik's entrypoint `readTimeout` fires | no status in 5 s declared, 4 s chunked, 15 s drip |
+
+Either way the gateway and Caddy stop reading at their own limits; the slow
+connection is held by Traefik alone. What the operator controls is how long
+Traefik holds it. Coolify's proxy sets no `respondingTimeouts`, so Traefik's
+default `readTimeout` of 60 s applies. To bound it, add these two lines to
+the proxy command in **Servers > (server) > Proxy > Configuration**, then
+restart the proxy:
+
+```yaml
+      - '--entrypoints.http.transport.respondingTimeouts.readTimeout=20s'
+      - '--entrypoints.https.transport.respondingTimeouts.readTimeout=20s'
+```
+
+An HTTP/1.1 client then gets the gateway's `413`/`408` no later than 20 s.
+`readTimeout` bounds reading the request, not the response: an 8 s SSE
+stream behind a 3 s `readTimeout` arrived whole over HTTP/1.1 and HTTP/2, so the
+console's `/awall/stats/stream` is not cut. Keep the value above `AWALL_EDGE_READ_BODY_TIMEOUT` (15 s), which stays above
+`AWALL_BODY_READ_TIMEOUT_MS` (10 s), so the semantic `408` is the gateway's.
+The setting is per entrypoint, so it applies to **every** application behind
+that Coolify proxy: choose a value above the slowest legitimate upload of any
+of them. Restarting the proxy briefly takes every routed application
+offline.
+
+`EDGE_FRONT=traefik ../scripts/edge-upload-proof.sh` runs this chain locally
+(Traefik in front of `Caddyfile.coolify`, HTTP/1.1 probes on plain HTTP and
+HTTP/2 probes on TLS). Add `TRAEFIK_IMAGE=traefik:v3.7` to match Coolify's
+image, and `TRAEFIK_ARGS="--entryPoints.web.transport.respondingTimeouts.readTimeout=3s"`
+to see the bound: the declared and chunked probes then get `413`/`408` at
+~3.0 s. The drip probe gets its `408` at the same moment, but reports FAIL
+because Traefik closes the socket under its next write. This has not been verified yet on the real TLS chain of
+the public deploy (issue #47).
 
 ## Demo login for a hackathon
 
@@ -219,6 +269,23 @@ sees the whole dashboard and changes nothing. Verify it before publishing the
 URL: `curl -X PUT -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" http://localhost/awall/policy`
 must answer `403`. Never publish `AWALL_ADMIN_TOKEN` itself.
 
+## Event retention
+
+Raw usage events are kept for seven days (`../docs/08-dashboard.md`); the
+hourly rollups are never deleted. The gateway applies the retention in
+process once an hour, and a scheduler can run the same operation — in Coolify
+a **Scheduled Task** on the `gateway` service, or a cron entry anywhere else:
+
+```bash
+pnpm --filter @awall/gateway purge-usage
+```
+
+Hourly (`0 * * * *`) is the suggested schedule. The command talks to Postgres
+directly — `DATABASE_URL` is already in the service's environment — so it
+never calls `POST /awall/maintenance/purge`, and it works unchanged while the
+control plane runs read-only (`AWALL_READONLY_CONTROL=1`): the protected
+endpoint stays locked.
+
 ## Before calling it production
 
 Read the checklist in `../docs/07-producao.md`. The items that bite first:
@@ -233,6 +300,14 @@ Read the checklist in `../docs/07-producao.md`. The items that bite first:
 - **`REDIS_URL`**: required before a second replica. Without it each replica
   grants the whole free quota; `../scripts/redis-replicas.sh` demonstrates
   both halves of that.
+- **`AWALL_MAX_BODY_BYTES`**: the same value feeds the gateway and the Caddy
+  service, so the body bound is refused at the edge instead of only after a
+  byte is proxied. Both compose files pass it, and
+  `AWALL_BODY_READ_TIMEOUT_MS`, to the gateway, with the defaults written in
+  the compose file: Caddy's `{$VAR:default}` only falls back when the
+  variable is absent, and an empty value leaves Caddy unable to start. `AWALL_EDGE_READ_BODY_TIMEOUT` is the edge's backstop and
+  stays above `AWALL_BODY_READ_TIMEOUT_MS`. `../scripts/edge-upload-proof.sh`
+  shows the 413 and the 408 reaching the client mid-upload.
 - **Admin token**: the control plane answers `401` for every route, read
   routes included, without it. There is no default.
 - **The demo origin**: `origin` in compose is a stand-in. Point `AWALL_ORIGIN`

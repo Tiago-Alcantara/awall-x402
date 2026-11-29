@@ -157,3 +157,31 @@ describe("readConfig and the checkout base URL", () => {
     ).toBe("https://awall.example.com");
   });
 });
+
+describe("readConfig and the body bounds", () => {
+  it("uses the defaults when the variables are unset", () => {
+    const config = readConfig({});
+    expect(config.maxBodyBytes).toBe(1_000_000);
+    expect(config.bodyReadTimeoutMs).toBe(10_000);
+  });
+
+  it("treats an empty value as unset, the way Compose passes it", () => {
+    // Number("") is 0, which would refuse every body.
+    const config = readConfig({ AWALL_MAX_BODY_BYTES: "", AWALL_BODY_READ_TIMEOUT_MS: " " });
+    expect(config.maxBodyBytes).toBe(1_000_000);
+    expect(config.bodyReadTimeoutMs).toBe(10_000);
+  });
+
+  it("reads explicit values", () => {
+    const config = readConfig({ AWALL_MAX_BODY_BYTES: "2048", AWALL_BODY_READ_TIMEOUT_MS: "1500" });
+    expect(config.maxBodyBytes).toBe(2048);
+    expect(config.bodyReadTimeoutMs).toBe(1500);
+  });
+
+  it("refuses to start on a value that is not a positive integer", () => {
+    // Number("1MB") is NaN, and no body size compares above NaN.
+    expect(() => readConfig({ AWALL_MAX_BODY_BYTES: "1MB" })).toThrow(/AWALL_MAX_BODY_BYTES/);
+    expect(() => readConfig({ AWALL_MAX_BODY_BYTES: "0" })).toThrow(/AWALL_MAX_BODY_BYTES/);
+    expect(() => readConfig({ AWALL_BODY_READ_TIMEOUT_MS: "-5" })).toThrow(/AWALL_BODY_READ_TIMEOUT_MS/);
+  });
+});

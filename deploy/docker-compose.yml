@@ -59,6 +59,11 @@ services:
       AWALL_ADMIN_TOKEN: ${AWALL_ADMIN_TOKEN:-}
       # 1 makes the control plane read-only: for a published demo credential.
       AWALL_READONLY_CONTROL: ${AWALL_READONLY_CONTROL:-}
+      # Body bounds. The gateway refuses with 413/408 on its own, with or
+      # without the edge in front, so the edge variable has to reach it too;
+      # caddy below reads the same AWALL_MAX_BODY_BYTES.
+      AWALL_MAX_BODY_BYTES: ${AWALL_MAX_BODY_BYTES:-1000000}
+      AWALL_BODY_READ_TIMEOUT_MS: ${AWALL_BODY_READ_TIMEOUT_MS:-10000}
       AWALL_TRUST_PROXY: "1"
       AWALL_CONSOLE_ORIGIN: ${AWALL_CONSOLE_ORIGIN:-http://localhost}
       AWALL_PUBLIC_BASE_URL: ${AWALL_PUBLIC_BASE_URL:-http://localhost}
@@ -102,8 +107,20 @@ services:
       # Caddy serves `:80` when this is empty, and the named host over HTTPS
       # when it is set.
       AWALL_DOMAIN: ${AWALL_DOMAIN:-:80}
+      # The same body bound the gateway enforces, refused at the edge before
+      # a byte is proxied; one variable feeds both services. The default is
+      # written here and not left to Caddy: `{$VAR:default}` falls back only
+      # when the variable is absent, and Compose passes an empty string,
+      # which leaves `max_size` without an argument and Caddy without a
+      # config.
+      AWALL_MAX_BODY_BYTES: ${AWALL_MAX_BODY_BYTES:-1000000}
+      # Backstop for how long a body may take to arrive; the gateway answers
+      # its own 408 first at AWALL_BODY_READ_TIMEOUT_MS, so keep this above.
+      # Same reason for the explicit default as above.
+      AWALL_EDGE_READ_BODY_TIMEOUT: ${AWALL_EDGE_READ_BODY_TIMEOUT:-15s}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./site.caddy:/etc/caddy/site.caddy:ro
       - console-dist:/srv/console:ro
       - caddy-data:/data
       - caddy-config:/config

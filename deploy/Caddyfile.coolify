@@ -17,6 +17,17 @@
 		# list instead of the `private_ranges` shortcut, which the `servers`
 		# block does not accept in Caddy 2.11.
 		trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+		# Go's HTTP/1 server drains the rest of a request body before any
+		# response byte leaves, so a refusal would sit behind an upload that
+		# never ends. Full duplex lets an early response - this edge's own
+		# 413, or the gateway's 413/408 - reach the client while its upload
+		# is still streaming in.
+		enable_full_duplex
+		timeouts {
+			# Backstop only. The gateway's AWALL_BODY_READ_TIMEOUT_MS is the
+			# limit that answers 408; keep this above that value.
+			read_body {$AWALL_EDGE_READ_BODY_TIMEOUT:15s}
+		}
 	}
 }
 

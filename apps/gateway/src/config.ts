@@ -71,6 +71,31 @@ function baseUrl(value: string | undefined, fallback: string): string {
 }
 
 /**
+ * A positive integer bound from the environment, such as a body size limit.
+ *
+ * A blank value counts as unset, because Compose passes an unexported
+ * variable as an empty string, and `Number("")` is 0: every body would be
+ * refused. Anything else that is not a positive integer stops the gateway at
+ * startup, because `Number("1MB")` is NaN and no size compares above NaN:
+ * the limit would silently disappear.
+ *
+ * @param env - Environment being read.
+ * @param name - Variable name, for the error message.
+ * @param fallback - Value when the variable is unset or blank.
+ * @returns The configured bound.
+ * @throws Error - When the value is set but is not a positive integer.
+ */
+function positiveInt(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name]?.trim();
+  if (raw === undefined || raw.length === 0) return fallback;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value <= 0) {
+    throw new Error(`${name} must be a positive integer, got ${JSON.stringify(raw)}`);
+  }
+  return value;
+}
+
+/**
  * Reader for variables whose fallback value only makes sense on testnet.
  *
  * On testnet it falls back, so the demo still runs with no configuration. A
@@ -170,6 +195,14 @@ export type GatewayConfig = {
    */
   originUrl: string;
   maxBodyBytes: number;
+  /**
+   * Total time allowed to read one request body, in milliseconds.
+   *
+   * Distinct from `originTimeoutMs`: this bounds the client streaming bytes
+   * in — a body that arrives slower than this is refused with 408 before it
+   * can hold the connection open indefinitely.
+   */
+  bodyReadTimeoutMs: number;
   /** Rough infrastructure cost, used by the revenue screen. USD per credit. */
   infraUsdPerCredit: number;
   /** How long raw `usage_events` are kept. Rollups are not deleted. */
@@ -287,7 +320,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     redisUrl: env["REDIS_URL"] ?? "",
     originTimeoutMs: Number(env["AWALL_ORIGIN_TIMEOUT_MS"] ?? 15_000),
     originUrl: env["AWALL_ORIGIN"] ?? "",
-    maxBodyBytes: Number(env["AWALL_MAX_BODY_BYTES"] ?? 1_000_000),
+    maxBodyBytes: positiveInt(env, "AWALL_MAX_BODY_BYTES", 1_000_000),
+    bodyReadTimeoutMs: positiveInt(env, "AWALL_BODY_READ_TIMEOUT_MS", 10_000),
     infraUsdPerCredit: Number(env["AWALL_INFRA_USD_PER_CREDIT"] ?? 0.00002),
     usageRetentionMs: Number(env["AWALL_USAGE_RETENTION_MS"] ?? 7 * 24 * 60 * 60 * 1000),
   };

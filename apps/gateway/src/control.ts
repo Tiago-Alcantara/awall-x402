@@ -35,6 +35,8 @@ import { checkStellarExactSupport, type FacilitatorClient } from "@awall/settlem
 import type { AbacatePayClient } from "@awall/pix";
 import type { StellarTestnet } from "@awall/testnet";
 import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
+import { bodyJson, readBody } from "./body.js";
+import { clientAddress } from "./ratelimit.js";
 import { mountPlayground } from "./playground.js";
 import {
   MAX_PASSWORD_BYTES,
@@ -329,7 +331,9 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
   });
 
   app.post(`${prefix}/auth/login`, async (c) => {
-    const credentials = await readLoginBody(c);
+    const bodyRead = await readBody(c.req.raw, deps.config.maxBodyBytes, deps.config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const credentials = readLoginBody(bodyJson(bodyRead.body));
     if (!credentials) return c.json({ error: "invalid_body" }, 400);
     const result = await signIn(deps.db, credentials);
     if (!result.ok) {
@@ -551,7 +555,9 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
     if (deps.config.readOnlyControl) {
       return c.json({ error: "control_plane_readonly" }, 403);
     }
-    const body = await c.req.json().catch(() => null);
+    const bodyRead = await readBody(c.req.raw, deps.config.maxBodyBytes, deps.config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const body = bodyJson(bodyRead.body);
     const parsed = policySchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: "invalid_policy", issues: parsed.error.issues }, 400);
@@ -719,6 +725,26 @@ export function actorOf(c: Context<ControlEnv>): string {
 }
 
 /**
+ * Who to name in a refusal log line.
+ *
+ * A refusal carries no name and nothing the client typed: a session collapses
+ * to a digest of the user id, a bearer caller to a digest of the address the
+ * edge reported. Each digest still correlates repeated refusals from the same
+ * actor — which is all the log needs — without a username, an address or a
+ * header value reaching it.
+ *
+ * @param c - Request context, after the authorization middleware ran.
+ * @param trustProxy - Whether `X-Forwarded-For` may be believed.
+ * @returns A stable, derived label such as `user:3f9a…` or `addr:71c2…`.
+ */
+export function actorRef(c: Context<ControlEnv>, trustProxy: boolean): string {
+  const session = c.get("consoleSession");
+  const digest = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
+  if (session) return `user:${digest(session.userId)}`;
+  return `addr:${digest(clientAddress(c, trustProxy))}`;
+}
+
+/**
  * Whether the request reached us over HTTPS, so the cookie can be `Secure`.
  *
  * Behind an edge proxy the gateway is addressed over plain HTTP, and
@@ -743,11 +769,10 @@ type LoginBody = { username: string; password: string };
  * Neither field is logged, here or anywhere downstream. A body that is not
  * two strings is a client bug, not a failed credential, and answers 400.
  *
- * @param c - Request context.
+ * @param parsed - The request body, already size-checked and parsed.
  * @returns The credentials, or `null` when the body is not a login body.
  */
-async function readLoginBody(c: Context<ControlEnv>): Promise<LoginBody | null> {
-  const parsed: unknown = await c.req.json().catch(() => null);
+function readLoginBody(parsed: unknown): LoginBody | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const username: unknown = Reflect.get(parsed, "username");
   const password: unknown = Reflect.get(parsed, "password");
