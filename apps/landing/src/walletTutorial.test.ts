@@ -80,6 +80,7 @@ describe("wallet tutorial i18n and safety", () => {
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("/v1/search?q=camera");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("PAYMENT-SIGNATURE");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("if (!res.ok)");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("if (sent && !settled)");
     expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("paymentSignatureBytes");
     expect(SNIPPET_TUTORIAL_RESEND_TS).toContain(".awall-pending.json");
     expect(SNIPPET_TUTORIAL_RESEND_TS).toContain("PAYMENT-SIGNATURE");

@@ -321,13 +321,20 @@ async function main() {
     const freeLeft = match(res.headers.get("X-AWall-Free-Remaining-Credits"), COUNT) ?? "?";
     console.log(\`#\${i} HTTP \${res.status} · paidCredits=\${credits} · freeLeft=\${freeLeft}\`);
 
+    const sent = signatures.at(-1);
+    const settled = pick(receipt, "success") === true ? match(pick(receipt, "transaction"), TX_HASH) : undefined;
     if (!res.ok) {
-      const sent = signatures.at(-1);
       const reason = match(pick(receipt, "errorReason"), REASON) ?? "no reason";
       if (sent) holdPayment(apiKey, sent, receipt, \`Request #\${i} failed after the payment was signed (\${reason}).\`);
       throw new SafeError(\`Unexpected HTTP \${res.status} on #\${i}; no payment was signed.\`);
     }
-    const settled = pick(receipt, "success") === true ? match(pick(receipt, "transaction"), TX_HASH) : undefined;
+    // A signed request answered 200 is settled only when PAYMENT-RESPONSE
+    // decodes to success: true with a usable transaction hash. A bare 200 (no
+    // header, malformed receipt, success: false, or an unusable hash) may still
+    // mean the transfer settled on-chain, so it takes the same persist-and-stop.
+    if (sent && !settled) {
+      holdPayment(apiKey, sent, receipt, \`Request #\${i} returned HTTP \${res.status} without a valid PAYMENT-RESPONSE receipt.\`);
+    }
     if (settled) console.log(\`settled: \${settled}\`);
   }
 }
@@ -908,7 +915,7 @@ export const COPY: Record<Lang, Copy> = {
             "Nesse caso, o gateway não credita o saldo adiantado: ele registra o pagamento como status \"pending\" no Postgres usando o tx_hash como chave de idempotência UNIQUE somente quando o recibo é da rede da offer e transaction está no formato reconciliável da rede (64 caracteres hexadecimais na Stellar), mantendo a offer pendente. Quando o recibo vem de outra rede ou sem hash reconciliável, o gateway recusa com unexpected_settle_error e não grava nenhum registro — o que não significa que nada foi debitado.",
           ],
           bullets: [
-            "Pare o loop imediatamente. agent.ts grava { apiKey, offerId, transaction, paymentSignature } em .awall-pending.json (permissão 0600, listado no .gitignore) em qualquer falha depois que o PAYMENT-SIGNATURE saiu do processo: settlement_pending com ou sem hash, outro 402, 5xx ou erro de rede. Enquanto o arquivo existir, agent.ts recusa assinar qualquer offer nova. Nenhuma mensagem de erro imprime a assinatura, a chave de API ou a exceção bruta: só texto fixo e valores validados (offerId e hash).",
+            "Pare o loop imediatamente. agent.ts grava { apiKey, offerId, transaction, paymentSignature } em .awall-pending.json (permissão 0600, listado no .gitignore) em qualquer falha depois que o PAYMENT-SIGNATURE saiu do processo: settlement_pending com ou sem hash, outro 402, 5xx, erro de rede ou um 200 sem recibo válido (PAYMENT-RESPONSE ausente, ilegível, sem success: true ou sem hash utilizável). Enquanto o arquivo existir, agent.ts recusa assinar qualquer offer nova. Nenhuma mensagem de erro imprime a assinatura, a chave de API ou a exceção bruta: só texto fixo e valores validados (offerId e hash).",
             "Ausência de hash, ou de registro pendente no banco do gateway, NÃO prova que nada foi debitado: o facilitator pode ter liquidado a transferência e a resposta ter se perdido. Por isso o arquivo é gravado mesmo sem hash e o bloqueio vale do mesmo jeito. Apagar o arquivo e rodar o agente de novo assina outra offer e pode debitar duas vezes.",
             "GET /awall/offers/:offerId apenas consulta o estado gravado no banco (e reconcilia Pix via AbacatePay) — ele não liquida Stellar. O reenvio da mesma assinatura (resend.ts, na rota protegida com a mesma x-api-key, ou POST /awall/offers/:offerId/pay, sempre com fetch puro e sem wrapFetchWithPayment) passa por /verify e depois por /settle no gateway. resend.ts só apaga o arquivo quando a resposta traz PAYMENT-RESPONSE com success: true e um hash válido; 200 sem recibo, 402, 5xx e erro de rede mantêm o arquivo.",
             "A promoção depende do facilitator: somente se ele aceitar o replay em /verify e retornar success: true em /settle com o mesmo tx_hash e a mesma offerId (offer pendente dentro do TTL de 15 minutos no Postgres e auth entries ainda válidas no ledger: currentLedger + ceil(maxTimeoutSeconds / ~5s)) o gateway executa promotePendingPayment e credita o pacote.",
@@ -919,7 +926,7 @@ export const COPY: Record<Lang, Copy> = {
           callout: {
             tone: "warn",
             title: "Resumo prático para o código do agente",
-            body: "Depois de assinar, qualquer resposta que não seja sucesso confirmado (HTTP 402, 5xx, erro de rede, com ou sem hash) pode significar dinheiro debitado: agent.ts grava .awall-pending.json (0600) e bloqueia novas assinaturas, e resend.ts reenvia a mesma assinatura e só apaga o arquivo com recibo de sucesso. Se não confirmar, não pague de novo nem apague o arquivo por conta própria: confira saldo e histórico da carteira e acione o operador.",
+            body: "Depois de assinar, qualquer resposta que não seja sucesso confirmado (HTTP 402, 5xx, erro de rede ou 200 sem recibo válido, com ou sem hash) pode significar dinheiro debitado: agent.ts grava .awall-pending.json (0600) e bloqueia novas assinaturas, e resend.ts reenvia a mesma assinatura e só apaga o arquivo com recibo de sucesso. Se não confirmar, não pague de novo nem apague o arquivo por conta própria: confira saldo e histórico da carteira e acione o operador.",
           },
           blocks: [
             {
@@ -1429,7 +1436,7 @@ export const COPY: Record<Lang, Copy> = {
             "The gateway does not grant credits prematurely: it records the payment row with status \"pending\" in Postgres keyed by tx_hash only when the receipt matches the offer's network and transaction matches that network's reconcilable hash format (64 hex characters on Stellar), keeping the offer open. When the receipt comes from another network or carries no reconcilable hash, the gateway refuses with unexpected_settle_error and stores no row — which does not mean nothing was debited.",
           ],
           bullets: [
-            "Stop the loop immediately. agent.ts saves { apiKey, offerId, transaction, paymentSignature } to .awall-pending.json (mode 0600, ignored by .gitignore) on any failure after the PAYMENT-SIGNATURE left the process: settlement_pending with or without a hash, any other 402, a 5xx, or a network error. While the file exists, agent.ts refuses to sign any new offer. No error message prints the signature, the API key, or the raw exception: only fixed text and validated values (offerId and hash).",
+            "Stop the loop immediately. agent.ts saves { apiKey, offerId, transaction, paymentSignature } to .awall-pending.json (mode 0600, ignored by .gitignore) on any failure after the PAYMENT-SIGNATURE left the process: settlement_pending with or without a hash, any other 402, a 5xx, a network error, or a 200 without a valid receipt (PAYMENT-RESPONSE missing, undecodable, without success: true, or without a usable hash). While the file exists, agent.ts refuses to sign any new offer. No error message prints the signature, the API key, or the raw exception: only fixed text and validated values (offerId and hash).",
             "A missing hash, or a missing pending row in the gateway database, does NOT prove nothing was debited: the facilitator may have settled the transfer while the response was lost. That is why the file is saved even without a hash and the block applies just the same. Deleting the file and running the agent again signs another offer and can debit twice.",
             "GET /awall/offers/:offerId only reads the stored offer state (and reconciles Pix via AbacatePay) — it does not settle Stellar. Resending the same signature (resend.ts to the protected route with the same x-api-key, or POST /awall/offers/:offerId/pay, always with raw fetch and no wrapFetchWithPayment) runs /verify and then /settle on the gateway. resend.ts deletes the file only when the response carries a PAYMENT-RESPONSE with success: true and a valid hash; a 200 without a receipt, a 402, a 5xx, or a network error keeps the file.",
             "Promotion depends on the facilitator: only if it accepts the replay in /verify and returns success: true in /settle with the same tx_hash and offerId (offer still pending within its 15-minute TTL in Postgres and auth entries not yet expired on-chain: currentLedger + ceil(maxTimeoutSeconds / ~5s)) does the gateway execute promotePendingPayment and grant the credit pack.",
@@ -1440,7 +1447,7 @@ export const COPY: Record<Lang, Copy> = {
           callout: {
             tone: "warn",
             title: "Practical rule for your agent loop",
-            body: "Once you have signed, any response other than a confirmed success (HTTP 402, 5xx, network error, with or without a hash) may mean money was debited: agent.ts saves .awall-pending.json (0600) and blocks new signatures, and resend.ts resends the same signature and deletes the file only on a success receipt. If it does not confirm, do not pay again or delete the file on your own: check the wallet balance and history and contact the operator.",
+            body: "Once you have signed, any response other than a confirmed success (HTTP 402, 5xx, network error, or a 200 without a valid receipt, with or without a hash) may mean money was debited: agent.ts saves .awall-pending.json (0600) and blocks new signatures, and resend.ts resends the same signature and deletes the file only on a success receipt. If it does not confirm, do not pay again or delete the file on your own: check the wallet balance and history and contact the operator.",
           },
           blocks: [
             {

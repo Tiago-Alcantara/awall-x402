@@ -104,6 +104,7 @@ describe("wallet tutorial agent.ts safety", () => {
     expect(SNIPPET_TUTORIAL_AGENT_TS).not.toContain("unlinkSync");
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain('flag: "wx"');
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("holdPayment(");
+    expect(SNIPPET_TUTORIAL_AGENT_TS).toMatch(/if \(sent && !settled\) \{\s*holdPayment\(apiKey, sent, receipt/);
     expect(SNIPPET_TUTORIAL_AGENT_TS).toContain("API_KEY");
     expect(SNIPPET_TUTORIAL_RESEND_TS).not.toMatch(/console\.error\(err\)/);
   });
