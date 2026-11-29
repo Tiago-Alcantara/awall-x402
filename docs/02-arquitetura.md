@@ -249,7 +249,8 @@ awall-x402/
 ├── specs/
 │   └── scheme_pix.md     especificação do scheme `pix` para x402
 └── scripts/
-    └── demo.sh           roteiro executável da demo ponta a ponta
+    ├── demo.sh           roteiro executável da demo ponta a ponta
+    └── playground.sh     mesma prova contra a URL pública do playground
 ```
 
 Monorepo com pnpm workspaces. TypeScript em tudo.

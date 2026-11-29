@@ -114,6 +114,7 @@ packages/testnet/  preparação de conta de testnet em XLM, adapter Horizon + fr
 docs/              desenho (pt-BR)
 specs/             scheme_pix.md (en)
 scripts/demo.sh    roteiro executável da demo
+scripts/playground.sh  a mesma prova contra a URL pública do playground
 ```
 
 Código novo vai para o pacote cujo nome descreve a responsabilidade. Lógica de

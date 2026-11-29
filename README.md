@@ -65,6 +65,15 @@ inteiro também roda de uma vez:
 ./scripts/demo.sh
 ```
 
+Contra um deploy já de pé, `./scripts/playground.sh` faz o mesmo ciclo pela URL
+pública: lê `AWALL_BASE_URL`, `AWALL_ADMIN_TOKEN` e `STELLAR_SECRET` do
+ambiente, paga uma offer em XLM de testnet e acompanha uma offer no trilho Pix
+assistido. `ABACATEPAY_API_KEY` é opcional: com uma chave da loja com os
+escopos `TRANSPARENT:READ` e `TRANSPARENT:CREATE` o script prova que a
+cobrança é de modo teste e simula a quitação; sem ela ele mostra o checkout e
+espera, dentro de `PIX_WAIT_SECONDS`, que quem tem a chave da loja simule a
+quitação — nunca pede um Pix de verdade.
+
 O console do operador entra com usuário e senha em `http://localhost:4179/console/login`.
 O primeiro usuário vem de um script, que lê a senha da entrada padrão:
 
