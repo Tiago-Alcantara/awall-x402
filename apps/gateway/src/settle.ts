@@ -11,6 +11,7 @@ import {
   decodePaymentPayload,
   encodeHeader,
   isKnownErrorReason,
+  isReconcilableTransaction,
   revalidateAccepted,
   type FacilitatorClient,
   type PaymentPayload,
@@ -219,8 +220,18 @@ export async function settlePayment(
     return fail(reason, reason, settled.value.response, offer.id);
   }
 
-  if (!settled.value.transaction) {
-    return fail("missing_transaction", "unexpected_settle_error", settled.value.response, offer.id);
+  if (!isReconcilableTransaction(settled.value.network, settled.value.transaction)) {
+    // The parser enforces this already; the check stands again here because
+    // `transaction` becomes the payment's idempotency key (`tx_hash`). A
+    // value the network cannot reconcile must not mint a payment row nor
+    // reach the feed, and the sanitized receipt keeps the facilitator's
+    // string out of PAYMENT-RESPONSE too.
+    return fail(
+      "unreconcilable_transaction",
+      "unexpected_settle_error",
+      receipt(expected.network, "unexpected_settle_error"),
+      offer.id,
+    );
   }
 
   const pending = await promotePendingPayment(db, {

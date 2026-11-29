@@ -72,6 +72,12 @@ export type VerifyOutcome =
 export type SettleOutcome =
   | {
       status: "settled";
+      /**
+       * The on-chain transaction hash, in the declared network's format. A
+       * success receipt whose `transaction` is not reconcilable is reported
+       * as `malformed_body` — never as `settled` — because the hash is the
+       * caller's only way to verify the payment happened.
+       */
       transaction: string;
       network: Network;
       payer?: string;
@@ -86,9 +92,10 @@ export type SettleOutcome =
       network: Network;
       /**
        * Whether the hash is usable for reconciliation. The specification
-       * requires a non-empty `transaction` alongside `settlement_pending`; a
-       * facilitator that omits it leaves the payment unreconcilable, and the
-       * caller must not credit.
+       * requires a `transaction` alongside `settlement_pending`, and only a
+       * value in the network's hash format can be reconciled; a facilitator
+       * that omits it — or sends free text — leaves the payment
+       * unreconcilable, and the caller must not credit.
        */
       reconcilable: boolean;
       payer?: string;
@@ -263,6 +270,14 @@ export class FacilitatorClient {
     };
 
     if (success) {
+      if (!isReconcilableTransaction(network, transaction)) {
+        // `success: true` claims funds moved, but the identifier returned
+        // cannot be looked up on the declared network — it is free text, not
+        // a hash. Crediting on it would write a payment nobody can reconcile,
+        // and whatever the facilitator sent would reach the ledger and the
+        // feed, so this is a malformed answer, not a settled payment.
+        return malformed("/settle body claims success with an unreconcilable transaction");
+      }
       return {
         ok: true,
         value: {
@@ -285,7 +300,7 @@ export class FacilitatorClient {
           errorReason: reason,
           transaction,
           network,
-          reconcilable: transaction.length > 0,
+          reconcilable: isReconcilableTransaction(network, transaction),
           ...(payer === undefined ? {} : { payer }),
           response,
         },
@@ -430,6 +445,36 @@ function isNetworkShape(value: unknown): value is Network {
   }
   const parts = value.split(":");
   return parts.length === 2 && parts[0] !== "" && parts[1] !== "";
+}
+
+/**
+ * Transaction-identifier shapes, per CAIP-2 namespace.
+ *
+ * Stellar transaction hashes are 64 hex characters, EVM hashes are `0x` plus
+ * 64 hex, Solana signatures are base58. A namespace absent from this table has
+ * no format we can validate, so its identifiers are never reconcilable.
+ */
+const TRANSACTION_PATTERNS: Record<string, RegExp> = {
+  stellar: /^[0-9a-fA-F]{64}$/,
+  eip155: /^0x[0-9a-fA-F]{64}$/,
+  solana: /^[1-9A-HJ-NP-Za-km-z]{32,88}$/,
+};
+
+/**
+ * Whether a `transaction` value can be reconciled on its network.
+ *
+ * The field becomes the payment's idempotency key (`tx_hash`) and the value
+ * the live feed publishes, so it is only accepted when it matches the format
+ * the declared network actually produces — not merely when it is a non-empty
+ * string.
+ *
+ * @param network - CAIP-2 network from a `SettlementResponse`.
+ * @param transaction - The `transaction` field the facilitator returned.
+ * @returns True when the value matches the network's identifier format.
+ */
+export function isReconcilableTransaction(network: Network, transaction: string): boolean {
+  const pattern = TRANSACTION_PATTERNS[network.split(":")[0] ?? ""];
+  return pattern !== undefined && pattern.test(transaction);
 }
 
 /**

@@ -5,6 +5,7 @@ import {
   getOffer,
   grantCredits,
   listLedgerEntries,
+  listPayments,
   listUsageEvents,
 } from "@awall/ledger";
 import { AbacatePayClient } from "@awall/pix";
@@ -657,6 +658,45 @@ describe("live event correlation", () => {
     expect(stored.length).toBeGreaterThan(0);
     expect(stored.every((row) => row.route === "(unmatched)")).toBe(true);
     expect(JSON.stringify(events)).not.toContain("MARKER-QA-PII-123");
+  });
+
+  it("refuses to credit a settle receipt whose transaction is not a hash", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    const app = createApp(config, policy, {
+      db,
+      bus,
+      facilitator: facilitator((path) => {
+        if (path.endsWith("/verify")) return { isValid: true, payer: "GWALLET" };
+        // A success receipt whose `transaction` is free text, not a hash.
+        return {
+          success: true,
+          transaction: "MARKER-FAC-RECEIPT",
+          network: "stellar:testnet",
+          payer: "GWALLET",
+        };
+      }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { offerId, amount, identityId } = await exhaust(app, "marker-tx");
+
+    const paid = await app.request(`/awall/offers/${offerId}/pay`, {
+      method: "POST",
+      headers: { "payment-signature": signature(offerId, amount) },
+    });
+
+    // `transaction` is the payment's idempotency key — `tx_hash`. A value the
+    // network cannot reconcile cannot justify a credit, so the attempt is a
+    // refusal like any other settle failure, and nothing reaches the feed.
+    expect(paid.status).toBe(402);
+    await expect(paid.json()).resolves.toMatchObject({ errorReason: "unexpected_settle_error" });
+    const refusal = requests(events).find((event) => event.decision === "payment_refused");
+    expect(refusal).toBeTruthy();
+    expect(refusal?.offerId).toBe(offerId);
+    expect(payments(events)).toHaveLength(0);
+    expect(JSON.stringify(events)).not.toContain("MARKER-FAC-RECEIPT");
+    expect(await getBalance(db, identityId)).toBe(0n);
+    expect(await listPayments(db)).toHaveLength(0);
   });
 });
 

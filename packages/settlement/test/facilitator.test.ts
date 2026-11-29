@@ -293,6 +293,36 @@ describe("settle", () => {
       message: "/settle body has no CAIP-2 network",
     });
   });
+
+  it("reports a success receipt with an unreconcilable transaction as malformed", async () => {
+    const { client } = clientReturning(200, {
+      success: true,
+      transaction: "MARKER-NOT-A-HASH",
+      network: "stellar:testnet",
+    });
+
+    const result = await client.settle(stellarPayload(), stellarRequirements());
+
+    // `transaction` becomes the payment's idempotency key. Free text is not a
+    // hash the caller can reconcile, so `success` here is a malformed answer,
+    // not a settled payment.
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.failure.kind).toBe("malformed_body");
+  });
+
+  it("marks a pending transaction outside the network format as unreconcilable", async () => {
+    const { client } = clientReturning(200, {
+      success: false,
+      errorReason: "settlement_pending",
+      transaction: "MARKER-NOT-A-HASH",
+      network: "stellar:testnet",
+    });
+
+    const result = await client.settle(stellarPayload(), stellarRequirements());
+
+    expect(result.ok && result.value.status).toBe("pending");
+    expect(result.ok && result.value.status === "pending" && result.value.reconcilable).toBe(false);
+  });
 });
 
 describe("transport failures", () => {

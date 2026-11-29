@@ -58,7 +58,7 @@ describe("settlement", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GBUYER" };
-        return { success: true, transaction: "xlm-tx", network: "stellar:testnet", payer: "GBUYER" };
+        return { success: true, transaction: "cd".repeat(32), network: "stellar:testnet", payer: "GBUYER" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
@@ -358,7 +358,7 @@ describe("checkout payment", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GWALLET" };
-        return { success: true, transaction: "checkout-tx", network: "stellar:testnet", payer: "GWALLET" };
+        return { success: true, transaction: "ef".repeat(32), network: "stellar:testnet", payer: "GWALLET" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
@@ -376,7 +376,7 @@ describe("checkout payment", () => {
     await expect(paid.json()).resolves.toMatchObject({
       status: "paid",
       creditedCredits: 10000,
-      transaction: "checkout-tx",
+      transaction: "ef".repeat(32),
     });
     expect(calls).toEqual(["/verify", "/settle"]);
     // The credits land on the offer's identity, not on whoever posted.
@@ -394,7 +394,7 @@ describe("checkout payment", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GWALLET" };
-        return { success: true, transaction: "other-tx", network: "stellar:testnet", payer: "GWALLET" };
+        return { success: true, transaction: "01".repeat(32), network: "stellar:testnet", payer: "GWALLET" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));

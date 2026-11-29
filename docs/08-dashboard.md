@@ -394,6 +394,12 @@ rota tem match e `defaults.unmatched` decide `free` ou `charge`, o campo sai
 com o rótulo fixo `"(unmatched)"`: o caminho recebido pode carregar parâmetros
 e dado pessoal, e nunca é publicado no feed nem gravado em `usage_events`.
 
+`transaction`, no evento `payment`, é sempre um hash validado no formato da
+rede declarada — hex de 64 caracteres na Stellar. Um recibo de sucesso cujo
+`transaction` não é reconciliável não é resposta de protocolo: o gateway trata
+como corpo malformado do facilitator, recusa com `unexpected_settle_error`,
+não credita e não grava linha de pagamento.
+
 Correlação:
 
 - `requestId` identifica **uma tentativa HTTP**. Uma repetição da mesma chamada
@@ -420,7 +426,8 @@ Três estados que não se confundem:
   `payment_refused` com `errorReason: "settlement_pending"` — nenhum `payment`
   saiu e nenhum crédito caiu. O pagamento aparece como `pending` na tela
   Pagamentos **somente quando a resposta do facilitador é reconciliável**, isto
-  é, traz o hash da transação; um `settlement_pending` sem hash é só recusa e
+  é, traz um `transaction` no formato de hash da rede declarada; um
+  `settlement_pending` sem hash — ou com texto que não é hash — é só recusa e
   não grava linha de pagamento.
 - **Recusa**: toda tentativa cujo `PAYMENT-SIGNATURE` é rejeitado — na rota
   protegida ou no `POST /awall/offers/:id/pay` do checkout — gera um `request`

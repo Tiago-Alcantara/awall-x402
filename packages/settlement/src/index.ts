@@ -53,7 +53,7 @@ export {
 
 export type { DecodeError, DecodeErrorKind, DecodeResult } from "./codec.js";
 
-export { DEFAULT_TIMEOUT_MS, FacilitatorClient } from "./facilitator.js";
+export { DEFAULT_TIMEOUT_MS, FacilitatorClient, isReconcilableTransaction } from "./facilitator.js";
 
 export type {
   FacilitatorClientOptions,
