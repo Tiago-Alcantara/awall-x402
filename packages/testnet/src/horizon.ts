@@ -17,8 +17,11 @@ const MAX_FEE_STROOPS = 100_000;
 export type HorizonTestnetOptions = {
   horizonUrl: string;
   friendbotUrl: string;
-  /** Classic issuer of the USDC asset. */
-  usdcIssuer: string;
+  /**
+   * Classic issuer of the USDC asset. Required only to compose the
+   * {@link UsdcTrustline} capability; omit it on an XLM-only setup.
+   */
+  usdcIssuer?: string;
   /** Network passphrase to sign with. */
   networkPassphrase?: string;
 };
@@ -26,20 +29,22 @@ export type HorizonTestnetOptions = {
 /**
  * The real testnet, over Horizon and friendbot.
  *
- * The returned adapter can also open the USDC trustline; callers on an
- * XLM-only setup simply never invoke it.
+ * Without `usdcIssuer` the adapter covers only the XLM lifecycle — query,
+ * fund, read — and does not even build the USDC asset. Passing the issuer
+ * composes the trustline capability the agent's local setup drives.
  *
- * @param options - Endpoints and the USDC issuer.
+ * @param options - Endpoints and, for the USDC capability, the issuer.
  * @returns An implementation of the network interface the setup uses.
  */
 export function createHorizonTestnet(
-  options: HorizonTestnetOptions,
-): StellarTestnet & UsdcTrustline {
+  options: HorizonTestnetOptions & { usdcIssuer: string },
+): StellarTestnet & UsdcTrustline;
+export function createHorizonTestnet(options: HorizonTestnetOptions): StellarTestnet;
+export function createHorizonTestnet(options: HorizonTestnetOptions) {
   const server = new Horizon.Server(options.horizonUrl);
-  const usdc = new Asset("USDC", options.usdcIssuer);
   const networkPassphrase = options.networkPassphrase ?? Networks.TESTNET;
 
-  return {
+  const testnet: StellarTestnet = {
     loadBalances: async address => {
       try {
         const account = await server.loadAccount(address);
@@ -60,7 +65,13 @@ export function createHorizonTestnet(
         );
       }
     },
+  };
 
+  if (options.usdcIssuer === undefined) return testnet;
+
+  const usdc = new Asset("USDC", options.usdcIssuer);
+  const withTrustline: StellarTestnet & UsdcTrustline = {
+    ...testnet,
     addTrustline: async secret => {
       const keypair = Keypair.fromSecret(secret);
       const account = await server.loadAccount(keypair.publicKey());
@@ -75,6 +86,7 @@ export function createHorizonTestnet(
       await server.submitTransaction(transaction);
     },
   };
+  return withTrustline;
 }
 
 /**

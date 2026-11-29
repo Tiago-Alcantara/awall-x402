@@ -1,6 +1,7 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import {
+  createHorizonTestnet,
   fundAccount,
   isZero,
   xlmBalance,
@@ -9,6 +10,7 @@ import {
 } from "../src/index.js";
 
 const ADDRESS = Keypair.random().publicKey();
+const ISSUER = "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5";
 
 const NATIVE: TestnetBalance = { assetType: "native", balance: "10000.0000000" };
 
@@ -89,5 +91,28 @@ describe("isZero", () => {
     expect(isZero("0.0000000")).toBe(true);
     expect(isZero("0.0000001")).toBe(false);
     expect(isZero("100.0000000")).toBe(false);
+  });
+});
+
+describe("createHorizonTestnet", () => {
+  const endpoints = {
+    horizonUrl: "https://horizon-testnet.stellar.org",
+    friendbotUrl: "https://friendbot.stellar.org",
+  };
+
+  it("builds the XLM-only adapter without a USDC issuer", () => {
+    const network = createHorizonTestnet(endpoints);
+
+    expect(network.loadBalances).toBeTypeOf("function");
+    expect(network.fund).toBeTypeOf("function");
+    expect("addTrustline" in network).toBe(false);
+  });
+
+  it("composes the USDC trustline capability when the issuer is set", () => {
+    const network = createHorizonTestnet({ ...endpoints, usdcIssuer: ISSUER });
+
+    expect(network.loadBalances).toBeTypeOf("function");
+    expect(network.fund).toBeTypeOf("function");
+    expect(network.addTrustline).toBeTypeOf("function");
   });
 });
