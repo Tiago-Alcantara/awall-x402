@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono";
 import { reservePlaygroundWallet } from "@awall/ledger";
 import { generateKeypair, provisionWallet } from "@awall/testnet";
 import { STELLAR_TESTNET } from "./config.js";
-import { actorOf, actorRef, type ControlDeps, type ControlEnv } from "./control.js";
+import { actorRef, type ControlDeps, type ControlEnv } from "./control.js";
 import { log } from "./log.js";
 import { FixedWindows, clientAddress } from "./ratelimit.js";
 
@@ -107,7 +107,11 @@ export function mountPlayground(app: Hono<ControlEnv>, deps: ControlDeps): void 
       return c.json({ error: "funding_unavailable" }, 503);
     }
 
-    log({ msg: "playground wallet funded", address: funded.wallet.address, actor: actorOf(c) });
+    log({
+      msg: "playground wallet funded",
+      address: funded.wallet.address,
+      actor: actorRef(c, deps.config.trustProxy),
+    });
     // The secret is written here, into this body, and nowhere else: not the
     // database, not a log line, not an SSE event, not an error message.
     c.header("Cache-Control", "no-store");

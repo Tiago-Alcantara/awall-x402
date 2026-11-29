@@ -399,8 +399,8 @@ describe("playground wallet limits under concurrency", () => {
   });
 });
 
-describe("playground refusal actor", () => {
-  it("logs a derived actor for a limited bearer caller, never the header value", async () => {
+describe("playground wallet actor", () => {
+  it("logs a derived actor for a bearer caller, funded or limited, never the header value", async () => {
     const marker = "SYNTHETIC-ACTOR-MARKER";
     const app = createApp(trusting, echoPolicy, {
       db: await createTestDb(),
@@ -418,22 +418,29 @@ describe("playground refusal actor", () => {
       }
       expect(statuses[5]).toBe(429);
 
-      const refusals = lines.filter((line) => line.includes('"playground wallet refused"'));
-      expect(refusals.length).toBeGreaterThan(0);
-      for (const line of refusals) {
-        expect(line).not.toContain(marker);
-        expect(line).toMatch(/"actor":"addr:[0-9a-f]{16}"/);
+      // Both outcomes name the caller: the funded calls before the limit and
+      // the refusal after it.
+      for (const msg of ['"playground wallet funded"', '"playground wallet refused"']) {
+        const matching = lines.filter((line) => line.includes(msg));
+        expect(matching.length).toBeGreaterThan(0);
+        for (const line of matching) {
+          expect(line).not.toContain(marker);
+          expect(line).toMatch(/"actor":"addr:[0-9a-f]{16}"/);
+        }
       }
     } finally {
       spy.mockRestore();
     }
   });
 
-  it("logs a derived actor for a limited session, never the username", async () => {
+  it("logs a derived actor for a session, funded or limited, never the username", async () => {
     const db = await createTestDb();
     const password = "correct horse battery staple";
+    // Not hex, so a digest never contains it by chance; short, so the login
+    // body stays under the 64-byte limit this config sets.
+    const username = "quinn";
     const created = await createConsoleUser(db, {
-      username: "ada",
+      username,
       passwordHash: await hashPassword(password),
     });
     if (!created.ok) throw new Error("setup failed: username taken");
@@ -441,7 +448,7 @@ describe("playground refusal actor", () => {
     const login = await app.request("/awall/auth/login", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: "ada", password }),
+      body: JSON.stringify({ username, password }),
     });
     expect(login.status).toBe(200);
     const cookie = (login.headers.get("set-cookie") ?? "").split(";", 1)[0] ?? "";
@@ -459,11 +466,13 @@ describe("playground refusal actor", () => {
       }
       expect(last?.status).toBe(429);
 
-      const refusals = lines.filter((line) => line.includes('"playground wallet refused"'));
-      expect(refusals.length).toBeGreaterThan(0);
-      for (const line of refusals) {
-        expect(line).not.toContain("ada");
-        expect(line).toMatch(/"actor":"user:[0-9a-f]{16}"/);
+      for (const msg of ['"playground wallet funded"', '"playground wallet refused"']) {
+        const matching = lines.filter((line) => line.includes(msg));
+        expect(matching.length).toBeGreaterThan(0);
+        for (const line of matching) {
+          expect(line).not.toContain(username);
+          expect(line).toMatch(/"actor":"user:[0-9a-f]{16}"/);
+        }
       }
     } finally {
       spy.mockRestore();
