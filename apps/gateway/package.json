@@ -15,6 +15,7 @@
     "@awall/pix": "workspace:*",
     "@awall/policy": "workspace:*",
     "@awall/settlement": "workspace:*",
+    "@awall/testnet": "workspace:*",
     "@electric-sql/pglite": "^0.5.16",
     "@hono/node-server": "^1.13.0",
     "drizzle-orm": "^0.45.4",

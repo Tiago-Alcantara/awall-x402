@@ -29,6 +29,7 @@ import {
 } from "@awall/policy";
 import type { FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
+import type { StellarTestnet } from "@awall/testnet";
 import { decodePaymentPayload } from "@awall/settlement";
 import {
   HEADER_PAYMENT_RESPONSE,
@@ -59,6 +60,8 @@ export type GatewayDeps = {
   db: Database;
   facilitator?: FacilitatorClient | null;
   pix?: AbacatePayClient | null;
+  /** Testnet adapter for `POST /awall/playground/wallet`. Null disables it. */
+  testnet?: StellarTestnet | null;
   quota?: Quota;
   /**
    * Where `initialPolicy` came from: `"override"` when it is a persisted
@@ -145,7 +148,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
   app.get("/healthz", (c) => c.json({ ok: true, network: config.network }));
 
-  mountControl(app, { db, config, holder, bus, facilitator, pix });
+  mountControl(app, { db, config, holder, bus, facilitator, pix, testnet: deps.testnet ?? null });
 
   app.get(`${prefix}/offers/:id`, async (c) => {
     const result = await offerStatus(db, pix, c.req.param("id"), now());

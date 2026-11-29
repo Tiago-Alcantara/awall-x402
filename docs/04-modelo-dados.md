@@ -162,6 +162,25 @@ entrega sessão viva. Expirada, revogada e de usuário desabilitado são a mesma
 resposta — `401` — porque não há nada que o cliente deva aprender sobre qual dos
 três se aplicou.
 
+### `playground_wallets`
+
+Carteiras de testnet que `POST /awall/playground/wallet` gerou e financiou.
+
+| Coluna | Tipo | Nota |
+| --- | --- | --- |
+| `public_key` | text PK | endereço da conta financiada, `G…` |
+| `created_at` | timestamptz | instante da reserva |
+
+São as duas únicas colunas que a tabela pode ter: a chave secreta sai do
+processo dentro do corpo da resposta HTTP e em nenhum outro lugar — nem nesta
+tabela, nem em log, nem em evento SSE, nem em mensagem de erro.
+
+A linha existe para servir ao teto diário de carteiras por instância: a contagem
+de `created_at >=` início do dia UTC é o limite, e persistir é o que faz o teto
+sobreviver a um restart. A reserva é escrita **antes** de chamar o Friendbot,
+então uma tentativa que falhou também consome a cota — é a direção segura,
+porque o limite existe para proteger o faucet.
+
 ## Transações
 
 **Débito de crédito** (requisição atendida com saldo):
@@ -199,6 +218,8 @@ o `usage_event`. O cliente não paga por falha do servidor.
 - Senha de console nunca é persistida em claro, só o hash argon2id; e nunca
   aparece em log, em mensagem de erro ou em URL.
 - Token de sessão do console nunca é persistido em claro, só o SHA-256.
+- Chave secreta de carteira do playground nunca é persistida, ponto. Ela existe
+  uma vez, no corpo da resposta de `POST /awall/playground/wallet`.
 - Webhook da AbacatePay tem assinatura validada; além disso, o gateway confirma o
   status consultando a API da AbacatePay antes de creditar. Webhook é gatilho, não
   é fonte de verdade.

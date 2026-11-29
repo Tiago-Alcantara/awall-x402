@@ -1,9 +1,13 @@
 import { Keypair } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import {
+  confirmedXlmBalance,
   createHorizonTestnet,
   fundAccount,
+  generateKeypair,
+  isPositiveDecimal,
   isZero,
+  provisionWallet,
   xlmBalance,
   type StellarTestnet,
   type TestnetBalance,
@@ -85,12 +89,171 @@ describe("fundAccount", () => {
   });
 });
 
+describe("isPositiveDecimal", () => {
+  it("accepts a positive decimal string, decided on the text", () => {
+    expect(isPositiveDecimal("10000.0000000")).toBe(true);
+    expect(isPositiveDecimal("0.0000001")).toBe(true);
+    expect(isPositiveDecimal(" 42 ")).toBe(true);
+  });
+
+  it("rejects zero, negatives, malformed text and non-strings", () => {
+    expect(isPositiveDecimal("0")).toBe(false);
+    expect(isPositiveDecimal("0.0000000")).toBe(false);
+    expect(isPositiveDecimal("-2.0000000")).toBe(false);
+    expect(isPositiveDecimal("not-a-number")).toBe(false);
+    expect(isPositiveDecimal("1e3")).toBe(false);
+    expect(isPositiveDecimal("2.")).toBe(false);
+    expect(isPositiveDecimal(10000)).toBe(false);
+    expect(isPositiveDecimal(undefined)).toBe(false);
+    expect(isPositiveDecimal(null)).toBe(false);
+  });
+});
+
+describe("confirmedXlmBalance", () => {
+  it("returns the native balance when it is a positive decimal", () => {
+    expect(confirmedXlmBalance([NATIVE])).toBe("10000.0000000");
+  });
+
+  it("refuses a balance Horizon cannot be trusted to have sent", () => {
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "-2.0000000" }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "not-a-number" }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: 10000 }])).toBeUndefined();
+    expect(confirmedXlmBalance([{ assetType: "native", balance: "0.0000000" }])).toBeUndefined();
+    expect(confirmedXlmBalance([])).toBeUndefined();
+  });
+});
+
 describe("isZero", () => {
   it("recognizes the balances Horizon reports as empty", () => {
     expect(isZero("0")).toBe(true);
     expect(isZero("0.0000000")).toBe(true);
     expect(isZero("0.0000001")).toBe(false);
     expect(isZero("100.0000000")).toBe(false);
+  });
+});
+
+describe("generateKeypair", () => {
+  it("produces a valid Stellar keypair", () => {
+    const keys = generateKeypair();
+    expect(keys.address).toMatch(/^G[A-Z2-7]{55}$/);
+    expect(keys.secret).toMatch(/^S[A-Z2-7]{55}$/);
+    expect(Keypair.fromSecret(keys.secret).publicKey()).toBe(keys.address);
+  });
+});
+
+describe("provisionWallet", () => {
+  it("funds a fresh keypair and confirms the XLM balance", async () => {
+    const calls: string[] = [];
+    const network: StellarTestnet = {
+      loadBalances: async address => {
+        calls.push(`load ${address}`);
+        return calls.filter(call => call.startsWith("fund")).length > 0 ? [NATIVE] : undefined;
+      },
+      fund: async address => {
+        calls.push(`fund ${address}`);
+      },
+    };
+
+    const result = await provisionWallet(network);
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.wallet.xlm).toBe("10000.0000000");
+    expect(calls).toEqual([
+      `load ${result.wallet.address}`,
+      `fund ${result.wallet.address}`,
+      `load ${result.wallet.address}`,
+    ]);
+  });
+
+  it("reports funding_failed when friendbot refuses", async () => {
+    const keys = generateKeypair();
+    const network: StellarTestnet = {
+      loadBalances: async () => undefined,
+      fund: async () => {
+        throw new Error("friendbot refused to fund the account: 429");
+      },
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "funding_failed" });
+    expect(JSON.stringify(result)).not.toContain(keys.secret);
+  });
+
+  it("reports balance_unconfirmed when no positive XLM balance reads back", async () => {
+    const keys = generateKeypair();
+    const network: StellarTestnet = {
+      loadBalances: async () => [{ assetType: "native", balance: "0.0000000" }],
+      fund: async () => {},
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports balance_unconfirmed when the balance is not a positive decimal", async () => {
+    const keys = generateKeypair();
+    for (const balance of ["-2.0000000", "not-a-number", 10000]) {
+      const network: StellarTestnet = {
+        loadBalances: async () => [{ assetType: "native", balance }],
+        fund: async () => {},
+      };
+
+      const result = await provisionWallet(network, keys);
+
+      expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+    }
+  });
+
+  it("reports balance_unconfirmed when the re-read fails after friendbot funded", async () => {
+    const keys = generateKeypair();
+    let funded = false;
+    const network: StellarTestnet = {
+      loadBalances: async () => {
+        if (!funded) return undefined;
+        throw new Error("horizon 503");
+      },
+      fund: async () => {
+        funded = true;
+      },
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports balance_unconfirmed when the account is still missing after funding", async () => {
+    const keys = generateKeypair();
+    const network: StellarTestnet = {
+      loadBalances: async () => undefined,
+      fund: async () => {},
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports funding_failed when the account cannot be read before funding", async () => {
+    const keys = generateKeypair();
+    const calls: string[] = [];
+    const network: StellarTestnet = {
+      loadBalances: async () => {
+        calls.push("load");
+        throw new Error("horizon 503");
+      },
+      fund: async () => {
+        calls.push("fund");
+      },
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "funding_failed" });
+    expect(calls).toEqual(["load"]);
   });
 });
 

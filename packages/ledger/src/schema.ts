@@ -271,6 +271,19 @@ export const consoleSessions = pgTable(
   (table) => [index("console_sessions_user_id_idx").on(table.userId, table.createdAt.desc())],
 );
 
+/**
+ * Testnet wallets minted by `POST /awall/playground/wallet`.
+ *
+ * Only the public key and the creation instant are ever written: the secret
+ * leaves the process inside the HTTP response and nowhere else. The rows exist
+ * to serve the instance's daily faucet cap, so the cap survives a restart.
+ */
+export const playgroundWallets = pgTable("playground_wallets", {
+  /** Public key of the funded account, `G…`. The secret is never stored. */
+  publicKey: text("public_key").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const schema = {
   identities,
   usageEvents,
@@ -282,6 +295,7 @@ export const schema = {
   adminAudit,
   consoleUsers,
   consoleSessions,
+  playgroundWallets,
 };
 
 export type Identity = typeof identities.$inferSelect;
@@ -294,3 +308,4 @@ export type PolicyVersion = typeof policyVersions.$inferSelect;
 export type AdminAuditEntry = typeof adminAudit.$inferSelect;
 export type ConsoleUser = typeof consoleUsers.$inferSelect;
 export type ConsoleSession = typeof consoleSessions.$inferSelect;
+export type PlaygroundWallet = typeof playgroundWallets.$inferSelect;

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getBalance } from "@awall/ledger";
+import { getBalance, playgroundWallets } from "@awall/ledger";
 import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
+import type { StellarTestnet } from "@awall/testnet";
 import { createApp } from "../src/app.js";
 import { readConfig, withDeploymentOrigin } from "../src/config.js";
 import { createTestDb } from "./db.js";
@@ -419,5 +420,217 @@ describe("reapplying the playground file in a deployment", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+const pubnetConfig = readConfig({
+  AWALL_PORT: "8402",
+  STELLAR_NETWORK: "stellar:pubnet",
+  STELLAR_ASSET: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  STELLAR_PAY_TO: "GBHEGW3KWOY2OFH767EDALFGCUTBOEVBDQMCKU4APMDLQNBW5QV3W3KO",
+  X402_FACILITATOR_URL: "https://facilitator.example",
+  AWALL_ADMIN_TOKEN: "admin-secret",
+} as NodeJS.ProcessEnv);
+
+type TestnetMode = "fund" | "zero" | "negative" | "garbage" | "numeric" | "reload-fails";
+
+/**
+ * A fake Stellar testnet that behaves like Horizon plus friendbot.
+ *
+ * @param mode - `fund` makes the faucet throw, `reload-fails` makes the
+ * re-read after funding throw, and the other modes leave the funded account
+ * with a balance Horizon should never report.
+ * @returns The fake network and a log of the calls it received.
+ */
+function fakeTestnet(mode?: TestnetMode): { network: StellarTestnet; calls: string[] } {
+  const calls: string[] = [];
+  const accounts = new Set<string>();
+  return {
+    calls,
+    network: {
+      loadBalances: async (address) => {
+        calls.push(`load ${address}`);
+        if (!accounts.has(address)) return undefined;
+        if (mode === "reload-fails") throw new Error("horizon 503");
+        const balance =
+          mode === "zero"
+            ? "0.0000000"
+            : mode === "negative"
+              ? "-2.0000000"
+              : mode === "garbage"
+                ? "not-a-number"
+                : mode === "numeric"
+                  ? 10000
+                  : "10000.0000000";
+        return [{ assetType: "native", balance }];
+      },
+      fund: async (address) => {
+        calls.push(`fund ${address}`);
+        if (mode === "fund") throw new Error("friendbot refused to fund the account: 500");
+        accounts.add(address);
+      },
+    },
+  };
+}
+
+async function mintWallet(
+  app: ReturnType<typeof createApp>,
+  headers: Record<string, string> = ADMIN,
+): Promise<Response> {
+  return app.request("/awall/playground/wallet", { method: "POST", headers });
+}
+
+describe("playground wallet", () => {
+  it("requires control-plane authentication", async () => {
+    const { network } = fakeTestnet();
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const response = await app.request("/awall/playground/wallet", { method: "POST" });
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses outside stellar:testnet without generating a keypair", async () => {
+    const { network, calls } = fakeTestnet();
+    const db = await createTestDb();
+    const app = createApp(pubnetConfig, policy, { db, testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "not_testnet" });
+    // No account was touched on the network and nothing was recorded.
+    expect(calls).toEqual([]);
+    expect(await db.select().from(playgroundWallets)).toEqual([]);
+  });
+
+  it("returns the address, the confirmed balance and the secret, once", async () => {
+    const { network } = fakeTestnet();
+    const db = await createTestDb();
+    const app = createApp(config, policy, { db, testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const body = (await response.json()) as Record<string, string>;
+    expect(body.network).toBe("stellar:testnet");
+    expect(body.address).toMatch(/^G[A-Z2-7]{55}$/);
+    expect(body.secret).toMatch(/^S[A-Z2-7]{55}$/);
+    expect(body.xlm).toBe("10000.0000000");
+
+    // Persisted: public key and creation instant. The secret is nowhere.
+    const rows = await db.select().from(playgroundWallets);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.publicKey).toBe(body.address);
+    expect(JSON.stringify(rows)).not.toContain(body.secret as string);
+  });
+
+  it("keeps the secret out of every log line the call produces", async () => {
+    const { network } = fakeTestnet();
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "log")
+      .mockImplementation((...args: unknown[]) => lines.push(args.map(String).join(" ")));
+    try {
+      const response = await mintWallet(app);
+      const body = (await response.json()) as { secret: string };
+      expect(response.status).toBe(200);
+      expect(lines.length).toBeGreaterThan(0);
+      for (const line of lines) expect(line).not.toContain(body.secret);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("answers 429 once the per-IP limit is spent, under concurrent calls", async () => {
+    const { network } = fakeTestnet();
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const responses = await Promise.all(Array.from({ length: 7 }, () => mintWallet(app)));
+    const statuses = responses.map((response) => response.status);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(2);
+    const refused = responses.find((response) => response.status === 429);
+    expect(refused?.headers.get("retry-after")).toBeTruthy();
+    expect(await refused?.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("answers 429 once the per-session limit is spent", async () => {
+    const trusting = readConfig({
+      AWALL_PORT: "8402",
+      STELLAR_PAY_TO: "GBHEGW3KWOY2OFH767EDALFGCUTBOEVBDQMCKU4APMDLQNBW5QV3W3KO",
+      AWALL_ADMIN_TOKEN: "admin-secret",
+      AWALL_TRUST_PROXY: "1",
+    } as NodeJS.ProcessEnv);
+    const { network } = fakeTestnet();
+    const app = createApp(trusting, policy, { db: await createTestDb(), testnet: network });
+
+    let last: Response | undefined;
+    for (let i = 0; i < 11; i += 1) {
+      // A fresh address each call: the bearer scope, not the IP, is charged.
+      last = await mintWallet(app, {
+        authorization: ADMIN.authorization,
+        "x-forwarded-for": `203.0.113.${i}`,
+      });
+    }
+    expect(last?.status).toBe(429);
+    expect(await last?.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("answers 429 once the instance daily cap is spent", async () => {
+    const { network } = fakeTestnet();
+    const db = await createTestDb();
+    // One hundred wallets already minted today, recorded the way the route
+    // records them.
+    await db.insert(playgroundWallets).values(
+      Array.from({ length: 100 }, (_, i) => ({
+        publicKey: `G${String(i).padStart(55, "0")}`,
+      })),
+    );
+    const app = createApp(config, policy, { db, testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({ error: "rate_limited" });
+  });
+
+  it("turns a friendbot outage into a domain error, never a presumed balance", async () => {
+    const { network } = fakeTestnet("fund");
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "funding_unavailable" });
+  });
+
+  it("refuses a balance it could not confirm on the network", async () => {
+    const { network } = fakeTestnet("zero");
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+  });
+
+  it("refuses a funded account whose balance is not a positive decimal", async () => {
+    for (const mode of ["negative", "garbage", "numeric"] as const) {
+      const { network } = fakeTestnet(mode);
+      const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+      const response = await mintWallet(app);
+      // Never 200 with a presumed or malformed balance, never a generic 500.
+      expect(response.status).toBe(502);
+      expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+    }
+  });
+
+  it("reports funding_unconfirmed when the re-read fails after friendbot funded", async () => {
+    const { network, calls } = fakeTestnet("reload-fails");
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+    // The faucet ran: this is not funding_unavailable.
+    expect(calls.some((call) => call.startsWith("fund"))).toBe(true);
   });
 });

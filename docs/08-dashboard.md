@@ -213,6 +213,7 @@ Endpoints de leitura do console, todos sob o prefixo de controle:
 | `GET /awall/health/checks` | resultado das checagens da tela Saúde |
 | `PUT /awall/policy` | **fase 2**: aplica uma nova versão da política |
 | `POST /awall/maintenance/purge` | apaga os eventos brutos fora da retenção de 7 dias |
+| `POST /awall/playground/wallet` | gera e financia uma carteira de testnet pronta para pagar |
 
 ### Login de console: sessão em cookie
 
@@ -268,6 +269,56 @@ mesmo origin de `pnpm --filter @awall/console dev`; `VITE_AWALL_URL` continua
 existindo para apontar o console para outro host. O CORS do plano de controle
 responde `Access-Control-Allow-Credentials: true` e devolve a origem exata da
 allowlist, nunca `*`.
+
+### Carteira de testnet do playground
+
+`POST /awall/playground/wallet` existe para o avaliador não precisar preparar
+uma conta com XLM à mão: uma chamada autenticada (sessão ou bearer, como todo
+endpoint do plano de controle) gera um par de chaves Stellar, financia a conta
+via Friendbot, lê a conta de volta na rede e devolve endereço, saldo XLM
+confirmado e o segredo — uma única vez:
+
+```json
+{ "network": "stellar:testnet", "address": "G…", "xlm": "9999.9999900", "secret": "S…" }
+```
+
+A resposta leva `Cache-Control: no-store` e a conta sai pronta para pagar uma
+offer do playground em XLM: sem trustline, sem Circle, sem USDC. O trilho Pix
+continua como alternativa assistida na mesma offer.
+
+**O segredo aparece uma vez, no corpo dessa resposta, e em nenhum outro
+lugar.** O banco guarda só a chave pública e o instante de criação
+(`playground_wallets`, ver `docs/04-modelo-dados.md`); a chave secreta não entra
+em log, não sai em evento SSE e não aparece em mensagem de erro.
+
+A rota só existe em `stellar:testnet`: fora dela responde `409` com
+`{"error":"not_testnet"}` antes de gerar qualquer par de chaves, porque o mesmo
+código em pubnet criaria carteira de verdade com saldo de verdade.
+
+Antes de acionar o Friendbot a rota aplica três limites, inclusive sob chamadas
+concorrentes, e estourar qualquer um responde `429` com `{"error":"rate_limited"}`
+e `Retry-After`:
+
+| Limite | Valor | Onde vive |
+| --- | --- | --- |
+| Por endereço de IP | 5 por hora | memória do processo |
+| Por sessão | 10 por dia | memória do processo |
+| Por instância | 100 por dia UTC | `playground_wallets` (Postgres) |
+
+O teto diário é contado nas linhas persistidas, então sobrevive a restart, e a
+reserva é gravada antes de chamar o faucet — uma tentativa que falha também
+consome a cota. Os limites por IP e por sessão são em memória, como o token
+bucket: o gateway é uma instância só, e o corte está registrado em
+`docs/07-producao.md`. Chamadas com bearer compartilham um único balde de
+sessão, porque `AWALL_ADMIN_TOKEN` não nomeia ninguém. `X-Forwarded-For` só é
+acreditado com `AWALL_TRUST_PROXY=1`, senão qualquer cliente forjaria o próprio
+limite.
+
+Friendbot fora do ar responde `503` com `{"error":"funding_unavailable"}`;
+conta criada sem saldo XLM positivo confirmado na rede responde `502` com
+`{"error":"funding_unconfirmed"}`. Nunca `200` com saldo presumido, nunca `500`
+genérico. Os endpoints `STELLAR_HORIZON_URL` e `STELLAR_FRIENDBOT_URL` têm
+defaults de testnet e só são lidos por esta rota.
 
 ### Token de admin: só no header
 

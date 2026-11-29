@@ -33,7 +33,9 @@ import {
 } from "@awall/policy";
 import { checkStellarExactSupport, type FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
+import type { StellarTestnet } from "@awall/testnet";
 import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
+import { mountPlayground } from "./playground.js";
 import {
   MAX_PASSWORD_BYTES,
   MAX_USERNAME_LENGTH,
@@ -250,13 +252,15 @@ export function createPolicyHolder(
   };
 }
 
-type ControlDeps = {
+export type ControlDeps = {
   db: Database;
   config: GatewayConfig;
   holder: PolicyHolder;
   bus: LiveBus;
   facilitator: FacilitatorClient | null;
   pix: AbacatePayClient | null;
+  /** Testnet adapter the playground wallet funds accounts through. */
+  testnet: StellarTestnet | null;
 };
 
 /**
@@ -616,6 +620,8 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
         : { status: "error", latencyMs: database.latencyMs, code: database.code },
     });
   });
+
+  mountPlayground(app, deps);
 }
 
 /**
@@ -692,7 +698,7 @@ function authorized(headers: Headers, expected: string): boolean {
  * @param c - Request context, after the authorization middleware ran.
  * @returns The actor to record.
  */
-function actorOf(c: Context<ControlEnv>): string {
+export function actorOf(c: Context<ControlEnv>): string {
   const session = c.get("consoleSession");
   if (session) return session.username;
   return c.req.header("x-awall-actor")?.slice(0, MAX_USERNAME_LENGTH) || "admin";
