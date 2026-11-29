@@ -8,3 +8,4 @@ dist/
 coverage/
 .env.bak
 __pycache__/
+.awall-pending.json
