@@ -71,20 +71,22 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    # The console is a static bundle served by Vite's preview server. The URL
-    # is baked in at build time, so it is built here and not in the image.
+    # The console is a static bundle Caddy serves from the console-dist
+    # volume: this service builds it and exits. The URL is baked in at build
+    # time, so it is built here and not in the image.
     command:
       [
         "sh",
         "-c",
-        "pnpm --filter @awall/console build && pnpm --filter @awall/console preview --host 0.0.0.0 --port 4179",
+        "pnpm --filter @awall/console build && find /srv/console -mindepth 1 -delete && cp -r apps/console/dist/. /srv/console/",
       ]
+    volumes:
+      - console-dist:/srv/console
     environment:
       VITE_AWALL_URL: ${VITE_AWALL_URL:-http://localhost}
       # Both set fills the login form in. See deploy/README.md.
       VITE_DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
       VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
-    depends_on: [gateway]
 
   caddy:
     image: caddy:2
@@ -97,11 +99,18 @@ services:
       AWALL_DOMAIN: ${AWALL_DOMAIN:-:80}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - console-dist:/srv/console:ro
       - caddy-data:/data
       - caddy-config:/config
-    depends_on: [gateway, console]
+    depends_on:
+      gateway:
+        condition: service_started
+      # The volume has to hold the bundle before Caddy can serve it.
+      console:
+        condition: service_completed_successfully
 
 volumes:
   db:
+  console-dist:
   caddy-data:
   caddy-config:

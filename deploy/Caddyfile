@@ -1,66 +1,53 @@
 # Public edge for a single host.
 # The gateway keeps /awall for itself. Everything else is the protected API,
-# except the landing, the documentation and the console paths, which stay on
-# the static app.
+# except the landing, the documentation and the console paths, which are the
+# static bundle the console service builds into the console-dist volume.
 #
 # {$AWALL_DOMAIN::80} is the site address: a hostname gives automatic HTTPS,
 # with Caddy obtaining and renewing the certificate, and the default `:80`
 # serves plain HTTP for a local run. Set AWALL_DOMAIN to the public name.
 {$AWALL_DOMAIN::80} {
+	# The console is a static bundle: the console service builds it into a
+	# shared volume and exits, and Caddy serves the files itself. No vite
+	# preview runs in production, so there is no allowedHosts list to keep
+	# in sync with the public domain.
+	root * /srv/console
+
 	# The landing page is a second entry of the console build (landing.html).
-	# The root and /landing are rewritten to it before the request reaches the
-	# static server, the same mapping apps/console/vercel.json applies on
-	# Vercel.
+	# The root and /landing are rewritten to it, the same mapping
+	# apps/console/vercel.json applies on Vercel.
 	handle / {
 		rewrite * /landing.html
-		reverse_proxy console:4179
+		file_server
 	}
 	handle /landing* {
 		rewrite * /landing.html
-		reverse_proxy console:4179
+		file_server
 	}
 	# The technical documentation is its own app (apps/landing), embedded in
-	# the console bundle under /documentacao/ at build time.
+	# the console bundle under /documentacao/ at build time. The bare
+	# directory name redirects to the slash form, the redirect the vite
+	# plugin applies in development.
+	redir /documentacao /documentacao/
 	handle /documentacao* {
-		reverse_proxy console:4179
+		try_files {path} {path}/ /index.html
+		file_server
 	}
 	handle /awall/* {
 		reverse_proxy gateway:8402
 	}
-	handle /pay/* {
-		reverse_proxy console:4179
-	}
-	handle /login {
-		reverse_proxy console:4179
-	}
-	handle /live* {
-		reverse_proxy console:4179
-	}
-	handle /requests* {
-		reverse_proxy console:4179
-	}
-	handle /revenue* {
-		reverse_proxy console:4179
-	}
-	handle /identities* {
-		reverse_proxy console:4179
-	}
-	handle /payments* {
-		reverse_proxy console:4179
-	}
-	handle /policy* {
-		reverse_proxy console:4179
-	}
-	handle /health {
-		reverse_proxy console:4179
+	# The console's client-side routes fall back to index.html, the SPA
+	# fallback vite preview applied to the paths it served.
+	@console path /pay/* /login /live* /requests* /revenue* /identities* /payments* /policy* /health
+	handle @console {
+		try_files {path} /index.html
+		file_server
 	}
 	# The console bundle asks for /assets/* and the favicons from the same
 	# origin.
-	handle /assets/* {
-		reverse_proxy console:4179
-	}
-	handle /favicon* {
-		reverse_proxy console:4179
+	@static path /assets/* /favicon*
+	handle @static {
+		file_server
 	}
 	handle {
 		reverse_proxy gateway:8402

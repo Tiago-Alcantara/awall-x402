@@ -5,6 +5,11 @@ application, the gateway, the console and Caddy in front of all of it. One
 image (`Dockerfile`) runs every Node process; compose overrides the command per
 service.
 
+The console is a static bundle: the `console` service builds it into a shared
+volume and exits — `docker compose ps` showing it as `Exited (0)` is the
+expected state — and Caddy serves the files itself, so no `vite preview` runs
+in production.
+
 Nothing here holds a secret. Every value comes from the environment, and
 `.env.example` at the repository root lists the names.
 
