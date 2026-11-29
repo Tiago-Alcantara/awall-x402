@@ -1052,6 +1052,29 @@ button.copy:disabled {
   color: var(--text-pure);
 }
 
+/* ------------------------------------------------------------ live flow -- */
+
+.liveflow {
+  position: relative;
+  height: 300px;
+  margin-top: 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background:
+    radial-gradient(120% 160% at 50% 0%, rgba(59, 130, 246, 0.1), transparent 55%),
+    rgba(10, 13, 18, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -28px rgba(0, 0, 0, 0.8);
+}
+
+.liveflow canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 /* -------------------------------------------------------- responsive -- */
 
 @media (max-width: 1600px) {
@@ -1085,6 +1108,10 @@ button.copy:disabled {
 
   .main {
     padding-top: 28px;
+  }
+
+  .liveflow {
+    height: 220px;
   }
 
   .pay-card {

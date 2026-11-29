@@ -28,6 +28,7 @@ import {
   type StoredPublicWallet,
 } from "./wallet";
 import { Flow } from "./FlowView";
+import { LiveFlow, type LiveFlowHandle } from "./LiveFlow";
 import {
   applyLiveEvent,
   defaultAssetDirectory,
@@ -455,6 +456,24 @@ function useLiveStream(enabled: boolean) {
 function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   const [decision, setDecision] = useState("");
   const [identity, setIdentity] = useState("");
+  const flowRef = useRef<LiveFlowHandle>(null);
+  const seenRef = useRef<Set<string>>(new Set());
+
+  // Every SSE event becomes a particle, oldest first. Keys deduplicate the
+  // same event across renders; rows arriving while another tab was open replay
+  // once on mount, paced by the scene's own queue.
+  useEffect(() => {
+    const seen = seenRef.current;
+    for (let i = rows.length - 1; i >= 0; i -= 1) {
+      const row = rows[i];
+      if (!row) continue;
+      const key = `${row.type}|${row.at}|${row.requestId ?? ""}|${row.offerId ?? ""}|${row.decision ?? ""}|${row.rail ?? ""}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      flowRef.current?.push(row);
+    }
+    if (seen.size > 400) seenRef.current = new Set([...seen].slice(-200));
+  }, [rows]);
 
   const visible = rows.filter((row) => {
     if (decision && row.decision !== decision) return false;
@@ -470,6 +489,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
       </h1>
       <p className="lede">Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.</p>
       {error && <p className="banner bad">{error}</p>}
+      <LiveFlow ref={flowRef} />
       <div className="filters">
         <input
           value={identity}

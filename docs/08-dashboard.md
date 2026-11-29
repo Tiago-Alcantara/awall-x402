@@ -140,6 +140,15 @@ demonstração. Cada evento traz `requestId`, e `offerId` quando a tentativa cri
 ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
 pagamento que o liberou e à requisição que voltou 200.
 
+Acima da tabela, a mesma cena de partículas da landing mostra o pipeline
+`CLIENTE → AWALL → ORIGIN`, só que alimentada pelos eventos reais do SSE — sem
+tráfego simulado: chamada atendida atravessa a parede (verde na cota livre,
+âmbar em débito de saldo), `payment_required`/`payment_refused` volta vermelha
+com o flash do 402, `refunded` atravessa e pulsa a origin, e cada evento
+`payment` desce pelo trilho em que liquidou (`exact`/cripto em arco azul, `pix`
+em arco teal). Ao abrir a aba, os eventos que chegaram em outra aba repetem uma
+vez, na cadência da fila da cena.
+
 ### Fluxo
 
 Ciclo de vida desenhado ao vivo, alimentado pela mesma conexão SSE da aba Ao
