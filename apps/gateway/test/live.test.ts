@@ -240,9 +240,14 @@ describe("live event correlation", () => {
         body,
       });
     // Delivery duplicated, and a client poll racing both of them.
-    expect((await webhook()).status).toBe(200);
-    expect((await webhook()).status).toBe(200);
-    expect((await app.request(`/awall/offers/${offerId}`)).status).toBe(200);
+    const [firstHook, secondHook, poll] = await Promise.all([
+      webhook(),
+      webhook(),
+      app.request(`/awall/offers/${offerId}`),
+    ]);
+    expect(firstHook.status).toBe(200);
+    expect(secondHook.status).toBe(200);
+    expect(poll.status).toBe(200);
 
     expect(await getBalance(db, identityId)).toBe(10000n);
     const announced = payments(events);
