@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono";
 import { reservePlaygroundWallet } from "@awall/ledger";
 import { generateKeypair, provisionWallet } from "@awall/testnet";
 import { STELLAR_TESTNET } from "./config.js";
-import { actorOf, type ControlDeps, type ControlEnv } from "./control.js";
+import { actorOf, actorRef, type ControlDeps, type ControlEnv } from "./control.js";
 import { log } from "./log.js";
 import { FixedWindows, clientAddress } from "./ratelimit.js";
 
@@ -81,7 +81,7 @@ export function mountPlayground(app: Hono<ControlEnv>, deps: ControlDeps): void 
     );
     if (!refused.ok) {
       c.header("Retry-After", String(refused.retryAfterSeconds));
-      log({ msg: "playground wallet refused", reason: "rate_limited", actor: actorOf(c) });
+      log({ msg: "playground wallet refused", reason: "rate_limited", actor: actorRef(c, deps.config.trustProxy) });
       return c.json({ error: "rate_limited" }, 429);
     }
 
@@ -94,7 +94,7 @@ export function mountPlayground(app: Hono<ControlEnv>, deps: ControlDeps): void 
     });
     if (!reserved.ok) {
       c.header("Retry-After", String(Math.ceil((dayStart.getTime() + 86_400_000 - now) / 1000)));
-      log({ msg: "playground wallet refused", reason: "daily_cap", actor: actorOf(c) });
+      log({ msg: "playground wallet refused", reason: "daily_cap", actor: actorRef(c, deps.config.trustProxy) });
       return c.json({ error: "rate_limited" }, 429);
     }
 

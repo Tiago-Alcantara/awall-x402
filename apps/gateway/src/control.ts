@@ -36,6 +36,7 @@ import type { AbacatePayClient } from "@awall/pix";
 import type { StellarTestnet } from "@awall/testnet";
 import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
 import { bodyJson, readBody } from "./body.js";
+import { clientAddress } from "./ratelimit.js";
 import { mountPlayground } from "./playground.js";
 import {
   MAX_PASSWORD_BYTES,
@@ -721,6 +722,26 @@ export function actorOf(c: Context<ControlEnv>): string {
   const session = c.get("consoleSession");
   if (session) return session.username;
   return c.req.header("x-awall-actor")?.slice(0, MAX_USERNAME_LENGTH) || "admin";
+}
+
+/**
+ * Who to name in a refusal log line.
+ *
+ * A refusal carries no name and nothing the client typed: a session collapses
+ * to a digest of the user id, a bearer caller to a digest of the address the
+ * edge reported. Each digest still correlates repeated refusals from the same
+ * actor — which is all the log needs — without a username, an address or a
+ * header value reaching it.
+ *
+ * @param c - Request context, after the authorization middleware ran.
+ * @param trustProxy - Whether `X-Forwarded-For` may be believed.
+ * @returns A stable, derived label such as `user:3f9a…` or `addr:71c2…`.
+ */
+export function actorRef(c: Context<ControlEnv>, trustProxy: boolean): string {
+  const session = c.get("consoleSession");
+  const digest = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
+  if (session) return `user:${digest(session.userId)}`;
+  return `addr:${digest(clientAddress(c, trustProxy))}`;
 }
 
 /**

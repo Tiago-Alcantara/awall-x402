@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ensureIdentity, playgroundWallets, recordUsageEvent, usageEvents } from "@awall/ledger";
+import {
+  createConsoleUser,
+  ensureIdentity,
+  playgroundWallets,
+  recordUsageEvent,
+  usageEvents,
+} from "@awall/ledger";
 import { policySchema } from "@awall/policy";
 import type { StellarTestnet } from "@awall/testnet";
 import { createApp } from "../src/app.js";
+import { hashPassword } from "../src/auth.js";
 import { readConfig } from "../src/config.js";
 import { runUsageRetention } from "../src/maintenance.js";
 import { createTestDb } from "./db.js";
@@ -17,6 +24,10 @@ const baseEnv = {
 
 const config = readConfig(baseEnv);
 const trusting = readConfig({ ...baseEnv, AWALL_TRUST_PROXY: "1" });
+
+// argon2id is deliberately expensive: the session test hashes a password;
+// see auth.test.ts for the same note.
+vi.setConfig({ testTimeout: 30_000 });
 
 /** A free POST route, so a body reaches the proxy instead of a 404. */
 const echoPolicy = policySchema.parse({
@@ -384,5 +395,77 @@ describe("playground wallet limits under concurrency", () => {
     }
     expect(statuses.filter((status) => status === 200)).toHaveLength(5);
     expect(statuses[5]).toBe(429);
+  });
+});
+
+describe("playground refusal actor", () => {
+  it("logs a derived actor for a limited bearer caller, never the header value", async () => {
+    const marker = "SYNTHETIC-ACTOR-MARKER";
+    const app = createApp(trusting, echoPolicy, {
+      db: await createTestDb(),
+      testnet: fundedTestnet(),
+    });
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "log")
+      .mockImplementation((...args: unknown[]) => lines.push(args.map(String).join(" ")));
+    try {
+      const headers = { ...ADMIN, ...fromIp("203.0.113.60"), "x-awall-actor": marker };
+      const statuses: number[] = [];
+      for (let i = 0; i < 6; i += 1) {
+        statuses.push((await mintWallet(app, headers)).status);
+      }
+      expect(statuses[5]).toBe(429);
+
+      const refusals = lines.filter((line) => line.includes('"playground wallet refused"'));
+      expect(refusals.length).toBeGreaterThan(0);
+      for (const line of refusals) {
+        expect(line).not.toContain(marker);
+        expect(line).toMatch(/"actor":"addr:[0-9a-f]{16}"/);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("logs a derived actor for a limited session, never the username", async () => {
+    const db = await createTestDb();
+    const password = "correct horse battery staple";
+    const created = await createConsoleUser(db, {
+      username: "ada",
+      passwordHash: await hashPassword(password),
+    });
+    if (!created.ok) throw new Error("setup failed: username taken");
+    const app = createApp(trusting, echoPolicy, { db, testnet: fundedTestnet() });
+    const login = await app.request("/awall/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "ada", password }),
+    });
+    expect(login.status).toBe(200);
+    const cookie = (login.headers.get("set-cookie") ?? "").split(";", 1)[0] ?? "";
+
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "log")
+      .mockImplementation((...args: unknown[]) => lines.push(args.map(String).join(" ")));
+    try {
+      let last: Response | undefined;
+      for (let i = 0; i < 11; i += 1) {
+        // A fresh client address per call: the session limit, not the IP
+        // one, is what runs out.
+        last = await mintWallet(app, { cookie, ...fromIp(`203.0.113.${80 + i}`) });
+      }
+      expect(last?.status).toBe(429);
+
+      const refusals = lines.filter((line) => line.includes('"playground wallet refused"'));
+      expect(refusals.length).toBeGreaterThan(0);
+      for (const line of refusals) {
+        expect(line).not.toContain("ada");
+        expect(line).toMatch(/"actor":"user:[0-9a-f]{16}"/);
+      }
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
