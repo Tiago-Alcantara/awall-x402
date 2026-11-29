@@ -33,7 +33,7 @@ Then, on `http://localhost`:
 | persistence | an offer read with `GET /awall/offers/<id>` still answers `202` after `docker compose restart gateway` |
 
 Those were run on this stack before this file was written. The gateway
-logs `"database":"postgres"` and `"origin":"http://origin:8787"` at boot, which
+logs `"database":"postgres"` and `"originHost":"origin:8787"` at boot, which
 is how you know it is not on PGlite and not pointed at the policy file's
 localhost.
 
