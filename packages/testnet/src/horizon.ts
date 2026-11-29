@@ -98,7 +98,9 @@ export function createHorizonTestnet(options: HorizonTestnetOptions) {
 async function bidFee(server: Horizon.Server): Promise<string> {
   try {
     const stats = await server.feeStats();
-    return String(Math.min(Number(stats.fee_charged.p90), MAX_FEE_STROOPS));
+    const p90 = BigInt(stats.fee_charged.p90);
+    const cap = BigInt(MAX_FEE_STROOPS);
+    return (p90 < cap ? p90 : cap).toString();
   } catch {
     return BASE_FEE;
   }
