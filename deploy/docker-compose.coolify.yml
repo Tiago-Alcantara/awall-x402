@@ -57,7 +57,9 @@ services:
       dockerfile: deploy/Dockerfile
     environment:
       AWALL_PORT: "8402"
-      AWALL_POLICY: /app/awall.yaml
+      # The playground deployment sets AWALL_POLICY=/app/awall.playground.yaml;
+      # see README.md ("Which policy each environment uses").
+      AWALL_POLICY: ${AWALL_POLICY:-/app/awall.yaml}
       # The policy file names a localhost port, which is not where the
       # application lives inside this network.
       AWALL_ORIGIN: ${AWALL_ORIGIN:-http://origin:8787}
