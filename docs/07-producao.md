@@ -415,6 +415,17 @@ no meio de um corpo chunked que cruza o limite e `408` no gotejamento lento.
 | Tempo total de leitura | `AWALL_BODY_READ_TIMEOUT_MS` | gateway | `10000` |
 | Backstop de leitura | `AWALL_EDGE_READ_BODY_TIMEOUT` | Caddy | `15s` |
 
+Os dois composes (`deploy/docker-compose.yml` e
+`deploy/docker-compose.coolify.yml`) escrevem esses defaults com `${VAR:-valor}`
+e repassam `AWALL_MAX_BODY_BYTES` e `AWALL_BODY_READ_TIMEOUT_MS` ao gateway,
+então mudar uma variável no deploy muda a borda e o gateway juntos. O default
+fica no Compose, e não só no `{$VAR:default}` do Caddy, porque o Caddy usa o
+fallback apenas quando a variável está ausente: o Compose entrega string vazia,
+`max_size` e `read_body` ficam sem argumento e o Caddy não sobe. No gateway,
+valor vazio conta como ausente, e um valor que não é inteiro positivo (`1MB`,
+`0`) derruba a subida com o nome da variável, em vez de virar `0` (recusa tudo)
+ou `NaN` (limite nenhum).
+
 ## Checklist antes de colocar em produção
 
 - [ ] Bucket em Redis; mais de uma réplica só depois disso. Confira que `PTTL`

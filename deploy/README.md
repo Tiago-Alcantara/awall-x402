@@ -252,7 +252,10 @@ Read the checklist in `../docs/07-producao.md`. The items that bite first:
   both halves of that.
 - **`AWALL_MAX_BODY_BYTES`**: the same value feeds the gateway and the Caddy
   service, so the body bound is refused at the edge instead of only after a
-  byte is proxied. `AWALL_EDGE_READ_BODY_TIMEOUT` is the edge's backstop and
+  byte is proxied. Both compose files pass it, and
+  `AWALL_BODY_READ_TIMEOUT_MS`, to the gateway, with the defaults written in
+  the compose file: Caddy's `{$VAR:default}` only falls back when the
+  variable is absent, and an empty value leaves Caddy unable to start. `AWALL_EDGE_READ_BODY_TIMEOUT` is the edge's backstop and
   stays above `AWALL_BODY_READ_TIMEOUT_MS`. `../scripts/edge-upload-proof.sh`
   shows the 413 and the 408 reaching the client mid-upload.
 - **Admin token**: the control plane answers `401` for every route, read
