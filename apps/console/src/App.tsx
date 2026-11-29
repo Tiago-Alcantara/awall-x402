@@ -58,8 +58,8 @@ export function App() {
   const [location, setLocation] = useState<Location>(readLocation);
   /** `undefined` while the session is still being checked. */
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
-  /** `AWALL_READONLY_CONTROL` on the gateway: admin writes answer 403. */
-  const [readOnlyControl, setReadOnlyControl] = useState(false);
+  /** `AWALL_READONLY_CONTROL` on the gateway: admin writes answer 403. `undefined` until `/auth/me` responds. */
+  const [readOnlyControl, setReadOnlyControl] = useState<boolean | undefined>(undefined);
 
   useEffect(() => {
     const sync = () => setLocation(readLocation());
@@ -73,15 +73,43 @@ export function App() {
     // The checkout is public and has no session to ask about.
     if (checkout) return;
     let cancelled = false;
-    void whoami().then((me) => {
-      if (cancelled) return;
-      setUser(me?.user ?? null);
-      setReadOnlyControl(me?.readOnlyControl ?? false);
-    });
+    void whoami()
+      .then((me) => {
+        if (cancelled) return;
+        setUser(me?.user ?? null);
+        setReadOnlyControl(me?.readOnlyControl);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setUser(null);
+        setReadOnlyControl(undefined);
+      });
     return () => {
       cancelled = true;
     };
   }, [checkout]);
+
+  useEffect(() => {
+    if (checkout || !user || readOnlyControl !== undefined) return;
+    let cancelled = false;
+    void whoami()
+      .then((me) => {
+        if (cancelled || !me) return;
+        setReadOnlyControl(me.readOnlyControl);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [checkout, user, readOnlyControl]);
+
+  const handleSignedIn = useCallback(async (signedInUser: ConsoleUser): Promise<void> => {
+    // Fetch `/auth/me` before leaving the login screen so `readOnlyControl` is
+    // known on first render of the Policy tab without exposing write controls.
+    const me = await whoami().catch(() => null);
+    setReadOnlyControl(me?.readOnlyControl);
+    setUser(me?.user ?? signedInUser);
+  }, []);
 
   // The URL follows the session: no session means `/login`, and a session
   // means anything but. Navigation is a side effect, so it is not done while
@@ -102,7 +130,7 @@ export function App() {
 
   // No session: the login screen, whatever the URL still says.
   if (user === null) {
-    return <Login onSignedIn={setUser} />;
+    return <Login onSignedIn={handleSignedIn} />;
   }
 
   // Signed in and on `/login`: the effect above is already moving away.
@@ -133,7 +161,13 @@ export function App() {
             <span className="rail-chip rail-stellar"><i aria-hidden="true" />Redes cripto · testnet</span>
             <span className="rail-chip rail-pix"><i aria-hidden="true" />Pix</span>
           </div>
-          <SessionBar user={user} onSignedOut={() => setUser(null)} />
+          <SessionBar
+            user={user}
+            onSignedOut={() => {
+              setUser(null);
+              setReadOnlyControl(undefined);
+            }}
+          />
         </div>
       </header>
       <main className="main">
@@ -150,7 +184,7 @@ export function App() {
   );
 }
 
-function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => void }) {
+function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void> }) {
   const demo = demoCredentials();
   const [username, setUsername] = useState(demo?.username ?? "");
   const [password, setPassword] = useState(demo?.password ?? "");
@@ -161,22 +195,28 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => void }) {
     event.preventDefault();
     setBusy(true);
     setError("");
-    const result = await signIn(username, password);
-    // The typed password is dropped either way: nothing keeps it after the
-    // call. A demo deployment refills the form so a wrong try is one click away.
-    setPassword(demo?.password ?? "");
-    setBusy(false);
-    if (!result.ok) {
-      // The gateway answers the same for an unknown user and a wrong password,
-      // and so does this screen.
-      setError(
-        result.status === 401
-          ? "Usuário ou senha incorretos."
-          : "Não consegui falar com o gateway. Confira se ele está no ar.",
-      );
-      return;
+    try {
+      const result = await signIn(username, password);
+      // The typed password is dropped either way: nothing keeps it after the
+      // call. A demo deployment refills the form so a wrong try is one click away.
+      setPassword(demo?.password ?? "");
+      if (!result.ok) {
+        // The gateway answers the same for an unknown user and a wrong password,
+        // and so does this screen.
+        setError(
+          result.status === 401
+            ? "Usuário ou senha incorretos."
+            : "Não consegui falar com o gateway. Confira se ele está no ar.",
+        );
+        return;
+      }
+      await onSignedIn(result.user);
+    } catch {
+      setPassword(demo?.password ?? "");
+      setError("Não consegui falar com o gateway. Confira se ele está no ar.");
+    } finally {
+      setBusy(false);
     }
-    onSignedIn(result.user);
   }
 
   return (
@@ -725,12 +765,13 @@ function Payments() {
   );
 }
 
-function Policy({ readOnly }: { readOnly: boolean }) {
+function Policy({ readOnly }: { readOnly: boolean | undefined }) {
   const { data, error, loading } = useAdmin<{ source: string; policy: unknown; versions: { id: string; appliedBy: string; createdAt: string }[] }>("/awall/policy");
   const original = useMemo(() => (data ? JSON.stringify(data.policy, null, 2) : ""), [data]);
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
+  const canEdit = readOnly === false;
 
   useEffect(() => setDraft(original), [original]);
 
@@ -764,21 +805,21 @@ function Policy({ readOnly }: { readOnly: boolean }) {
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Política em JSON"
             spellCheck={false}
-            readOnly={readOnly}
+            readOnly={!canEdit}
           />
-          {readOnly && (
+          {readOnly === true && (
             <p className="banner" style={{ marginTop: 12 }}>
               Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL). Aplicar política devolveria 403, então o botão não aparece.
             </p>
           )}
-          {!readOnly && (
+          {canEdit && (
             <div style={{ marginTop: 12 }}>
               <button className="primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
                 Revisar Alteração
               </button>
             </div>
           )}
-          {confirming && (
+          {canEdit && confirming && (
             <div className="panel" style={{ marginTop: 16 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Comparativo de Alterações (Diff)</h3>
               <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>Confira a política anterior à esquerda e a nova proposta à direita antes de cometer.</p>
