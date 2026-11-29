@@ -12,7 +12,8 @@ import {
   type GatewayConfig,
 } from "./config.js";
 import { openDatabase } from "./db.js";
-import { log } from "./log.js";
+import { errorLabel, log } from "./log.js";
+import { runUsageRetention } from "./maintenance.js";
 import { SharedQuota } from "./quota.js";
 import { RedisBucketBackend } from "./redis.js";
 
@@ -113,14 +114,14 @@ if (config.adminPort && config.adminPort !== config.port) {
   log({ msg: "control plane listening", port: config.adminPort });
 }
 
-const retention = config.usageRetentionMs;
+// The same retention the scheduled task runs: in-process so the playground
+// keeps its bound even where no scheduler is configured.
 setInterval(() => {
-  void import("@awall/ledger")
-    .then(({ purgeUsageEvents }) => purgeUsageEvents(db, new Date(Date.now() - retention)))
+  runUsageRetention(db, config.usageRetentionMs)
     .then((deleted) => {
       if (deleted > 0) log({ msg: "purged usage events", deleted });
     })
     .catch((error: unknown) => {
-      log({ msg: "usage purge failed", error: error instanceof Error ? error.message : "error" });
+      log({ msg: "usage purge failed", error: errorLabel(error) });
     });
 }, 60 * 60 * 1000).unref();

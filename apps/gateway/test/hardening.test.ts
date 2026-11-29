@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ensureIdentity, recordUsageEvent, usageEvents } from "@awall/ledger";
 import { policySchema } from "@awall/policy";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
+import { runUsageRetention } from "../src/maintenance.js";
 import { createTestDb } from "./db.js";
 
 const baseEnv = {
@@ -254,5 +256,51 @@ describe("public checkout limits", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+});
+
+describe("scheduled usage retention", () => {
+  it("purges events past the seven-day retention with read-only control on", async () => {
+    const db = await createTestDb();
+    const identity = await ensureIdentity(db, {
+      id: "idt_retention",
+      kind: "fingerprint",
+      fingerprint: "fp",
+    });
+    const stale = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000);
+    for (let i = 0; i < 3; i += 1) {
+      await recordUsageEvent(db, {
+        identityId: identity.id,
+        method: "GET",
+        route: "GET /v1/search",
+        credits: 2,
+        decision: "allow_free",
+        requestHash: `old-${i}`,
+        createdAt: stale,
+      });
+    }
+    await recordUsageEvent(db, {
+      identityId: identity.id,
+      method: "GET",
+      route: "GET /v1/search",
+      credits: 2,
+      decision: "allow_free",
+      requestHash: "fresh",
+    });
+
+    // The flag locks the HTTP endpoint, and the internal task does not care:
+    // it reuses the ledger operation directly, which is exactly the point.
+    const readOnly = readConfig({ ...baseEnv, AWALL_READONLY_CONTROL: "1" });
+    const deleted = await runUsageRetention(db, readOnly.usageRetentionMs);
+    expect(deleted).toBe(3);
+    expect(await db.select().from(usageEvents)).toHaveLength(1);
+
+    const app = createApp(readOnly, echoPolicy, { db });
+    const purge = await app.request("/awall/maintenance/purge", {
+      method: "POST",
+      headers: { authorization: "Bearer admin-secret" },
+    });
+    expect(purge.status).toBe(403);
+    await expect(purge.json()).resolves.toEqual({ error: "control_plane_readonly" });
   });
 });

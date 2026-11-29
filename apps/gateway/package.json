@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "create-user": "tsx scripts/create-user.ts",
+    "purge-usage": "tsx scripts/purge-usage.ts",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json"
   },

@@ -219,6 +219,23 @@ sees the whole dashboard and changes nothing. Verify it before publishing the
 URL: `curl -X PUT -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" http://localhost/awall/policy`
 must answer `403`. Never publish `AWALL_ADMIN_TOKEN` itself.
 
+## Event retention
+
+Raw usage events are kept for seven days (`../docs/08-dashboard.md`); the
+hourly rollups are never deleted. The gateway applies the retention in
+process once an hour, and a scheduler can run the same operation — in Coolify
+a **Scheduled Task** on the `gateway` service, or a cron entry anywhere else:
+
+```bash
+pnpm --filter @awall/gateway purge-usage
+```
+
+Hourly (`0 * * * *`) is the suggested schedule. The command talks to Postgres
+directly — `DATABASE_URL` is already in the service's environment — so it
+never calls `POST /awall/maintenance/purge`, and it works unchanged while the
+control plane runs read-only (`AWALL_READONLY_CONTROL=1`): the protected
+endpoint stays locked.
+
 ## Before calling it production
 
 Read the checklist in `../docs/07-producao.md`. The items that bite first:

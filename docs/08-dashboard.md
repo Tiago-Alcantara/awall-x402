@@ -237,6 +237,13 @@ Endpoints de leitura do console, todos sob o prefixo de controle:
 | `POST /awall/maintenance/purge` | apaga os eventos brutos fora da retenção de 7 dias |
 | `POST /awall/playground/wallet` | gera e financia uma carteira de testnet pronta para pagar |
 
+A retenção dos eventos brutos não depende do endpoint HTTP: o gateway aplica a
+mesma operação em processo uma vez por hora, e `pnpm --filter @awall/gateway
+purge-usage` a aplica sob demanda — é o comando que uma tarefa agendada
+(Scheduled Task no serviço do gateway, no Coolify, ou cron) deve rodar. As
+duas vias falam direto com o Postgres, então funcionam com o plano de controle
+em leitura, sem desbloquear o `POST` protegido.
+
 ### Login de console: sessão em cookie
 
 `POST /awall/auth/login` recebe `username` e `password` em JSON e devolve um
