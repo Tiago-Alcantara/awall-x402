@@ -67,6 +67,8 @@ services:
       STELLAR_ASSET: ${STELLAR_ASSET:-}
       X402_FACILITATOR_URL: ${X402_FACILITATOR_URL:-}
       AWALL_ADMIN_TOKEN: ${AWALL_ADMIN_TOKEN:-}
+      # 1 makes the control plane read-only: for a published demo credential.
+      AWALL_READONLY_CONTROL: ${AWALL_READONLY_CONTROL:-}
       # Caddy is the only thing in front of the gateway, and it preserves the
       # chain Traefik started: X-Forwarded-For carries the client IP and
       # X-Forwarded-Proto carries the original scheme, which is what lets the

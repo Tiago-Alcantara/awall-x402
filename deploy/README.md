@@ -129,6 +129,7 @@ below with `<fqdn>` is the domain assigned to `caddy`.
 | `DATABASE_URL` | optional | defaults to the stack's Postgres; set it to use a managed one |
 | `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD` | optional | fills the login form for judges; throwaway user only |
 | `AWALL_ORIGIN` | optional | the real protected API; empty keeps the demo origin |
+| `AWALL_READONLY_CONTROL` | `0` or `1` | `1` makes admin writes (`PUT /awall/policy`, `POST /awall/maintenance/purge`) answer `403` while reads, login and stream tickets keep working — for a published demo credential on the public playground |
 
 Do **not** set `AWALL_DOMAIN`: the file pins it to `:80`, and a hostname there
 would make Caddy try to obtain a certificate on ports Traefik owns.
