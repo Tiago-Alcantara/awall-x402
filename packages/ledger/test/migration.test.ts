@@ -48,6 +48,39 @@ describe("migrations", () => {
     }
   });
 
+  it("keeps journal entries unique and aligned with the SQL files", () => {
+    const entries = journal().entries;
+    // Two migrations sharing an idx, a when or a tag makes the migrator skip
+    // one of them silently, the collision 0004_faulty_unus had with
+    // 0004_naive_wilson_fisk.
+    expect(new Set(entries.map((entry) => entry.idx)).size).toBe(entries.length);
+    expect(new Set(entries.map((entry) => entry.when)).size).toBe(entries.length);
+    expect(new Set(entries.map((entry) => entry.tag)).size).toBe(entries.length);
+    for (const entry of entries) {
+      expect(() => readFileSync(join(MIGRATIONS_FOLDER, `${entry.tag}.sql`))).not.toThrow();
+    }
+  });
+
+  it("applies every migration on a clean database, both 0004 and 0005 included", async () => {
+    const client = new PGlite();
+    const db = drizzle(client, { schema });
+    await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+
+    // 0004_naive_wilson_fisk added offers.exact_assets; 0005_faulty_unus added
+    // playground_wallets. A skipped migration leaves one of them missing.
+    const tables = await client.query<{ table_name: string }>(
+      `SELECT "table_name" FROM "information_schema"."tables" WHERE "table_name" = 'playground_wallets'`,
+    );
+    expect(tables.rows).toHaveLength(1);
+    const columns = await client.query<{ column_name: string }>(
+      `SELECT "column_name" FROM "information_schema"."columns"
+       WHERE "table_name" = 'offers' AND "column_name" = 'exact_assets'`,
+    );
+    expect(columns.rows).toHaveLength(1);
+
+    await client.close();
+  });
+
   it("applies 0004 on a database that already ran 0003, keeping old offers", async () => {
     const client = new PGlite();
     const entries = journal().entries;
