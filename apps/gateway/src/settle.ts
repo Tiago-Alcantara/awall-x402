@@ -168,6 +168,20 @@ export async function settlePayment(
     );
   }
 
+  if (settled.value.network !== expected.network) {
+    // The client rejects this already; the check stands again here because
+    // every branch below records a payment on `offer.network` keyed by the
+    // receipt's `transaction`. A receipt from another network would turn a
+    // hash nobody can reconcile on the offer's network into the idempotency
+    // key of a "settled" payment there.
+    return fail(
+      "network_mismatch",
+      "unexpected_settle_error",
+      receipt(expected.network, "unexpected_settle_error"),
+      offer.id,
+    );
+  }
+
   if (settled.value.status === "pending") {
     if (settled.value.reconcilable) {
       await grantCredits(db, {

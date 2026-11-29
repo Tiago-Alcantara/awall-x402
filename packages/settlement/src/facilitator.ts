@@ -253,6 +253,14 @@ export class FacilitatorClient {
     if (!isNetworkShape(network)) {
       return malformed("/settle body has no CAIP-2 network");
     }
+    if (network !== requirements.network) {
+      // The receipt is about a payment on another network than the one the
+      // server asked for. Its `transaction`, valid or not in that network's
+      // format, cannot be reconciled on the offer's network, and recording it
+      // would write a payment row that lies about where funds moved. Whatever
+      // the status says, this answer is not about our payment.
+      return malformed("/settle body names a network other than the requirements'");
+    }
     const transaction = typeof body["transaction"] === "string" ? body["transaction"] : "";
     const payer = optionalString(body["payer"]);
     const amount = optionalString(body["amount"]);

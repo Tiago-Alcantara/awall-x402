@@ -225,6 +225,13 @@ reconcilia não pode comprovar que o dinheiro moveu. Um `settlement_pending`
 com identificador fora do formato é igualmente irreconciliável: recusa, sem
 linha de pagamento.
 
+A `network` do recibo tem de ser a rede da offer (a mesma do
+`PaymentRequirements` enviado ao facilitator). Um recibo de outra rede, com
+qualquer `success` e mesmo com um hash válido no formato dela, é corpo
+malformado: o gateway recusa com `unexpected_settle_error` e não grava
+pagamento, porque a linha seria registrada na rede da offer com uma chave que
+essa rede não reconcilia.
+
 Se a liquidação falhar, a resposta é outro 402 com `PAYMENT-RESPONSE` carregando
 `success: false` e o `errorReason`. O código `settlement_pending` é não-terminal:
 a transação pode confirmar depois, e o gateway reconcilia pelo hash em vez de

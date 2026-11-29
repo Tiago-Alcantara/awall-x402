@@ -703,6 +703,106 @@ describe("live event correlation", () => {
     expect(await getBalance(db, identityId)).toBe(0n);
     expect(await listPayments(db)).toHaveLength(0);
   });
+
+  /** A well-formed EVM hash: reconcilable on `eip155:1`, never on Stellar. */
+  const EVM_TX = `0x${"cd".repeat(32)}`;
+  const evmReceipt = {
+    success: true,
+    transaction: EVM_TX,
+    network: "eip155:1",
+    payer: "GWALLET",
+  };
+
+  /** A client that skips the parser's network check, to reach the gateway's own. */
+  class UncheckedNetworkFacilitator extends FacilitatorClient {
+    constructor() {
+      super({ baseUrl: "http://facilitator.test" });
+    }
+    override async verify(...args: Parameters<FacilitatorClient["verify"]>) {
+      void args;
+      return {
+        ok: true as const,
+        value: { status: "valid" as const, response: { isValid: true } },
+      };
+    }
+    override async settle(...args: Parameters<FacilitatorClient["settle"]>) {
+      void args;
+      return {
+        ok: true as const,
+        value: {
+          status: "settled" as const,
+          transaction: EVM_TX,
+          network: "eip155:1" as const,
+          response: { success: true, transaction: EVM_TX, network: "eip155:1" as const },
+        },
+      };
+    }
+  }
+
+  /** The decoded PAYMENT-RESPONSE, as text, or "" when there is none. */
+  function receiptText(res: Response): string {
+    const header = res.headers.get("PAYMENT-RESPONSE");
+    if (!header) return "";
+    const decoded = decodeHeader(header);
+    return decoded.ok ? JSON.stringify(decoded.value) : header;
+  }
+
+  const otherNetworkCases = [
+    {
+      name: "the facilitator client",
+      make: () =>
+        facilitator((path) => (path.endsWith("/verify") ? { isValid: true, payer: "GWALLET" } : evmReceipt)),
+    },
+    { name: "the gateway settle step", make: () => new UncheckedNetworkFacilitator() },
+  ];
+
+  for (const { name, make } of otherNetworkCases) {
+    describe(`a success receipt from another network, caught by ${name}`, () => {
+      it("is refused on the agent flow", async () => {
+        const db = await createTestDb();
+        const { bus, events } = tap();
+        const app = createApp(config, policy, { db, bus, facilitator: make() });
+        vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+        const { offerId, amount, identityId } = await exhaust(app, "marker-net-agent");
+
+        const res = await pay(app, "marker-net-agent", offerId, amount);
+
+        // The offer asked for `stellar:testnet`. An EVM hash is no Stellar
+        // hash: crediting on it would store a "settled" Stellar payment keyed
+        // by an identifier nobody can look up there.
+        expect(res.status).toBe(402);
+        await expect(res.json()).resolves.toMatchObject({ errorReason: "unexpected_settle_error" });
+        expect(receiptText(res)).not.toContain(EVM_TX);
+        expect(payments(events)).toHaveLength(0);
+        expect(JSON.stringify(events)).not.toContain(EVM_TX);
+        expect(await getBalance(db, identityId)).toBe(0n);
+        expect(await listPayments(db)).toHaveLength(0);
+      });
+
+      it("is refused on the checkout flow", async () => {
+        const db = await createTestDb();
+        const { bus, events } = tap();
+        const app = createApp(config, policy, { db, bus, facilitator: make() });
+        vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+        const { offerId, amount, identityId } = await exhaust(app, "marker-net-checkout");
+
+        const paid = await app.request(`/awall/offers/${offerId}/pay`, {
+          method: "POST",
+          headers: { "payment-signature": signature(offerId, amount) },
+        });
+
+        expect(paid.status).toBe(402);
+        await expect(paid.json()).resolves.toMatchObject({ errorReason: "unexpected_settle_error" });
+        expect(receiptText(paid)).not.toContain(EVM_TX);
+        const refusal = requests(events).find((event) => event.decision === "payment_refused");
+        expect(refusal?.offerId).toBe(offerId);
+        expect(payments(events)).toHaveLength(0);
+        expect(JSON.stringify(events)).not.toContain(EVM_TX);
+        expect(await getBalance(db, identityId)).toBe(0n);
+        expect(await listPayments(db)).toHaveLength(0);
+      });
+    });
+  }
 });
 
 function json(body: unknown): Response {
