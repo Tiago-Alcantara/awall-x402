@@ -3,6 +3,7 @@ import { AbacatePayClient } from "@awall/pix";
 import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient } from "@awall/settlement";
 import { activePolicyVersion } from "@awall/ledger";
+import { createHorizonTestnet } from "@awall/testnet";
 import { createApp } from "./app.js";
 import {
   GatewayConfigError,
@@ -82,11 +83,18 @@ const pix = config.abacatePayApiKey
   ? new AbacatePayClient({ apiKey: config.abacatePayApiKey, timeoutMs: config.facilitatorTimeoutMs })
   : null;
 const quota = config.redisUrl ? new SharedQuota(new RedisBucketBackend(config.redisUrl)) : undefined;
+// Building the adapter costs no I/O; the playground route refuses to run
+// outside stellar:testnet before it is ever used.
+const testnet = createHorizonTestnet({
+  horizonUrl: config.horizonUrl,
+  friendbotUrl: config.friendbotUrl,
+});
 
 const app = createApp(config, policy, {
   db,
   facilitator,
   pix,
+  testnet,
   policySource,
   ...(quota ? { quota } : {}),
 });

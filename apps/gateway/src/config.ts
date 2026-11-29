@@ -121,6 +121,14 @@ export type GatewayConfig = {
   /** x402 facilitator. Required explicitly on pubnet. */
   facilitatorUrl: string;
   facilitatorTimeoutMs: number;
+  /**
+   * Horizon endpoint, read only by `POST /awall/playground/wallet`. That route
+   * refuses to run outside `stellar:testnet`, so the testnet default is never
+   * used on pubnet.
+   */
+  horizonUrl: string;
+  /** Friendbot endpoint, read only by `POST /awall/playground/wallet`. */
+  friendbotUrl: string;
   checkoutBaseUrl: string;
   publicBaseUrl: string;
   /**
@@ -263,6 +271,8 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     payTo,
     facilitatorUrl,
     facilitatorTimeoutMs: Number(env["X402_FACILITATOR_TIMEOUT_MS"] ?? 10_000),
+    horizonUrl: env["STELLAR_HORIZON_URL"] ?? "https://horizon-testnet.stellar.org",
+    friendbotUrl: env["STELLAR_FRIENDBOT_URL"] ?? "https://friendbot.stellar.org",
     checkoutBaseUrl: baseUrl(env["AWALL_CHECKOUT_BASE_URL"], "http://localhost:4179/console"),
     publicBaseUrl: env["AWALL_PUBLIC_BASE_URL"] ?? `http://localhost:${port}`,
     trustProxy: env["AWALL_TRUST_PROXY"] === "1",
