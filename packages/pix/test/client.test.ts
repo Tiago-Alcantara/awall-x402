@@ -174,4 +174,45 @@ describe("getChargeStatus", () => {
     expect(error.kind).toBe("provider_error");
     expect(error.message).toBe("Pix QR Code not found");
   });
+
+  it("refuses a status answer whose id is not a provider charge id", async () => {
+    const stub = stubFetch([
+      jsonResponse({
+        data: { id: "MARKER-PII.fulano@example.com", status: "PAID" },
+        error: null,
+        success: true,
+      }),
+    ]);
+    const client = new AbacatePayClient({ apiKey: API_KEY, baseUrl: BASE_URL, fetch: stub.fetch });
+
+    const error = unwrapErr(await client.getChargeStatus("pix_char_x"));
+    expect(error.kind).toBe("invalid_response");
+    expect(error.message).not.toContain("MARKER-PII");
+  });
+
+  it("does not ask the provider about an id outside its format", async () => {
+    const stub = stubFetch([]);
+    const client = new AbacatePayClient({ apiKey: API_KEY, baseUrl: BASE_URL, fetch: stub.fetch });
+
+    const error = unwrapErr(await client.getChargeStatus("MARKER-PII.fulano@example.com"));
+    expect(error.kind).toBe("invalid_request");
+    expect(stub.calls).toHaveLength(0);
+  });
+});
+
+describe("charge id format", () => {
+  it("refuses a created charge whose id is not a provider charge id", async () => {
+    // The id becomes `pix:<chargeId>`, the payment's idempotency key, and the
+    // `transaction` the live feed publishes. Free text cannot be either.
+    for (const id of ["MARKER-PII.fulano@example.com", "pix_char_", "pix_char_a b", "123.456.789-00"]) {
+      const stub = stubFetch([jsonResponse({ ...createdCharge, data: { ...createdCharge.data, id } })]);
+      const client = new AbacatePayClient({ apiKey: API_KEY, baseUrl: BASE_URL, fetch: stub.fetch });
+
+      const error = unwrapErr(
+        await client.createPixCharge({ amountCents: 394n, expiresInSeconds: 900 }),
+      );
+      expect(error.kind).toBe("invalid_response");
+      expect(error.message).not.toContain(id);
+    }
+  });
 });

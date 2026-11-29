@@ -58,7 +58,7 @@ describe("settlement", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GBUYER" };
-        return { success: true, transaction: "xlm-tx", network: "stellar:testnet", payer: "GBUYER" };
+        return { success: true, transaction: "cd".repeat(32), network: "stellar:testnet", payer: "GBUYER" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
@@ -310,7 +310,7 @@ describe("pix", () => {
           return json({
             success: true,
             data: {
-              id: "pix_1",
+              id: "pix_char_1",
               amount: 290,
               status: "PENDING",
               brCode: "000201",
@@ -319,7 +319,7 @@ describe("pix", () => {
             },
           });
         }
-        return json({ success: true, data: { id: "pix_1", status: "PAID", expiresAt: null } });
+        return json({ success: true, data: { id: "pix_char_1", status: "PAID", expiresAt: null } });
       },
     });
     const app = createApp(config, policySchema.parse(basePolicy()), { db, pix });
@@ -331,7 +331,7 @@ describe("pix", () => {
       event: "transparent.completed",
       apiVersion: 2,
       devMode: true,
-      data: { transparent: { id: "pix_1" } },
+      data: { transparent: { id: "pix_char_1" } },
     });
     const webhook = () =>
       app.request("/awall/webhooks/abacatepay?webhookSecret=whsec_test", {
@@ -358,7 +358,7 @@ describe("checkout payment", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GWALLET" };
-        return { success: true, transaction: "checkout-tx", network: "stellar:testnet", payer: "GWALLET" };
+        return { success: true, transaction: "ef".repeat(32), network: "stellar:testnet", payer: "GWALLET" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
@@ -376,7 +376,7 @@ describe("checkout payment", () => {
     await expect(paid.json()).resolves.toMatchObject({
       status: "paid",
       creditedCredits: 10000,
-      transaction: "checkout-tx",
+      transaction: "ef".repeat(32),
     });
     expect(calls).toEqual(["/verify", "/settle"]);
     // The credits land on the offer's identity, not on whoever posted.
@@ -394,7 +394,7 @@ describe("checkout payment", () => {
       facilitator: facilitator((path) => {
         calls.push(path);
         if (path.endsWith("/verify")) return { isValid: true, payer: "GWALLET" };
-        return { success: true, transaction: "other-tx", network: "stellar:testnet", payer: "GWALLET" };
+        return { success: true, transaction: "01".repeat(32), network: "stellar:testnet", payer: "GWALLET" };
       }),
     });
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
@@ -434,7 +434,7 @@ describe("pix after the deadline", () => {
     const pix = new AbacatePayClient({
       apiKey: "key",
       baseUrl: "http://pix.test",
-      fetch: async () => json({ success: true, data: { id: "pix_late", status: "PAID", expiresAt: null } }),
+      fetch: async () => json({ success: true, data: { id: "pix_char_late", status: "PAID", expiresAt: null } }),
     });
     const app = createApp(config, policySchema.parse(basePolicy()), { db, pix });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
@@ -453,7 +453,7 @@ describe("pix after the deadline", () => {
       xlmAsset: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       payTo: config.payTo,
       rails: ["pix"],
-      pixChargeId: "pix_late",
+      pixChargeId: "pix_char_late",
       pixBrCode: "000201",
       expiresAt: new Date(Date.now() - 60_000),
     });
@@ -476,7 +476,7 @@ describe("pix after the deadline", () => {
       baseUrl: "http://pix.test",
       fetch: async () => {
         calls += 1;
-        return json({ success: true, data: { id: "pix_old", status: "PAID", expiresAt: null } });
+        return json({ success: true, data: { id: "pix_char_old", status: "PAID", expiresAt: null } });
       },
     });
     const app = createApp(config, policySchema.parse(basePolicy()), { db, pix });
@@ -496,7 +496,7 @@ describe("pix after the deadline", () => {
       xlmAsset: "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
       payTo: config.payTo,
       rails: ["pix"],
-      pixChargeId: "pix_old",
+      pixChargeId: "pix_char_old",
       expiresAt: new Date(Date.now() - PIX_LATE_CONFIRM_MS - 60_000),
     });
 

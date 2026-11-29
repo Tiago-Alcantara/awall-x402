@@ -234,6 +234,12 @@ charge, `GET /v2/transparents/check?id=<chargeId>` reports its status, and a
 webhook delivery triggers that status query. The provider is an adapter: any Pix
 PSP that can create a charge and report its status satisfies the scheme.
 
+The provider's charge id keys the payment record (`pix:<chargeId>`), so the
+adapter accepts it only in the provider's documented shape (`pix_char_` followed
+by letters and digits) and only when a status answer names the charge that was
+asked about. Any other value, from creation, a status query or a webhook, is
+treated as no charge at all: nothing is confirmed or credited on it.
+
 How a PSP authenticates its webhook varies, and some offer less than a signature
 over a secret only the two parties hold. AbacatePay sends a shared secret, in the
 `X-Webhook-Secret` header and in a `?webhookSecret=` query parameter, plus an

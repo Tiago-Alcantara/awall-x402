@@ -50,6 +50,16 @@ export type LiveEvent =
   | {
       type: "request";
       at: string;
+      /** One id per HTTP attempt; a retry of the same request gets a new one. */
+      requestId: string;
+      /**
+       * The offer this attempt created (the 402 that carried it) or explicitly
+       * referenced in `PAYMENT-SIGNATURE`. A plain debit against the identity's
+       * balance names no offer.
+       */
+      offerId?: string;
+      /** Why a refused payment was refused; unset on served requests. */
+      errorReason?: string;
       identityId: string;
       route: string;
       decision: string;
@@ -61,6 +71,10 @@ export type LiveEvent =
   | {
       type: "payment";
       at: string;
+      /** HTTP attempt that confirmed the credit (pay request, webhook or poll). */
+      requestId: string;
+      /** Offer the confirmed payment settles. Emitted once, when credits land. */
+      offerId: string;
       identityId: string;
       rail: string;
       amount: string;

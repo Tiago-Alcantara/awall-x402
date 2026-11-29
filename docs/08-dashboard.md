@@ -136,7 +136,9 @@ Fluxo de requisições em tempo real, via SSE. Uma linha por requisição:
 horário, identidade, rota, decisão (`allow_free`, `allow_credit`,
 `payment_required`, `refunded`), custo em créditos, status da origin, latência.
 Filtro por identidade e por decisão. É a tela que fica aberta durante a
-demonstração.
+demonstração. Cada evento traz `requestId`, e `offerId` quando a tentativa cria
+ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
+pagamento que o liberou e à requisição que voltou 200.
 
 ### Requisições
 
@@ -373,12 +375,15 @@ erro do driver (nunca a mensagem, que pode conter a string de conexão).
 `decisionMs` cronometra uma chamada real a `decide`, sobre a primeira rota da
 política vigente, e a resposta diz qual requisição foi medida.
 
-Formato do evento SSE (estável, porque o console depende dele):
+Formato do evento SSE (estável, porque o console depende dele; campos novos só
+entram, nenhum existente muda de nome ou de tipo):
 
 ```json
 {
   "type": "request",
   "at": "2026-11-15T03:21:44.102Z",
+  "requestId": "req_kV9a…",
+  "offerId": "ofr_3f9Q…",
   "identityId": "idt_k_2a97516c354b6884",
   "route": "GET /v1/search",
   "decision": "payment_required",
@@ -393,6 +398,8 @@ Formato do evento SSE (estável, porque o console depende dele):
 {
   "type": "payment",
   "at": "2026-11-15T03:22:01.880Z",
+  "requestId": "req_a41X…",
+  "offerId": "ofr_3f9Q…",
   "identityId": "idt_k_2a97516c354b6884",
   "rail": "exact",
   "amount": "5000000",
@@ -401,6 +408,82 @@ Formato do evento SSE (estável, porque o console depende dele):
   "transaction": "a1b2c3…"
 }
 ```
+
+`route` é o padrão configurado na política (`GET /v1/search`). Quando nenhuma
+rota tem match e `defaults.unmatched` decide `free` ou `charge`, o campo sai
+com o rótulo fixo `"(unmatched)"`: o caminho recebido pode carregar parâmetros
+e dado pessoal, e nunca é publicado no feed nem gravado em `usage_events`.
+
+`transaction`, no evento `payment`, é a chave de idempotência do pagamento
+(regra 4 do `AGENTS.md`), e o formato depende de `rail`. Nos dois trilhos o
+valor foi validado antes do crédito; texto livre de facilitador ou de provedor
+nunca chega ao feed:
+
+| `rail` | `transaction` | Validação antes de creditar |
+| --- | --- | --- |
+| `exact` | hash da transação, hex de 64 caracteres na Stellar | a rede do recibo é a rede da offer, e o hash segue o formato dessa rede |
+| `pix` | `pix:<chargeId>` | `chargeId` segue o formato da AbacatePay (`pix_char_` + 1 a 64 letras e dígitos) e a consulta de status ao provedor responde pelo mesmo id |
+
+Um recibo `exact` de sucesso cujo `transaction` não é reconciliável, ou cuja
+`network` difere da rede da offer (um hash EVM em `eip155:1` para uma offer em
+`stellar:testnet`, por exemplo), não é resposta de protocolo: o gateway trata
+como corpo malformado do facilitator, recusa com `unexpected_settle_error`, não
+credita e não grava linha de pagamento. No Pix, um id fora do formato devolvido
+na criação deixa a offer sem cobrança; num webhook, a entrega é ignorada
+(`202`); numa offer já gravada com id inválido, o poll não consulta o provedor
+nem credita. Sem identificador confiável não existe chave de idempotência, e
+sem ela não há crédito.
+
+Correlação:
+
+- `requestId` identifica **uma tentativa HTTP**. Uma repetição da mesma chamada
+  recebe outro `requestId`; o mesmo id aparece no evento `request` e, quando a
+  tentativa liquida um pagamento, no `payment` que ela confirmou.
+- `offerId` aparece no `request` de decisão `payment_required` — a offer que o
+  402 acabou de criar — e nas tentativas que referenciam uma offer pelo
+  `PAYMENT-SIGNATURE`. Um débito avulso consome o saldo agregado da identidade
+  e **não** traz `offerId`: horário e identidade nunca implicam offer.
+- O `payment` traz o `offerId` da offer efetivamente paga e o `requestId` da
+  tentativa que a confirmou: a requisição com `PAYMENT-SIGNATURE`, o
+  `POST /awall/offers/:id/pay` do checkout, o webhook da AbacatePay ou o poll
+  de `GET /awall/offers/:id`.
+
+O `payment` é a **confirmação de crédito**, emitida uma única vez por
+pagamento, qualquer que seja o caminho que confirmou (agente, checkout,
+webhook ou poll). Uma assinatura repetida, um webhook duplicado ou um poll
+concorrendo com o webhook não repetem o evento nem o crédito — a chave de
+idempotência (`tx_hash`, `pix:<chargeId>`) decide.
+
+Três estados que não se confundem:
+
+- **Pendência**: `settlement_pending` é um `request` de decisão
+  `payment_refused` com `errorReason: "settlement_pending"` — nenhum `payment`
+  saiu e nenhum crédito caiu. O pagamento aparece como `pending` na tela
+  Pagamentos **somente quando a resposta do facilitador é reconciliável**, isto
+  é, traz um `transaction` no formato de hash da rede declarada; um
+  `settlement_pending` sem hash — ou com texto que não é hash — é só recusa e
+  não grava linha de pagamento.
+- **Recusa**: toda tentativa cujo `PAYMENT-SIGNATURE` é rejeitado — na rota
+  protegida ou no `POST /awall/offers/:id/pay` do checkout — gera um `request`
+  de decisão `payment_refused`, com `errorReason` (ex.:
+  `invalid_payment_requirements`) e `offerId` quando o payload nomeava uma
+  offer. É publicado no stream mas não gravado em `usage_events`, que conta só
+  requisições atendidas. O `offerId` é sempre o id canônico de uma offer que
+  existe no banco: um id que o cliente inventou e não resolve para nenhuma
+  offer não é publicado. O `errorReason` é sempre um código do catálogo
+  conhecido (`KNOWN_ERROR_REASONS` do `@awall/settlement`): texto livre que o
+  facilitador devolver é mapeado para `unexpected_verify_error` ou
+  `unexpected_settle_error`, e o corpo cru continua só em
+  `payments.settle_response`.
+- **Estorno**: origin 5xx ou inalcançável gera `request` de decisão
+  `refunded`, com `credits: 0`. Quando a tentativa gastou saldo, o evento sai
+  **depois** do lançamento de estorno existir no `credit_ledger` — é o estorno
+  efetivado, não um pedido de estorno. Quando a tentativa gastou só cota
+  gratuita, o que volta é o bucket em memória: o frame sai do mesmo jeito, com
+  zero créditos e nenhum lançamento no ledger.
+
+Nenhum evento carrega chave de API, segredo, corpo de requisição ou dado
+pessoal: só ids gerados pelo gateway, a decisão, custos e status.
 
 ## Autenticação e exposição
 

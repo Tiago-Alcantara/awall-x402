@@ -11,6 +11,7 @@ import {
 import {
   MIN_AMOUNT_CENTS,
   confirmPaid,
+  isPixChargeId,
   verifyWebhook,
   type AbacatePayClient,
 } from "@awall/pix";
@@ -68,6 +69,16 @@ export type PixCredit =
   | { ok: true; credited: boolean; credits: number }
   | { ok: false; status: number; error: string };
 
+/** What a caller learns when a Pix confirmation moved credits, exactly once. */
+export type PixPaidNotice = {
+  offerId: string;
+  identityId: string;
+  /** Charge amount in BRL centavos, as an integer string. */
+  amountCents: string;
+  credits: number;
+  chargeId: string;
+};
+
 /**
  * Confirm a Pix charge with the provider and credit the pack once.
  *
@@ -78,16 +89,29 @@ export type PixCredit =
  * have expired. `grantCredits` only moves a `pending` offer, so the offer is
  * moved separately: the money arrived and the pack is owed either way.
  *
+ * `onCredited` fires only on the call that actually wrote the grant, so the
+ * webhook and the offer poll can each announce the payment without the
+ * confirmation being broadcast twice.
+ *
  * @param db - Ledger connection.
  * @param pix - AbacatePay client.
  * @param chargeId - Provider charge id.
+ * @param onCredited - Called once, on the confirmation that credited.
  * @returns Whether this call credited, or why it did not.
  */
 export async function creditPixCharge(
   db: Database,
   pix: AbacatePayClient,
   chargeId: string,
+  onCredited?: (paid: PixPaidNotice) => void,
 ): Promise<PixCredit> {
+  // `pix:<chargeId>` is the payment's idempotency key and the `transaction`
+  // the live feed publishes. An id outside the provider's format is not one
+  // the client accepted at creation, so nothing is confirmed or credited on it.
+  if (!isPixChargeId(chargeId)) {
+    log({ msg: "pix charge id rejected" });
+    return { ok: false, status: 422, error: "invalid_pix_charge_id" };
+  }
   const confirmed = await confirmPaid(pix, chargeId);
   if (!confirmed.ok) {
     log({ msg: "pix confirm failed", chargeId, kind: confirmed.error.kind });
@@ -123,6 +147,15 @@ export async function creditPixCharge(
     },
   });
   if (offer.status !== "paid") await markOfferPaidLate(db, offer.id);
+  if (granted.credited) {
+    onCredited?.({
+      offerId: offer.id,
+      identityId: offer.identityId,
+      amountCents: String(offer.priceBrlCents),
+      credits: offer.packCredits,
+      chargeId,
+    });
+  }
   return { ok: true, credited: granted.credited, credits: offer.packCredits };
 }
 
@@ -135,6 +168,7 @@ export async function creditPixCharge(
  * @param rawBody - Raw request body, before JSON parsing, so the signature matches.
  * @param headers - Request headers.
  * @param url - Request URL, which may carry `webhookSecret`.
+ * @param onCredited - Called once, on the confirmation that credited.
  * @returns The HTTP status and body to send back.
  */
 export async function handlePixWebhook(
@@ -144,6 +178,7 @@ export async function handlePixWebhook(
   rawBody: string,
   headers: Headers,
   url: URL,
+  onCredited?: (paid: PixPaidNotice) => void,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   if (!config.abacatePayWebhookSecret) {
     return { status: 401, body: { error: "webhook_secret_not_configured" } };
@@ -153,7 +188,7 @@ export async function handlePixWebhook(
   if (!pix) return { status: 503, body: { error: "pix_provider_unavailable" } };
   const chargeId = verified.value.chargeId;
   if (!chargeId) return { status: 202, body: { status: "ignored" } };
-  const result = await creditPixCharge(db, pix, chargeId);
+  const result = await creditPixCharge(db, pix, chargeId, onCredited);
   if (!result.ok) return { status: result.status, body: { error: result.error } };
   return { status: 200, body: { status: "paid", credited: result.credited, creditedCredits: result.credits } };
 }
@@ -169,6 +204,7 @@ export async function handlePixWebhook(
  * @param pix - AbacatePay client, or null.
  * @param id - Offer id.
  * @param now - Clock override, milliseconds.
+ * @param onCredited - Called once, on the confirmation that credited.
  * @returns Status code and body. Never includes the identity.
  */
 export async function offerStatus(
@@ -176,6 +212,7 @@ export async function offerStatus(
   pix: AbacatePayClient | null,
   id: string,
   now: number = Date.now(),
+  onCredited?: (paid: PixPaidNotice) => void,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   let offer = await getOffer(db, id);
   if (!offer) return { status: 404, body: { error: "offer_not_found" } };
@@ -188,7 +225,7 @@ export async function offerStatus(
     pix &&
     !offer.pixChargeId.startsWith("local_")
   ) {
-    const result = await creditPixCharge(db, pix, offer.pixChargeId);
+    const result = await creditPixCharge(db, pix, offer.pixChargeId, onCredited);
     if (result.ok) {
       offer = (await getOffer(db, id)) ?? offer;
     }

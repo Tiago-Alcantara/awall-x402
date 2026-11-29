@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { err, ok, type Result } from "./result.js";
+import { isPixChargeId } from "./constants.js";
 
 /** Envelope AbacatePay sends on every webhook delivery (`apiVersion: 2`). */
 export interface WebhookEnvelope {
@@ -152,7 +153,9 @@ function chargeIdOf(envelope: WebhookEnvelope): string | null {
   const transparent = envelope.data["transparent"];
   if (!isRecord(transparent)) return null;
   const id = transparent["id"];
-  return typeof id === "string" && id.length > 0 ? id : null;
+  // Outside the provider's format the id is not a charge this gateway could
+  // have created, so the delivery names nothing to confirm.
+  return isPixChargeId(id) ? id : null;
 }
 
 function lookup(source: WebhookMetadata, header: string, queryParam?: string): string | undefined {

@@ -8,6 +8,7 @@ import {
   debitCredits,
   ensureIdentity,
   getBalance,
+  newId,
   recordUsageEvent,
   refundCredits,
   updateAbuseScore,
@@ -30,7 +31,7 @@ import {
 import type { FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
 import type { StellarTestnet } from "@awall/testnet";
-import { decodePaymentPayload } from "@awall/settlement";
+import { decodePaymentPayload, isKnownErrorReason } from "@awall/settlement";
 import {
   HEADER_PAYMENT_RESPONSE,
   paymentResponseHeader,
@@ -38,7 +39,12 @@ import {
   settlePayment,
   type SettleSuccess,
 } from "./settle.js";
-import { createPixCharge, handlePixWebhook, offerStatus } from "./pix-flow.js";
+import {
+  createPixCharge,
+  handlePixWebhook,
+  offerStatus,
+  type PixPaidNotice,
+} from "./pix-flow.js";
 import { MemoryQuota, type Quota } from "./quota.js";
 import { ReservationStore } from "./reservations.js";
 import { forward, isTimeout, readBody } from "./proxy.js";
@@ -68,6 +74,8 @@ export type GatewayDeps = {
    * console policy rather than the YAML file. Reported by `GET /awall/policy`.
    */
   policySource?: "yaml" | "override";
+  /** Live event bus override. Tests subscribe to it to see the SSE feed. */
+  bus?: LiveBus;
   /** Clock override, milliseconds. */
   now?: () => number;
 };
@@ -78,11 +86,23 @@ type Spend =
 
 type Reservation = {
   identityId: string;
+  /** Id of the HTTP attempt the edge asked about, reused in the usage report. */
+  requestId: string;
   route: string;
   spend: Spend;
   metered: boolean;
   scope: string;
 };
+
+/**
+ * `route` value for a request the policy did not match.
+ *
+ * The label is a constant on purpose: a matched route names the policy's own
+ * pattern, but an unmatched one would name the client-sent path, which may
+ * carry parameters and personal data. The feed and `usage_events` only ever
+ * see the configured pattern or this label — never the request target.
+ */
+const UNMATCHED_ROUTE_LABEL = "(unmatched)";
 
 /**
  * Best-effort client address, used only by the fingerprint fallback.
@@ -129,7 +149,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   const pix = deps.pix ?? null;
   const quota = deps.quota ?? new MemoryQuota();
   const now = deps.now ?? Date.now;
-  const bus = new LiveBus();
+  const bus = deps.bus ?? new LiveBus();
   const baseHolder = createPolicyHolder(initialPolicy, deps.policySource ?? "yaml");
   let table = new RouteTable(initialPolicy);
   const holder: PolicyHolder = {
@@ -150,8 +170,26 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
   mountControl(app, { db, config, holder, bus, facilitator, pix, testnet: deps.testnet ?? null });
 
+  // One announcement per credit, whichever path confirmed it: the webhook,
+  // the offer poll, or both racing. `creditPixCharge` only fires this on the
+  // call that wrote the grant, keyed by `pix:<chargeId>`.
+  const onPixCredited = (paid: PixPaidNotice) => {
+    bus.publish({
+      type: "payment",
+      at: new Date(now()).toISOString(),
+      requestId: newId("req"),
+      offerId: paid.offerId,
+      identityId: paid.identityId,
+      rail: "pix",
+      amount: paid.amountCents,
+      asset: "BRL",
+      creditedCredits: paid.credits,
+      transaction: `pix:${paid.chargeId}`,
+    });
+  };
+
   app.get(`${prefix}/offers/:id`, async (c) => {
-    const result = await offerStatus(db, pix, c.req.param("id"), now());
+    const result = await offerStatus(db, pix, c.req.param("id"), now(), onPixCredited);
     return c.json(result.body, result.status as 200);
   });
 
@@ -162,8 +200,22 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   // never on whoever posted here.
   app.post(`${prefix}/offers/:id/pay`, async (c) => {
     const offerId = c.req.param("id");
+    const requestId = newId("req");
+    const started = now();
     const offer = await getOffer(db, offerId);
     if (!offer) return c.json({ error: "offer_not_found" }, 404);
+
+    const refused = (errorReason: string) =>
+      publishRefusal({
+        identityId: offer.identityId,
+        requestId,
+        route: `POST ${prefix}/offers/:id/pay`,
+        offerId: offer.id,
+        errorReason,
+        credits: 0,
+        latencyMs: now() - started,
+        quotaScope: "none",
+      });
 
     const header =
       c.req.header("payment-signature") ??
@@ -175,22 +227,43 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
             : "",
         )
         .catch(() => ""));
-    if (!header) return c.json({ error: "missing_payment", errorReason: "invalid_payload" }, 402);
+    if (!header) {
+      refused("invalid_payload");
+      return c.json({ error: "missing_payment", errorReason: "invalid_payload" }, 402);
+    }
 
     const decoded = decodePaymentPayload(header);
     // The payload has to name this offer. Otherwise a payload for a cheaper
     // offer of the same identity would settle here and credit this one.
     if (!decoded.ok || readOfferId(decoded.value) !== offerId) {
+      refused("invalid_payment_requirements");
       return c.json({ error: "offer_mismatch", errorReason: "invalid_payment_requirements" }, 402);
     }
 
     const result = await settlePayment(db, facilitator, header, offer.identityId, holder.current());
     if (!result.ok) {
       if (result.response) c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
+      // The refusal names the offer this endpoint verified — the URL's own —
+      // not whatever id the payload carried.
+      refused(result.errorReason);
       log({ msg: "checkout payment rejected", offerId, error: result.error, errorReason: result.errorReason });
       return c.json({ error: result.error, errorReason: result.errorReason }, 402);
     }
     c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
+    if (result.credited) {
+      bus.publish({
+        type: "payment",
+        at: new Date(now()).toISOString(),
+        requestId,
+        offerId: result.offer.id,
+        identityId: offer.identityId,
+        rail: "exact",
+        amount: result.paid.amount,
+        asset: result.paid.asset,
+        creditedCredits: result.offer.packCredits,
+        transaction: result.response.transaction,
+      });
+    }
     log({
       msg: "checkout payment settled",
       offerId,
@@ -207,7 +280,15 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
   app.post(`${prefix}/webhooks/abacatepay`, async (c) => {
     const raw = await c.req.text();
-    const result = await handlePixWebhook(db, pix, config, raw, c.req.raw.headers, new URL(c.req.url));
+    const result = await handlePixWebhook(
+      db,
+      pix,
+      config,
+      raw,
+      c.req.raw.headers,
+      new URL(c.req.url),
+      onPixCredited,
+    );
     return c.json(result.body, result.status as 200);
   });
 
@@ -258,8 +339,9 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     } else if (reservation.metered && outputTokens !== null) {
       charged = await applyMeter(spend, reservation.identityId, Math.max(1, Math.ceil(outputTokens)));
     }
-    const eventId = await track({
+    const tracked = await track({
       identityId: reservation.identityId,
+      requestId: reservation.requestId,
       method: "POST",
       route: reservation.route,
       credits: charged,
@@ -273,9 +355,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       await refundCredits(db, {
         identityId: reservation.identityId,
         credits: spend.credits - charged,
-        usageEventId: eventId,
+        usageEventId: tracked.id,
       });
     }
+    bus.publish(tracked.event);
     return c.json({ credits: charged, originStatus });
   });
 
@@ -312,6 +395,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
     const described = describeIdentity(c.req.raw.headers, remoteAddress(c, config.trustProxy));
     const identity = await ensureIdentity(db, described);
+    // One id per HTTP attempt: a retried call is a new event, not an edit of
+    // the old one. The value is random, never the request hash, because the
+    // console correlates attempts by it.
+    const requestId = newId("req");
+    const started = now();
     let state = abuse.get(identity.id) ?? initialAbuseState(identity.abuseScore);
     const policy = holder.current();
     const decision = decide(policy, table, input.method, input.path);
@@ -322,19 +410,14 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       return c.json({ error: decision.reason, path: input.path }, 404);
     }
 
-    const routeLabel = decision.route?.match ?? `${input.method} ${input.path}`;
+    const routeLabel = decision.route?.match ?? UNMATCHED_ROUTE_LABEL;
 
     let settled: SettleSuccess | undefined;
+    const signature = c.req.header("payment-signature");
     // A free route is served before any signature is read: `GET /v1/health`
     // must never answer 402, even to a malformed PAYMENT-SIGNATURE.
-    if (!input.decide && decision.kind !== "free" && c.req.header("payment-signature")) {
-      const result = await settlePayment(
-        db,
-        facilitator,
-        c.req.header("payment-signature") ?? "",
-        identity.id,
-        policy,
-      );
+    if (!input.decide && decision.kind !== "free" && signature) {
+      const result = await settlePayment(db, facilitator, signature, identity.id, policy);
       if (!result.ok) {
         rememberAbuse(
           identity.id,
@@ -346,6 +429,19 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         if (result.response) c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
         c.header("X-AWall-Identity", identity.id);
         c.header("X-AWall-Abuse-Score", abuseScoreOf(state).toFixed(2));
+        // A refused attempt is an HTTP attempt too: without it the stream
+        // would show a 402 that "never happened". It is published, not
+        // recorded: usage events count served requests, not failed payments.
+        publishRefusal({
+          identityId: identity.id,
+          requestId,
+          route: routeLabel,
+          offerId: result.offerId,
+          errorReason: result.errorReason,
+          credits: decision.kind === "charge" ? decision.credits : 0,
+          latencyMs: now() - started,
+          quotaScope: decision.kind === "charge" ? decision.scope : "none",
+        });
         log({
           msg: "payment rejected",
           identityId: identity.id,
@@ -355,23 +451,28 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         return c.json({ error: result.error, errorReason: result.errorReason }, 402);
       }
       settled = result;
-      bus.publish({
-        type: "payment",
-        at: new Date(now()).toISOString(),
-        identityId: identity.id,
-        rail: "exact",
-        amount: result.paid.amount,
-        asset: result.paid.asset,
-        creditedCredits: result.offer.packCredits,
-        transaction: result.response.transaction,
-      });
+      // The credit announcement goes out once: a replayed signature serves the
+      // request again but must not look like a second payment on the console.
+      if (result.credited) {
+        bus.publish({
+          type: "payment",
+          at: new Date(now()).toISOString(),
+          requestId,
+          offerId: result.offer.id,
+          identityId: identity.id,
+          rail: "exact",
+          amount: result.paid.amount,
+          asset: result.paid.asset,
+          creditedCredits: result.offer.packCredits,
+          transaction: result.response.transaction,
+        });
+      }
     }
 
     const bodyRead = input.decide ? { ok: true as const } : await readBody(c.req.raw, config.maxBodyBytes);
     if (!bodyRead.ok) return c.json({ error: bodyRead.error }, 413);
 
     const hash = requestHash(input.method, input.path, input.search, bodyRead.body);
-    const started = now();
 
     if (decision.kind === "free") {
       if (input.decide) {
@@ -379,6 +480,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       }
       return proxy(c, {
         identityId: identity.id,
+        requestId,
         state,
         route: routeLabel,
         scope: "none",
@@ -388,6 +490,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         started,
         body: bodyRead.body,
         settled,
+        offerId: settled?.offer.id,
       });
     }
 
@@ -416,8 +519,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         });
         offer = await createPixCharge(db, pix, offer);
         const required = buildPaymentRequired(c.req.url, offer, config, prefix);
-        await track({
+        const tracked = await track({
           identityId: identity.id,
+          requestId,
+          offerId: offer.id,
           method: input.method,
           route: routeLabel,
           credits: decision.credits,
@@ -427,6 +532,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
           requestHash: hash,
           scope: decision.scope,
         });
+        bus.publish(tracked.event);
         rememberAbuse(identity.id, state, c.req.raw.headers, hash, null);
         c.header("PAYMENT-REQUIRED", encodeHeader(required));
         c.header("Retry-After", "2");
@@ -446,6 +552,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         reservationId,
         {
           identityId: identity.id,
+          requestId,
           route: routeLabel,
           spend,
           metered: decision.metered,
@@ -468,6 +575,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
     return proxy(c, {
       identityId: identity.id,
+      requestId,
       state,
       route: routeLabel,
       scope: decision.scope,
@@ -477,6 +585,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       started,
       body: bodyRead.body,
       settled,
+      offerId: settled?.offer.id,
     });
   }
 
@@ -484,6 +593,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     c: Context,
     input: {
       identityId: string;
+      requestId: string;
       state: AbuseState;
       route: string;
       scope: string;
@@ -493,6 +603,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       started: number;
       body?: Uint8Array;
       settled?: SettleSuccess;
+      offerId?: string;
     },
   ): Promise<Response> {
     const policy = holder.current();
@@ -503,8 +614,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       if (input.spend.kind === "free" && input.spend.bucketKey && input.spend.limits) {
         await quota.refund(input.spend.bucketKey, input.spend.limits, input.spend.credits, now());
       }
-      const eventId = await track({
+      const tracked = await track({
         identityId: input.identityId,
+        requestId: input.requestId,
+        offerId: input.offerId,
         method: c.req.method,
         route: input.route,
         credits: 0,
@@ -518,9 +631,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         await refundCredits(db, {
           identityId: input.identityId,
           credits: input.spend.credits,
-          usageEventId: eventId,
+          usageEventId: tracked.id,
         });
       }
+      bus.publish(tracked.event);
       rememberAbuse(input.identityId, input.state, c.req.raw.headers, input.hash, null);
       const status = isTimeout(error) ? 504 : 502;
       log({ msg: "origin failed", identityId: input.identityId, status, route: input.route });
@@ -539,8 +653,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       charged = await applyMeter(input.spend, input.identityId, meteredCost(text, input.spend.credits));
     }
 
-    const eventId = await track({
+    const tracked = await track({
       identityId: input.identityId,
+      requestId: input.requestId,
+      offerId: input.offerId,
       method: c.req.method,
       route: input.route,
       credits: charged,
@@ -558,9 +674,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       await refundCredits(db, {
         identityId: input.identityId,
         credits: input.spend.credits - charged,
-        usageEventId: eventId,
+        usageEventId: tracked.id,
       });
     }
+    bus.publish(tracked.event);
     rememberAbuse(input.identityId, input.state, c.req.raw.headers, input.hash, response.status);
 
     const headers = new Headers();
@@ -620,6 +737,8 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
 
   async function track(input: {
     identityId: string;
+    requestId: string;
+    offerId?: string;
     method: string;
     route: string;
     credits: number;
@@ -628,7 +747,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     latencyMs: number | null;
     requestHash: string;
     scope: string;
-  }): Promise<bigint> {
+  }): Promise<{ id: bigint; event: LiveEvent }> {
     const stored = await recordUsageEvent(db, {
       identityId: input.identityId,
       method: input.method,
@@ -646,9 +765,14 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       credits: input.credits,
       paidCredits: input.decision === "allow_credit" ? input.credits : 0,
     });
+    // The event is handed back, not published: a `refunded` decision only goes
+    // on the wire after refundCredits has committed the ledger entry, or the
+    // stream would announce a refund the database does not yet show.
     const event: LiveEvent = {
       type: "request",
       at: new Date(now()).toISOString(),
+      requestId: input.requestId,
+      ...(input.offerId ? { offerId: input.offerId } : {}),
       identityId: input.identityId,
       route: input.route,
       decision: input.decision,
@@ -657,8 +781,40 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       latencyMs: input.latencyMs ?? 0,
       quotaScope: input.scope,
     };
-    bus.publish(event);
-    return stored.id;
+    return { id: stored.id, event };
+  }
+
+  /**
+   * A refused payment attempt, on the wire with a verified offer reference
+   * and a known error code — never the payload's raw offer string nor free
+   * text a facilitator returned.
+   */
+  function publishRefusal(input: {
+    identityId: string;
+    requestId: string;
+    route: string;
+    offerId?: string;
+    errorReason: string;
+    credits: number;
+    latencyMs: number;
+    quotaScope: string;
+  }): void {
+    bus.publish({
+      type: "request",
+      at: new Date(now()).toISOString(),
+      requestId: input.requestId,
+      ...(input.offerId ? { offerId: input.offerId } : {}),
+      errorReason: isKnownErrorReason(input.errorReason)
+        ? input.errorReason
+        : "unexpected_verify_error",
+      identityId: input.identityId,
+      route: input.route,
+      decision: "payment_refused",
+      credits: input.credits,
+      originStatus: null,
+      latencyMs: input.latencyMs,
+      quotaScope: input.quotaScope,
+    });
   }
 
   function allowHeaders(

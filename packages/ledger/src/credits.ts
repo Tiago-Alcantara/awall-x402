@@ -323,7 +323,7 @@ export async function getBalance(db: Database, identityId: string): Promise<bigi
  */
 export type PromoteResult =
   | GrantResult
-  | { ok: false; reason: "unknown_payment" | "not_pending" };
+  | { ok: false; reason: "unknown_payment" | "not_pending" | "offer_mismatch" };
 
 /**
  * Credit a payment that was recorded as `pending` once its transaction confirms.
@@ -332,14 +332,22 @@ export type PromoteResult =
  * and does not touch the balance. This function moves that row to `settled` and
  * grants the pack, once, keyed by the same idempotency key (the transaction hash).
  *
+ * When `offerId` is given, the pending row must belong to that offer: the row
+ * recorded the terms a transaction was first presented against, and a payload
+ * naming another offer must not promote it. A mismatch leaves the row pending,
+ * so the attempt that carries its own offer can still reconcile it.
+ *
  * @param db - Connection or open transaction.
- * @param input - Idempotency key of the pending payment, plus the confirming receipt.
+ * @param input - Idempotency key of the pending payment, the offer it must
+ *   belong to, plus the confirming receipt.
  * @returns The grant result, or why the payment could not be promoted.
  */
 export async function promotePendingPayment(
   db: Database,
   input: {
     idempotencyKey: string;
+    /** When set, the pending row must belong to this offer to be promoted. */
+    offerId?: string;
     payer?: string | null;
     settleResponse?: unknown;
   },
@@ -353,7 +361,13 @@ export async function promotePendingPayment(
         ...(input.payer === undefined ? {} : { payer: input.payer }),
         ...(input.settleResponse === undefined ? {} : { settleResponse: input.settleResponse }),
       })
-      .where(and(eq(payments.idempotencyKey, input.idempotencyKey), eq(payments.status, "pending")))
+      .where(
+        and(
+          eq(payments.idempotencyKey, input.idempotencyKey),
+          eq(payments.status, "pending"),
+          ...(input.offerId === undefined ? [] : [eq(payments.offerId, input.offerId)]),
+        ),
+      )
       .returning();
 
     if (!pending) {
@@ -362,6 +376,13 @@ export async function promotePendingPayment(
         .from(payments)
         .where(eq(payments.idempotencyKey, input.idempotencyKey));
       if (!existing) return { ok: false, reason: "unknown_payment" };
+      if (
+        existing.status === "pending" &&
+        input.offerId !== undefined &&
+        existing.offerId !== input.offerId
+      ) {
+        return { ok: false, reason: "offer_mismatch" };
+      }
       if (existing.status === "settled") {
         const [entry] = await tx
           .select({ id: creditLedger.id, balanceAfter: creditLedger.balanceAfter })

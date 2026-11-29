@@ -198,7 +198,7 @@ describe("playground policy", () => {
       facilitator: facilitator((path) =>
         path.endsWith("/verify")
           ? { isValid: true, payer: "GBUYER" }
-          : { success: true, transaction: "xlm-tx", network: "stellar:testnet", payer: "GBUYER" },
+          : { success: true, transaction: "ef".repeat(32), network: "stellar:testnet", payer: "GBUYER" },
       ),
     });
     const { accepts } = await exhaust(app, "xlm-payer");

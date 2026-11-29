@@ -217,6 +217,21 @@ X-AWall-Credits-Remaining: 9998
 `transaction` é o hash em hex de 64 caracteres, linkável no stellar.expert.
 `payer` é o endereço do cliente, não o do facilitator.
 
+Um recibo com `success: true` cujo `transaction` não segue o formato da rede
+declarada não é resposta de protocolo: o gateway trata como corpo malformado
+do facilitator e recusa com `unexpected_settle_error`, sem creditar — o hash é
+a chave de idempotência do pagamento, e um identificador que a rede não
+reconcilia não pode comprovar que o dinheiro moveu. Um `settlement_pending`
+com identificador fora do formato é igualmente irreconciliável: recusa, sem
+linha de pagamento.
+
+A `network` do recibo tem de ser a rede da offer (a mesma do
+`PaymentRequirements` enviado ao facilitator). Um recibo de outra rede, com
+qualquer `success` e mesmo com um hash válido no formato dela, é corpo
+malformado: o gateway recusa com `unexpected_settle_error` e não grava
+pagamento, porque a linha seria registrada na rede da offer com uma chave que
+essa rede não reconcilia.
+
 Se a liquidação falhar, a resposta é outro 402 com `PAYMENT-RESPONSE` carregando
 `success: false` e o `errorReason`. O código `settlement_pending` é não-terminal:
 a transação pode confirmar depois, e o gateway reconcilia pelo hash em vez de

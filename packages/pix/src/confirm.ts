@@ -20,6 +20,11 @@ export async function confirmPaid(
 ): Promise<Result<PaidConfirmation, AbacatePayError>> {
   const status = await client.getChargeStatus(chargeId);
   if (!status.ok) return err(status.error);
+  if (status.value.chargeId !== chargeId) {
+    // The answer is about another charge: it cannot confirm this one, and
+    // `pix:<chargeId>` would key a credit on an id nobody asked about.
+    return err({ kind: "invalid_response", message: "status payload names another charge" });
+  }
   return ok({
     chargeId: status.value.chargeId,
     paid: isPaidStatus(status.value.status),

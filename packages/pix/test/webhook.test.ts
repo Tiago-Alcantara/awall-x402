@@ -101,6 +101,17 @@ describe("verifyWebhook", () => {
     );
   });
 
+  it("names no charge when the delivered id is outside the provider's format", () => {
+    const raw = JSON.stringify({
+      id: "log_Qw8eR2tY4uI6oP1aS3dF5gH7",
+      event: "transparent.completed",
+      apiVersion: 2,
+      devMode: true,
+      data: { transparent: { id: "MARKER-PII.fulano@example.com", status: "PAID" } },
+    });
+    expect(unwrap(verifyWebhook(raw, { "x-webhook-secret": SECRET }, SECRET)).chargeId).toBeNull();
+  });
+
   it("rejects a body that is not the documented envelope", () => {
     const error = unwrapErr(verifyWebhook("not json", { "x-webhook-secret": SECRET }, SECRET));
     expect(error.kind).toBe("invalid_body");
@@ -138,6 +149,20 @@ describe("confirmPaid", () => {
 
     expect(unwrap(await confirmPaid(client, CHARGE_ID)).paid).toBe(true);
     expect(unwrap(await confirmPaid(client, CHARGE_ID)).paid).toBe(false);
+  });
+
+  it("refuses a provider answer about another charge", async () => {
+    const stub = stubFetch([
+      jsonResponse({ data: { id: "pix_char_someoneElse", status: "PAID" }, error: null, success: true }),
+    ]);
+    const client = new AbacatePayClient({
+      apiKey: "key",
+      baseUrl: "https://provider.test/v2",
+      fetch: stub.fetch,
+    });
+
+    const error = unwrapErr(await confirmPaid(client, CHARGE_ID));
+    expect(error.kind).toBe("invalid_response");
   });
 
   it("surfaces a provider failure instead of assuming unpaid", async () => {
