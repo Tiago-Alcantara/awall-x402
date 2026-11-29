@@ -1128,6 +1128,24 @@ function Checkout({ offerId }: { offerId: string }) {
   const paid = status === 200;
   const brCode = typeof body?.["brCode"] === "string" ? body["brCode"] : "";
   const expired = status === 410;
+  // The offer status lists only the assets this offer accepts: the labels are
+  // derived from it, never hardcoded.
+  const stellar = body?.["stellar"] as { usdc?: { code?: string }; xlm?: { code?: string } } | undefined;
+  const assetCodes = [stellar?.usdc?.code, stellar?.xlm?.code].filter(
+    (code): code is string => typeof code === "string",
+  );
+  const assetLabel =
+    assetCodes.length === 0
+      ? "cripto"
+      : assetCodes.length === 1
+        ? assetCodes[0]
+        : `${assetCodes[0]} / ${assetCodes[1]}`;
+  const assetHint =
+    assetCodes.length > 1
+      ? `em um dos ${assetCodes.length} ativos`
+      : assetCodes.length === 1
+        ? `em ${assetCodes[0]}`
+        : "com a carteira";
 
   return (
     <div className="pay-layout">
@@ -1171,12 +1189,12 @@ function Checkout({ offerId }: { offerId: string }) {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <span className="status-wait">
                   <span className="pulse-beacon" />
-                  Trilho cripto (USDC / moeda nativa)
+                  Trilho cripto ({assetLabel})
                 </span>
                 <span className="pill stellar">AUTÔNOMO</span>
               </div>
               <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>
-                Pacote de <strong style={{ color: "var(--text-pure)" }}>{String(body?.["packCredits"] ?? "—")} créditos</strong>. Pague diretamente com a carteira em um dos dois ativos.
+                Pacote de <strong style={{ color: "var(--text-pure)" }}>{String(body?.["packCredits"] ?? "—")} créditos</strong>. Pague diretamente com a carteira {assetHint}.
               </p>
               {stellarRow(body?.["stellar"])}
               {body?.["stellar"] ? (
