@@ -21,8 +21,9 @@ Then, on `http://localhost`:
 | --- | --- |
 | protected API | `curl -H "Authorization: Bearer k" "http://localhost/v1/search?q=x"` answers `200`, and `402` once the free quota is gone |
 | control plane | `curl http://localhost/awall/stats/summary` answers `401`; with `Authorization: Bearer local-token` it answers `200` |
-| console | `http://localhost/` serves the dashboard |
-| console login | `http://localhost/login` asks for a username and a password |
+| landing | `http://localhost/` and `http://localhost/landing` serve the landing page |
+| docs | `http://localhost/documentacao/` serves the technical documentation |
+| console login | `http://localhost/login` asks for a username and a password, and signs in to the dashboard |
 | checkout | `http://localhost/pay/<offerId>` serves the console |
 | persistence | an offer read with `GET /awall/offers/<id>` still answers `202` after `docker compose restart gateway` |
 
@@ -71,6 +72,111 @@ where the ACME challenge lands.
 is the only thing in front of it and it is the one setting
 `X-Forwarded-For`. Do not set it when something untrusted can reach the
 gateway directly.
+
+## Deploy on Coolify
+
+On a VPS where Coolify is installed, ports 80 and 443 belong to the Traefik
+Coolify keeps, and it is the one terminating TLS. `docker-compose.yml` cannot
+coexist with it: use `docker-compose.coolify.yml`, the same stack with the
+`caddy` service listening on `:80` inside the compose network and trusting
+the forwarded headers of the private Docker ranges (`Caddyfile.coolify`).
+
+Validate the file before pushing it:
+
+```bash
+docker compose -f deploy/docker-compose.coolify.yml config
+```
+
+### Creating the resource
+
+1. In the project and environment, **+ New**, pick the git repository.
+2. Under **General > Build pipeline**, choose **Compose** as the build
+   strategy.
+3. Set **Base Directory** to `/deploy` and **Docker Compose Location** to
+   `/docker-compose.coolify.yml`. The build context (`..`) resolves from the
+   base directory.
+4. Under **Domains**, add one domain for the `caddy` service:
+   `https://<fqdn>:80` — the suffix is the port Caddy listens on inside the
+   container, not the public port.
+5. Fill the environment variables (below) and **Deploy**.
+
+Only `caddy` gets a domain. Console, gateway, origin and Postgres stay
+reachable by service name inside the resource network; none of them should
+ever be public.
+
+### Environment variables
+
+Fill these in the resource's **Environment Variables** page. Every value
+below with `<fqdn>` is the domain assigned to `caddy`.
+
+| Variable | Value | Why |
+| --- | --- | --- |
+| `AWALL_ADMIN_TOKEN` | long random value | bearer token for `curl` access to `/awall/*`; no default |
+| `AWALL_PUBLIC_BASE_URL` | `https://<fqdn>` | the public URL the gateway puts in payment terms |
+| `AWALL_CHECKOUT_BASE_URL` | `https://<fqdn>` | where `extra.checkoutUrl` in the 402 points |
+| `AWALL_CONSOLE_ORIGIN` | `https://<fqdn>` | CORS allowlist for the control plane |
+| `VITE_AWALL_URL` | leave empty | empty means the console calls the gateway on its own origin |
+| `POSTGRES_PASSWORD` | long random value | the `awall` default is for local runs |
+| `STELLAR_PAY_TO` | receiving account | needs the USDC trustline already created |
+| `STELLAR_NETWORK` | `stellar:testnet` or `stellar:pubnet` | pubnet also requires `STELLAR_ASSET` and `X402_FACILITATOR_URL`, or the gateway refuses to start |
+| `ABACATEPAY_API_KEY` | from AbacatePay | Pix rail; empty disables it |
+| `ABACATEPAY_WEBHOOK_SECRET` | from AbacatePay | webhook signature check |
+| `DATABASE_URL` | optional | defaults to the stack's Postgres; set it to use a managed one |
+| `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD` | optional | fills the login form for judges; throwaway user only |
+| `AWALL_ORIGIN` | optional | the real protected API; empty keeps the demo origin |
+
+Do **not** set `AWALL_DOMAIN`: the file pins it to `:80`, and a hostname there
+would make Caddy try to obtain a certificate on ports Traefik owns.
+
+### After the first deploy
+
+Run this over the public FQDN. It covers the routes the Docker build must
+serve without the Vercel rules, plus the two things the proxy chain can
+break: the `Secure` flag on the session cookie and the client IP behind
+`X-Forwarded-For`.
+
+```bash
+BASE=https://<fqdn>
+
+# landing at the root, and its bundle asset
+curl -s "$BASE/" | grep -o "o 429 virou um preço"
+curl -s -o /dev/null -w "%{http_code}\n" "$BASE$(curl -s "$BASE/" | grep -o '/assets/[^"]*\.js' | head -1)"
+
+# technical documentation and one of its assets
+curl -s "$BASE/documentacao/" | grep -o "Documentação técnica"
+curl -s -o /dev/null -w "%{http_code}\n" "$BASE$(curl -s "$BASE/documentacao/" | grep -o '/documentacao/assets/[^"]*' | head -1)"
+
+# console routes: login, the Fluxo tab on a direct refresh, checkout
+curl -s -o /dev/null -w "login %{http_code}\n" "$BASE/login"
+curl -s -o /dev/null -w "live %{http_code}\n" "$BASE/live"
+
+# an offer from a real 402, then its checkout page
+offer=$(curl -s -H "x-api-key: k" "$BASE/v1/search?q=x" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["accepts"][0]["extra"]["offerId"])')
+curl -s -o /dev/null -w "checkout %{http_code}\n" "$BASE/pay/$offer"
+curl -s -o /dev/null -w "offer %{http_code}\n" "$BASE/awall/offers/$offer"   # 202
+```
+
+The protected route answers `200` inside the free quota; run it until it
+answers `402` to get the offer. Then the login, which is the check that the
+HTTPS scheme survived Traefik → Caddy → gateway:
+
+```bash
+# 200 + Set-Cookie with Secure; without X-Forwarded-Proto the flag is missing
+curl -si -c jar -X POST "$BASE/awall/auth/login" \
+  -H "content-type: application/json" \
+  -d '{"username":"<user>","password":"<pass>"}' | grep -i "set-cookie"
+
+# authenticated SSE: ticket, then the live stream
+ticket=$(curl -s -b jar -X POST "$BASE/awall/stats/stream-ticket" | python3 -c 'import json,sys; print(json.load(sys.stdin)["ticket"])')
+curl -sN --max-time 5 -b jar "$BASE/awall/stats/stream?ticket=$ticket" | head -5
+```
+
+For the client IP, `GET /awall/identities` with the admin token should list a
+new `idt_f_*` fingerprint per real client address — the fingerprint is a
+hash, so the raw IP never needs to be logged. One anonymous fingerprint for
+the whole world means the chain collapsed every client onto the proxy
+address and `trusted_proxies` is not doing its job.
 
 ## Demo login for a hackathon
 

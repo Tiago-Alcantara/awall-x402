@@ -1,0 +1,23 @@
+# The edge for the Coolify deploy: the same routing table as the standard
+# deploy, imported from the shared file so the two can never drift, plus the
+# trust a second proxy hop needs.
+#
+# Coolify's Traefik owns ports 80 and 443 and terminates TLS, so it is the
+# client Caddy sees. Without trusted_proxies, Caddy treats the X-Forwarded-*
+# headers it receives as spoofable and overwrites them: X-Forwarded-Proto
+# would become http (the gateway would stop marking the session cookie
+# Secure) and X-Forwarded-For would collapse every client onto the proxy
+# address (anonymous identities would share one quota). Trusting the private
+# ranges keeps the client IP and the https scheme Traefik already classified.
+# Caddy publishes nothing in this file, so only containers inside those
+# ranges can reach it anyway.
+{
+	servers {
+		# The RFC 1918 and ULA ranges every Docker network draws from. A CIDR
+		# list instead of the `private_ranges` shortcut, which the `servers`
+		# block does not accept in Caddy 2.11.
+		trusted_proxies static 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 fc00::/7
+	}
+}
+
+import /etc/caddy/site.caddy
