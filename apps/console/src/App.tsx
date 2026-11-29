@@ -73,6 +73,8 @@ export function App() {
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   /** `AWALL_READONLY_CONTROL` on the gateway: admin writes answer 403. `undefined` until `/auth/me` responds. */
   const [readOnlyControl, setReadOnlyControl] = useState<boolean | undefined>(undefined);
+  /** Remember a `409 not_testnet` probe for the session so tab switches keep the notice. */
+  const [walletNotTestnet, setWalletNotTestnet] = useState(false);
 
   useEffect(() => {
     const sync = () => setLocation(readLocation());
@@ -121,6 +123,7 @@ export function App() {
     // known on first render of the Policy tab without exposing write controls.
     const me = await whoami().catch(() => null);
     setReadOnlyControl(me?.readOnlyControl);
+    setWalletNotTestnet(false);
     setUser(me?.user ?? signedInUser);
   }, []);
 
@@ -179,6 +182,7 @@ export function App() {
             onSignedOut={() => {
               setUser(null);
               setReadOnlyControl(undefined);
+              setWalletNotTestnet(false);
             }}
           />
         </div>
@@ -191,7 +195,9 @@ export function App() {
         {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
         {location.tab === "payments" && <Payments />}
         {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
-        {location.tab === "wallet" && <Wallet />}
+        {location.tab === "wallet" && (
+          <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} />
+        )}
         {location.tab === "health" && <Health />}
       </main>
     </div>
@@ -901,7 +907,13 @@ function formatDateTime(iso: string): string {
   });
 }
 
-function Wallet() {
+function Wallet({
+  notTestnet,
+  onNotTestnet,
+}: {
+  notTestnet: boolean;
+  onNotTestnet: () => void;
+}) {
   const [wallet, setWallet] = useState<StoredPublicWallet | null>(() =>
     loadPublicWallet(browserLocalStorage()),
   );
@@ -909,7 +921,6 @@ function Wallet() {
   const [secret, setSecret] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [notTestnet, setNotTestnet] = useState(false);
 
   const [balanceStatus, setBalanceStatus] = useState<"idle" | "loading" | "confirmed" | "error">(
     "idle",
@@ -977,7 +988,7 @@ function Wallet() {
     setCreating(false);
 
     if (!result.ok) {
-      if (result.kind === "not_testnet") setNotTestnet(true);
+      if (result.kind === "not_testnet") onNotTestnet();
       setCreateError(walletGenerationErrorMessage(result));
       return;
     }
@@ -1010,6 +1021,10 @@ function Wallet() {
     setBalanceStatus("idle");
     setBalanceError("");
   }
+
+  const visibleCreateError = notTestnet
+    ? walletGenerationErrorMessage({ ok: false, kind: "not_testnet" })
+    : createError;
 
   return (
     <section>
@@ -1049,11 +1064,11 @@ function Wallet() {
         </div>
       )}
 
-      {createError && (
+      {visibleCreateError && (
         <div className="banner bad" role="alert" style={{ marginTop: 16 }}>
           <div>
             <strong>Não foi possível gerar a carteira.</strong>
-            <div style={{ marginTop: 4 }}>{createError}</div>
+            <div style={{ marginTop: 4 }}>{visibleCreateError}</div>
           </div>
         </div>
       )}
@@ -1172,7 +1187,7 @@ function Wallet() {
         </>
       )}
 
-      {!wallet && !notTestnet && !createError && (
+      {!wallet && !notTestnet && !visibleCreateError && (
         <div className="panel empty" style={{ marginTop: 18 }}>
           Nenhuma carteira gerada neste navegador ainda. Clique em{" "}
           <strong>Gerar carteira de testnet</strong> para criar e financiar uma conta XLM.
