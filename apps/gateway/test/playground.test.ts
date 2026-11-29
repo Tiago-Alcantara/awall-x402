@@ -432,13 +432,14 @@ const pubnetConfig = readConfig({
   AWALL_ADMIN_TOKEN: "admin-secret",
 } as NodeJS.ProcessEnv);
 
-type TestnetMode = "fund" | "zero" | "negative" | "garbage" | "numeric";
+type TestnetMode = "fund" | "zero" | "negative" | "garbage" | "numeric" | "reload-fails";
 
 /**
  * A fake Stellar testnet that behaves like Horizon plus friendbot.
  *
- * @param mode - `fund` makes the faucet throw; the other modes leave the
- * funded account with a balance Horizon should never report.
+ * @param mode - `fund` makes the faucet throw, `reload-fails` makes the
+ * re-read after funding throw, and the other modes leave the funded account
+ * with a balance Horizon should never report.
  * @returns The fake network and a log of the calls it received.
  */
 function fakeTestnet(mode?: TestnetMode): { network: StellarTestnet; calls: string[] } {
@@ -450,6 +451,7 @@ function fakeTestnet(mode?: TestnetMode): { network: StellarTestnet; calls: stri
       loadBalances: async (address) => {
         calls.push(`load ${address}`);
         if (!accounts.has(address)) return undefined;
+        if (mode === "reload-fails") throw new Error("horizon 503");
         const balance =
           mode === "zero"
             ? "0.0000000"
@@ -619,5 +621,16 @@ describe("playground wallet", () => {
       expect(response.status).toBe(502);
       expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
     }
+  });
+
+  it("reports funding_unconfirmed when the re-read fails after friendbot funded", async () => {
+    const { network, calls } = fakeTestnet("reload-fails");
+    const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
+
+    const response = await mintWallet(app);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: "funding_unconfirmed" });
+    // The faucet ran: this is not funding_unavailable.
+    expect(calls.some((call) => call.startsWith("fund"))).toBe(true);
   });
 });

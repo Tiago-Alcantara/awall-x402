@@ -206,6 +206,55 @@ describe("provisionWallet", () => {
       expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
     }
   });
+
+  it("reports balance_unconfirmed when the re-read fails after friendbot funded", async () => {
+    const keys = generateKeypair();
+    let funded = false;
+    const network: StellarTestnet = {
+      loadBalances: async () => {
+        if (!funded) return undefined;
+        throw new Error("horizon 503");
+      },
+      fund: async () => {
+        funded = true;
+      },
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports balance_unconfirmed when the account is still missing after funding", async () => {
+    const keys = generateKeypair();
+    const network: StellarTestnet = {
+      loadBalances: async () => undefined,
+      fund: async () => {},
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "balance_unconfirmed" });
+  });
+
+  it("reports funding_failed when the account cannot be read before funding", async () => {
+    const keys = generateKeypair();
+    const calls: string[] = [];
+    const network: StellarTestnet = {
+      loadBalances: async () => {
+        calls.push("load");
+        throw new Error("horizon 503");
+      },
+      fund: async () => {
+        calls.push("fund");
+      },
+    };
+
+    const result = await provisionWallet(network, keys);
+
+    expect(result).toEqual({ ok: false, address: keys.address, reason: "funding_failed" });
+    expect(calls).toEqual(["load"]);
+  });
 });
 
 describe("createHorizonTestnet", () => {

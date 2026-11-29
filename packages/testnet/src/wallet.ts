@@ -1,7 +1,6 @@
 import { Keypair } from "@stellar/stellar-sdk";
-import { fundAccount } from "./account.js";
 import { confirmedXlmBalance } from "./balances.js";
-import type { StellarTestnet } from "./types.js";
+import type { StellarTestnet, TestnetBalance } from "./types.js";
 
 /**
  * A fresh Stellar keypair.
@@ -37,9 +36,10 @@ export type ProvisionWalletResult =
       /** Account whose funding failed. Public key, safe to log. */
       address: string;
       /**
-       * `funding_failed`: friendbot or Horizon errored, or the account stayed
-       * missing. `balance_unconfirmed`: the account exists but no positive
-       * XLM balance could be read back and validated.
+       * `funding_failed`: the account could not be read before funding, or
+       * the faucet errored. `balance_unconfirmed`: funding was accepted, but
+       * the re-read failed or the balance was missing, malformed or not a
+       * positive decimal.
        */
       reason: "funding_failed" | "balance_unconfirmed";
     };
@@ -60,13 +60,23 @@ export async function provisionWallet(
   network: StellarTestnet,
   keys: WalletKeypair = generateKeypair(),
 ): Promise<ProvisionWalletResult> {
-  let funded;
+  let balances: TestnetBalance[] | undefined;
   try {
-    funded = await fundAccount(network, keys.address);
+    balances = await network.loadBalances(keys.address);
+    if (balances === undefined) await network.fund(keys.address);
   } catch {
     return { ok: false, address: keys.address, reason: "funding_failed" };
   }
-  const xlm = confirmedXlmBalance(funded.balances);
+  // The faucet accepted: from here on a failure means the balance could not be
+  // confirmed, which is a different contract than the faucet being down.
+  if (balances === undefined) {
+    try {
+      balances = await network.loadBalances(keys.address);
+    } catch {
+      balances = undefined;
+    }
+  }
+  const xlm = balances === undefined ? undefined : confirmedXlmBalance(balances);
   if (xlm === undefined) {
     return { ok: false, address: keys.address, reason: "balance_unconfirmed" };
   }
