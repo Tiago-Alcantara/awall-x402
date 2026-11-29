@@ -35,6 +35,7 @@ Hack Brasil 2026 — trilha *Pagamentos e finanças*.
 | [specs/scheme_pix.md](specs/scheme_pix.md) | Especificação do scheme `pix` para x402 |
 | [docs/07-producao.md](docs/07-producao.md) | Produção: AWall atrás de nginx/Traefik, ForwardAuth, estado e falhas |
 | [docs/08-dashboard.md](docs/08-dashboard.md) | Console em Vite + React: telas, contrato de API, autenticação e fases |
+| [docs/09-guia-avaliador.md](docs/09-guia-avaliador.md) | Guia do avaliador: o fluxo pago no playground público em dois caminhos |
 | [deploy/README.md](deploy/README.md) | Stack de deploy: rodada local, host público com HTTPS, checklist |
 | [AGENTS.md](AGENTS.md) | Regras para agentes de código: invariantes, fatos de rede, convenções |
 
@@ -103,6 +104,18 @@ em `deploy/traefik` e `deploy/envoy`.
 
 Este repositório **não tem demo pública** ainda: publicar depende de domínio e
 conta de infraestrutura. Quando existir, a URL entra aqui.
+
+## Playground público
+
+O deploy público é o mesmo stack com a política de
+[awall.playground.yaml](awall.playground.yaml): cota de 1 crédito a cada 60
+segundos por identidade, trilho `exact` só em XLM e Pix em ambiente de teste,
+plano de controle em somente leitura. O passo a passo de cinco minutos para
+quem nunca viu o projeto — `x-api-key` nova, `200` dentro da cota, `402` com os
+termos, pagamento em Pix assistido ou pelo agente local em XLM, e o que
+conferir em cada aba do console — está em
+[docs/09-guia-avaliador.md](docs/09-guia-avaliador.md). A URL pública entra no
+guia quando o deploy existir.
 
 ## O que já rodou de verdade
 
