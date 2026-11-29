@@ -3,9 +3,11 @@ export {
   policySchema,
   routeSchema,
   freeTierSchema,
+  exactAssetSchema,
   type Policy,
   type Route,
   type FreeTier,
+  type ExactAsset,
 } from "./types.js";
 export { RouteTable } from "./match.js";
 export { decide, SHARED_SCOPE, type Decision } from "./decide.js";

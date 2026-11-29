@@ -4,7 +4,12 @@ import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient } from "@awall/settlement";
 import { activePolicyVersion } from "@awall/ledger";
 import { createApp } from "./app.js";
-import { GatewayConfigError, readConfig, type GatewayConfig } from "./config.js";
+import {
+  GatewayConfigError,
+  readConfig,
+  withDeploymentOrigin,
+  type GatewayConfig,
+} from "./config.js";
 import { openDatabase } from "./db.js";
 import { log } from "./log.js";
 import { SharedQuota } from "./quota.js";
@@ -39,16 +44,21 @@ const db = await openDatabase(config.databaseUrl);
 
 const active = await activePolicyVersion(db);
 let policy = yaml;
+let policySource: "yaml" | "override" = "yaml";
 if (active) {
   const parsed = policySchema.safeParse(active.content);
-  if (parsed.success) policy = parsed.data;
-  else log({ msg: "active policy failed validation, keeping yaml", versionId: active.id });
+  if (parsed.success) {
+    policy = parsed.data;
+    policySource = "override";
+  } else {
+    log({ msg: "active policy failed validation, keeping yaml", versionId: active.id });
+  }
 }
 
 // A deployment addresses the application by its own hostname, which the policy
 // file in the repository cannot know. The override keeps one policy file usable
-// in development and in a deployment.
-if (config.originUrl) policy = { ...policy, origin: config.originUrl };
+// in development and in a deployment; `PUT /awall/policy` applies the same rule.
+policy = withDeploymentOrigin(policy, config);
 
 if (!config.payTo) {
   log({ msg: "STELLAR_PAY_TO is empty: the exact rail will advertise an empty payTo" });
@@ -73,7 +83,13 @@ const pix = config.abacatePayApiKey
   : null;
 const quota = config.redisUrl ? new SharedQuota(new RedisBucketBackend(config.redisUrl)) : undefined;
 
-const app = createApp(config, policy, { db, facilitator, pix, ...(quota ? { quota } : {}) });
+const app = createApp(config, policy, {
+  db,
+  facilitator,
+  pix,
+  policySource,
+  ...(quota ? { quota } : {}),
+});
 
 serve({ fetch: app.fetch, port: config.port });
 log({

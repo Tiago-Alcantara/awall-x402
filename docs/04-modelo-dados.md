@@ -60,12 +60,15 @@ Termos de pagamento emitidos num 402. Vive por 15 minutos.
 | `identity_id` | text FK | a quem o crédito será dado |
 | `pack_credits` | integer | créditos que o pagamento compra |
 | `price_usdc_atomic` | text | string, unidades atômicas com **7 decimais** (Stellar), evita float |
+| `price_xlm_atomic` | text | idem, em XLM (também 7 decimais) |
 | `price_brl_cents` | integer | |
 | `multiplier` | real | multiplicador de abuso aplicado |
 | `network` | text | CAIP-2, ex. `stellar:testnet` |
-| `asset` | text | contrato SEP-41 do token (`C…`) ou código ISO 4217 |
+| `asset` | text | contrato SEP-41 do USDC (`C…`) ou código ISO 4217 |
+| `xlm_asset` | text | SAC do XLM nativo (`C…`) |
 | `pay_to` | text | carteira de recebimento ou `merchant` |
 | `rails` | text[] | `{exact,pix}` |
+| `exact_assets` | text[] | subconjunto de `{usdc,xlm}` que o trilho `exact` anunciou, gravado do `payment.exact_assets` da política; a liquidação recusa ativo fora do conjunto |
 | `pix_charge_id` | text null | id da cobrança na AbacatePay |
 | `pix_br_code` | text null | copia-e-cola |
 | `status` | text | `pending` \| `paid` \| `expired` \| `canceled` |

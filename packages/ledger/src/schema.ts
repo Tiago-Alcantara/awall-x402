@@ -108,6 +108,13 @@ export const offers = pgTable("offers", {
   payTo: text("pay_to").notNull(),
   /** `{exact,pix}`. */
   rails: text("rails").array().notNull(),
+  /**
+   * Stellar asset codes (`usdc` | `xlm`) the `exact` rail of this offer
+   * announced, from the policy's `payment.exact_assets`. Settlement only
+   * accepts an asset that is in this set, so a restricted offer keeps refusing
+   * the others even if the policy is replaced while it is pending.
+   */
+  exactAssets: text("exact_assets").array().notNull().default(["usdc", "xlm"]),
   pixChargeId: text("pix_charge_id"),
   /** Pix copy-and-paste code. */
   pixBrCode: text("pix_br_code"),

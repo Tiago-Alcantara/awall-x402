@@ -95,6 +95,7 @@ export {
   type MarkOfferPaidResult,
   type OfferStatus,
   type Rail,
+  type ExactAssetKind,
 } from "./offers.js";
 export {
   bumpUsageRollup,

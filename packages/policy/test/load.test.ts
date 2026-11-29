@@ -16,9 +16,42 @@ describe("awall.yaml", () => {
     expect(priceFor(policy, 0).usdcAtomic).toBe("5000000");
   });
 
+  it("announces both exact assets by default", () => {
+    expect(policy.payment.exact_assets).toEqual(["usdc", "xlm"]);
+  });
+
   it("rejects an unknown field, so drift fails loudly", () => {
     expect(() => loadPolicy(new URL("../../../package.json", import.meta.url).pathname)).toThrow(
       /invalid policy/,
     );
+  });
+});
+
+/** The playground policy must validate and keep the routes of the demo one. */
+describe("awall.playground.yaml", () => {
+  const playground = loadPolicy(
+    new URL("../../../awall.playground.yaml", import.meta.url).pathname,
+  );
+  const demo = loadPolicy(new URL("../../../awall.yaml", import.meta.url).pathname);
+
+  it("grants one free request per minute, with no burst", () => {
+    expect(playground.free_tier).toEqual({ window_seconds: 60, credits: 1, burst: 0 });
+  });
+
+  it("announces only XLM on the exact rail", () => {
+    expect(playground.payment.exact_assets).toEqual(["xlm"]);
+  });
+
+  it("keeps the same routes and prices as the demo policy", () => {
+    expect(playground.routes).toEqual(demo.routes);
+    expect(playground.pricing).toEqual(demo.pricing);
+  });
+
+  it("rejects an exact_assets list with no Stellar asset left", () => {
+    expect(() =>
+      loadPolicy(
+        new URL("./fixtures/awall.no-exact-asset.yaml", import.meta.url).pathname,
+      ),
+    ).toThrow(/invalid policy/);
   });
 });

@@ -5,6 +5,7 @@ import {
   type Database,
   type Offer,
 } from "@awall/ledger";
+import type { Policy } from "@awall/policy";
 import {
   HEADER_PAYMENT_RESPONSE,
   decodePaymentPayload,
@@ -14,7 +15,7 @@ import {
   type PaymentPayload,
   type SettlementResponse,
 } from "@awall/settlement";
-import { exactRequirementsForAsset } from "./x402.js";
+import { exactKindForAsset, exactRequirements } from "./x402.js";
 
 export type SettleSuccess = {
   ok: true;
@@ -50,6 +51,9 @@ export type SettleFailure = {
  * @param facilitator - Facilitator client, or null when none is configured.
  * @param header - Raw `PAYMENT-SIGNATURE` header.
  * @param identityId - Identity of the request that carries the header.
+ * @param policy - Policy in force. The paid asset has to be in its
+ *   `payment.exact_assets` as well as in the offer's recorded set, so a pending
+ *   offer stops accepting an asset the operator removed after issuing it.
  * @returns The credited offer, or a 402 reason.
  */
 export async function settlePayment(
@@ -57,6 +61,7 @@ export async function settlePayment(
   facilitator: FacilitatorClient | null,
   header: string,
   identityId: string,
+  policy: Policy,
 ): Promise<SettleSuccess | SettleFailure> {
   const decoded = decodePaymentPayload(header);
   if (!decoded.ok) {
@@ -85,14 +90,23 @@ export async function settlePayment(
     );
   }
 
-  const expected = exactRequirementsForAsset(offer, payload.accepted.asset);
-  if (!expected) {
+  // The asset must hold in both sets: the terms the offer recorded when it was
+  // issued, and the policy in force now. A swap cannot revive an asset the
+  // offer never announced, and a pending offer stops accepting an asset the
+  // operator removed.
+  const kind = exactKindForAsset(offer, payload.accepted.asset);
+  if (
+    kind === null ||
+    !offer.exactAssets.includes(kind) ||
+    !policy.payment.exact_assets.includes(kind)
+  ) {
     return fail(
       "unsupported_asset",
       "invalid_payment_requirements",
       receipt(offer.network, "invalid_payment_requirements"),
     );
   }
+  const expected = exactRequirements(offer, kind);
   const revalidated = revalidateAccepted(payload.accepted, expected);
   if (!revalidated.ok) {
     return fail(

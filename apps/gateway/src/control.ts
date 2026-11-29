@@ -33,7 +33,7 @@ import {
 } from "@awall/policy";
 import { checkStellarExactSupport, type FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
-import type { GatewayConfig } from "./config.js";
+import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
 import {
   MAX_PASSWORD_BYTES,
   MAX_USERNAME_LENGTH,
@@ -225,9 +225,21 @@ function splitPage<T>(
   };
 }
 
-export function createPolicyHolder(initial: Policy): PolicyHolder {
+/**
+ * Hold the policy in force and where it came from.
+ *
+ * @param initial - Policy the app starts with.
+ * @param initialSource - `"override"` when `initial` is a persisted console
+ *   policy rather than the YAML file, so `GET /awall/policy` does not report
+ *   `yaml` while serving the stored one.
+ * @returns The holder.
+ */
+export function createPolicyHolder(
+  initial: Policy,
+  initialSource: "yaml" | "override" = "yaml",
+): PolicyHolder {
   let policy = initial;
-  let source: "yaml" | "override" = "yaml";
+  let source: "yaml" | "override" = initialSource;
   return {
     current: () => policy,
     source: () => source,
@@ -527,21 +539,39 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
       return c.json({ error: "invalid_policy", issues: parsed.error.issues }, 400);
     }
     const actor = actorOf(c);
-    const contentHash = createHash("sha256").update(JSON.stringify(parsed.data)).digest("hex");
+    // The stored version is the document as sent, like a file on disk: the
+    // schema's defaults (`free`, `metered` on each route, ...) are filled in
+    // only for the policy in force, exactly as the boot does when it parses
+    // the stored version again. The hash is over the same stored document.
+    const contentHash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
     const version = await savePolicyVersion(deps.db, {
-      content: parsed.data,
+      content: body,
       contentHash,
       appliedBy: actor,
     });
-    deps.holder.replace(parsed.data, "override");
+    // The policy in force takes the deployment's origin over the document,
+    // as the next boot will. Without this, reapplying a repository file swaps
+    // the compose service name for its localhost port and every proxied
+    // request fails with origin_unreachable until a restart.
+    const effective = withDeploymentOrigin(parsed.data, deps.config);
+    const originPinned = effective.origin !== parsed.data.origin;
+    deps.holder.replace(effective, "override");
     await writeAdminAudit(deps.db, {
       action: "apply_policy",
       actor,
-      payload: { versionId: version.id, contentHash },
+      payload: { versionId: version.id, contentHash, originPinned },
       result: "ok",
     });
-    log({ msg: "policy applied", versionId: version.id, actor });
-    return c.json({ version: jsonSafe(version), policy: parsed.data });
+    // Host and port only: an origin URL can carry credentials in its userinfo,
+    // path or query, and no secret goes to the log.
+    log({
+      msg: "policy applied",
+      versionId: version.id,
+      actor,
+      originHost: new URL(effective.origin).host,
+      originPinned,
+    });
+    return c.json({ version: jsonSafe(version), policy: effective, originPinned });
   });
 
   app.get(`${prefix}/audit`, async (c) => {

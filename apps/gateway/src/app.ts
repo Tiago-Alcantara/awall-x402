@@ -60,6 +60,11 @@ export type GatewayDeps = {
   facilitator?: FacilitatorClient | null;
   pix?: AbacatePayClient | null;
   quota?: Quota;
+  /**
+   * Where `initialPolicy` came from: `"override"` when it is a persisted
+   * console policy rather than the YAML file. Reported by `GET /awall/policy`.
+   */
+  policySource?: "yaml" | "override";
   /** Clock override, milliseconds. */
   now?: () => number;
 };
@@ -122,7 +127,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   const quota = deps.quota ?? new MemoryQuota();
   const now = deps.now ?? Date.now;
   const bus = new LiveBus();
-  const baseHolder = createPolicyHolder(initialPolicy);
+  const baseHolder = createPolicyHolder(initialPolicy, deps.policySource ?? "yaml");
   let table = new RouteTable(initialPolicy);
   const holder: PolicyHolder = {
     current: () => baseHolder.current(),
@@ -176,7 +181,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       return c.json({ error: "offer_mismatch", errorReason: "invalid_payment_requirements" }, 402);
     }
 
-    const result = await settlePayment(db, facilitator, header, offer.identityId);
+    const result = await settlePayment(db, facilitator, header, offer.identityId, holder.current());
     if (!result.ok) {
       if (result.response) c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
       log({ msg: "checkout payment rejected", offerId, error: result.error, errorReason: result.errorReason });
@@ -317,12 +322,15 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     const routeLabel = decision.route?.match ?? `${input.method} ${input.path}`;
 
     let settled: SettleSuccess | undefined;
-    if (!input.decide && c.req.header("payment-signature")) {
+    // A free route is served before any signature is read: `GET /v1/health`
+    // must never answer 402, even to a malformed PAYMENT-SIGNATURE.
+    if (!input.decide && decision.kind !== "free" && c.req.header("payment-signature")) {
       const result = await settlePayment(
         db,
         facilitator,
         c.req.header("payment-signature") ?? "",
         identity.id,
+        policy,
       );
       if (!result.ok) {
         rememberAbuse(
@@ -401,6 +409,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
           xlmAsset: config.xlmAsset,
           payTo: config.payTo,
           rails: ["exact", "pix"],
+          exactAssets: policy.payment.exact_assets,
         });
         offer = await createPixCharge(db, pix, offer);
         const required = buildPaymentRequired(c.req.url, offer, config, prefix);

@@ -41,19 +41,48 @@ export function exactRequirements(offer: Offer, kind: StellarAssetKind = "usdc")
 }
 
 /**
- * Pick the exact-rail terms that match what the client signed.
+ * Which of the two Stellar asset kinds an offer announced on the `exact` rail.
+ *
+ * @param offer - Stored offer.
+ * @returns The recorded `exact_assets`, narrowed to the known codes.
+ */
+export function exactAssetsOf(offer: Offer): StellarAssetKind[] {
+  return offer.exactAssets.filter(
+    (kind): kind is StellarAssetKind => kind === "usdc" || kind === "xlm",
+  );
+}
+
+/**
+ * Which Stellar asset kind a contract address names on this offer.
  *
  * @param offer - Stored offer.
  * @param acceptedAsset - Asset contract from `PaymentPayload.accepted.asset`.
- * @returns The matching requirements, or `null` when the asset is unknown.
+ * @returns `"usdc"`, `"xlm"`, or `null` when the contract is neither of the
+ *   offer's.
+ */
+export function exactKindForAsset(offer: Offer, acceptedAsset: string): StellarAssetKind | null {
+  return acceptedAsset === offer.asset ? "usdc" : acceptedAsset === offer.xlmAsset ? "xlm" : null;
+}
+
+/**
+ * Pick the exact-rail terms that match what the client signed.
+ *
+ * The asset has to be one the offer announced: an offer issued under a
+ * restricted `payment.exact_assets` keeps refusing the rest even after a policy
+ * swap, because the recorded terms are what the client was told.
+ *
+ * @param offer - Stored offer.
+ * @param acceptedAsset - Asset contract from `PaymentPayload.accepted.asset`.
+ * @returns The matching requirements, or `null` when the asset is unknown or
+ *   was not announced.
  */
 export function exactRequirementsForAsset(
   offer: Offer,
   acceptedAsset: string,
 ): PaymentRequirements | null {
-  if (acceptedAsset === offer.asset) return exactRequirements(offer, "usdc");
-  if (acceptedAsset === offer.xlmAsset) return exactRequirements(offer, "xlm");
-  return null;
+  const kind = exactKindForAsset(offer, acceptedAsset);
+  if (kind === null || !offer.exactAssets.includes(kind)) return null;
+  return exactRequirements(offer, kind);
 }
 
 /**
@@ -106,8 +135,7 @@ export function buildPaymentRequired(
       serviceName: "AWall",
     },
     accepts: [
-      exactRequirements(offer, "usdc"),
-      exactRequirements(offer, "xlm"),
+      ...exactAssetsOf(offer).map((kind) => exactRequirements(offer, kind)),
       pixRequirements(offer, config, prefix),
     ] as PaymentRequired["accepts"],
     extensions: {},

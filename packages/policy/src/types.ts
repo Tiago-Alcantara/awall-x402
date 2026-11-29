@@ -38,9 +38,36 @@ export const routeSchema = z
     message: "a `free: true` route has no quota, so it cannot have `free_tier`",
   });
 
+/**
+ * Stellar asset codes the `exact` scheme may announce and accept.
+ *
+ * The codes are symbolic: the contract addresses come from the gateway
+ * configuration, so one policy file works on testnet and pubnet.
+ */
+export const exactAssetSchema = z.enum(["usdc", "xlm"]);
+
 export const policySchema = z.object({
   /** Base URL of the protected API. */
   origin: z.string().url(),
+  /** Which instruments a 402 may announce and accept. */
+  payment: z
+    .object({
+      /**
+       * Stellar assets offered on the `exact` rail, by code, in announcement
+       * order. The offer records this set when it is issued, and settlement
+       * revalidates the client's `accepted.asset` against the recorded terms.
+       * `["xlm"]` alone lets a friendbot-funded agent pay without a USDC
+       * trustline; the default offers both.
+       */
+      exact_assets: z
+        .array(exactAssetSchema)
+        .min(1)
+        .refine(assets => new Set(assets).size === assets.length, {
+          message: "exact_assets must not repeat an asset",
+        })
+        .default(["usdc", "xlm"]),
+    })
+    .default({ exact_assets: ["usdc", "xlm"] }),
   /** Shared quota, used by every route that has no `free_tier` of its own. */
   free_tier: freeTierSchema,
   /** What to do with a request whose route is not listed. */
@@ -76,4 +103,5 @@ export const policySchema = z.object({
 
 export type FreeTier = z.infer<typeof freeTierSchema>;
 export type Route = z.infer<typeof routeSchema>;
+export type ExactAsset = z.infer<typeof exactAssetSchema>;
 export type Policy = z.infer<typeof policySchema>;
