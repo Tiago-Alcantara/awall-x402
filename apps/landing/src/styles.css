@@ -1639,6 +1639,252 @@ pre,
   color: var(--text);
 }
 
+/* =========================================================================
+   Wallet Tutorial Page
+   ========================================================================= */
+.nav-links a.nav-tutorial {
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.nav-links a.nav-tutorial:hover,
+.nav-links a.nav-tutorial.active {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--text);
+}
+
+.tutorial-hero {
+  position: relative;
+  padding: 44px 0 40px;
+  overflow: hidden;
+}
+
+.tutorial-hero-inner {
+  position: relative;
+}
+
+.tutorial-crumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.tutorial-hero h1 {
+  font-size: clamp(28px, 3.8vw, 42px);
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+  margin: 10px 0 14px;
+  color: var(--text);
+}
+
+.tutorial-lead {
+  max-width: 760px;
+  margin-bottom: 0;
+}
+
+.tutorial-section {
+  padding-top: 44px;
+}
+
+.tutorial-warnings-head {
+  margin-bottom: 14px;
+}
+
+.tutorial-warnings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 28px;
+}
+
+.tutorial-callout {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 14px 16px;
+}
+
+.tutorial-callout.warn {
+  border-color: rgba(245, 158, 11, 0.42);
+  background: rgba(245, 158, 11, 0.07);
+}
+
+.tutorial-callout.info {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.06);
+}
+
+.tutorial-callout strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: var(--text);
+}
+
+.tutorial-callout.warn strong {
+  color: #fbbf24;
+}
+
+.tutorial-callout.info strong {
+  color: var(--accent);
+}
+
+.tutorial-callout p {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.tutorial-toc {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 16px;
+  margin-bottom: 28px;
+}
+
+.tutorial-toc-title {
+  display: block;
+  font-family: var(--mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.tutorial-toc-links {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.tutorial-toc-link {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.tutorial-toc-link:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: var(--text);
+}
+
+.tutorial-toc-link .mono {
+  font-size: 11.5px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.tutorial-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tutorial-step-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 22px 24px;
+  scroll-margin-top: 78px;
+}
+
+.tutorial-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.tutorial-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.tutorial-step-head h2 {
+  margin: 0 0 4px;
+  font-size: 19px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tutorial-step-summary {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.tutorial-step-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tutorial-step-body > p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.tutorial-step-body .bullet-notes {
+  margin: 2px 0 0;
+}
+
+.tutorial-code-frame {
+  margin-top: 2px;
+}
+
+.tutorial-code-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tutorial-code-lang {
+  font-size: 11px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.tutorial-code-note {
+  margin: 0;
+  padding: 10px 14px 0;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
 @media (max-width: 960px) {
   .hero-grid,
   .rail-split,
@@ -1646,7 +1892,9 @@ pre,
   .arch-bottom,
   .sim-layout,
   .footer-grid,
-  .console-frame {
+  .console-frame,
+  .tutorial-warnings-grid,
+  .tutorial-toc-links {
     grid-template-columns: 1fr;
   }
 
