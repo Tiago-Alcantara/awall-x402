@@ -21,8 +21,10 @@
 #   AWALL_BASE_URL       base URL of the deployment (required)
 #   AWALL_ADMIN_TOKEN    control-plane bearer, for the identity/usage reads
 #   STELLAR_SECRET       testnet secret of the paying account (required)
-#   ABACATEPAY_API_KEY   dev-mode provider key. When set, the Pix leg simulates
-#                        the payment itself instead of waiting on a human.
+#   ABACATEPAY_API_KEY   dev-mode provider key, required by the assisted leg.
+#                        The script asks the provider for the charge, refuses
+#                        to continue unless devMode proves it is a test charge,
+#                        and only then prints the human step and simulates it.
 #   ABACATEPAY_BASE_URL  provider API for the simulate call
 #                        (default https://api.abacatepay.com/v2)
 #   PIX_WAIT_SECONDS     deadline for the assisted confirmation (default 600)
@@ -47,17 +49,43 @@ PIX_WAIT_SECONDS="${PIX_WAIT_SECONDS:-600}"
 PIX_POLL_SECONDS="${PIX_POLL_SECONDS:-5}"
 ABACATEPAY_BASE_URL="${ABACATEPAY_BASE_URL:-https://api.abacatepay.com/v2}"
 
-step() { printf '\n== %s\n' "$*"; }
-note() { printf '   %s\n' "$*"; }
-fail() { printf 'FAIL %s: %s\n' "$1" "$2" >&2; exit 1; }
+# redact <text> — strip every credential this script holds and any URL
+# userinfo, so nothing printed can carry a secret a provider echoed back.
+redact() {
+  local text="$1" secret pat
+  for secret in "${AWALL_ADMIN_TOKEN:-}" "${ABACATEPAY_API_KEY:-}" "${STELLAR_SECRET:-}"; do
+    if [ -n "$secret" ]; then
+      pat="${secret//\\/\\\\}"
+      pat="${pat//\*/\\*}"
+      pat="${pat//\?/\\?}"
+      pat="${pat//\[/\\[}"
+      text="${text//$pat/[redacted]}"
+    fi
+  done
+  printf '%s' "$text" | sed -E 's#(://)[^/@[:space:]]+@#\1***@#g'
+}
+
+step() { printf '\n== %s\n' "$(redact "$*")"; }
+note() { printf '   %s\n' "$(redact "$*")"; }
+fail() { printf 'FAIL %s: %s\n' "$(redact "$1")" "$(redact "$2")" >&2; exit 1; }
 
 # http <slug> [curl args...] -> CODE; body -> $TMP/<slug>.body, headers -> .hdr
+# curl's own diagnostic goes to a file and is echoed back only after redact().
 http() {
   local slug="$1"
   shift
-  if ! CODE="$(curl -sS -o "$TMP/$slug.body" -D "$TMP/$slug.hdr" -w '%{http_code}' "$@")"; then
+  if ! CODE="$(curl -sS -o "$TMP/$slug.body" -D "$TMP/$slug.hdr" -w '%{http_code}' "$@" 2>"$TMP/$slug.cerr")"; then
     CODE=000
+    local err
+    err="$(redact "$(tail -n 2 "$TMP/$slug.cerr" 2>/dev/null)")"
+    [ -n "$err" ] && printf '   %s\n' "$err" >&2
   fi
+}
+
+# provider_error <slug> — one line of known fields from a provider error body,
+# never the raw body: a failing provider may echo the bearer back.
+provider_error() {
+  python3 "$CHECK_PY" provider-error "$TMP/$1.body" 2>/dev/null || printf 'provider body unreadable'
 }
 
 # hdr <slug> <header-name> -> value of the first matching response header
@@ -145,7 +173,7 @@ read_terms() {
   check "[$leg] offer read" offer "$TMP/$leg-offer.body"
   PACK="$pack_credits"
   if [ "$pix_attached" = "1" ]; then
-    note "offer $OFFER pending — pack $pack_credits, Pix charge attached (test Pix payable)"
+    note "offer $OFFER pending — pack $pack_credits, provider Pix charge attached"
   else
     note "offer $OFFER pending — pack $pack_credits, pix rail advertised, no provider charge attached"
   fi
@@ -173,7 +201,7 @@ verify_paid() {
     fail "[$leg] ledger grant" \
       "GET /awall/identities/$IDENTITY answered $CODE — is AWALL_ADMIN_TOKEN valid?"
   fi
-  check "[$leg] ledger grant" grants "$TMP/$leg-id.body" "$OFFER" "$pack"
+  check "[$leg] ledger grant" grants "$TMP/$leg-id.body" "$OFFER" "$pack" "$IDENTITY"
   note "one grant of $grant_delta credits on rail $rail, payment $tx, balance $balance"
 
   step "[$leg] paid-credit request"
@@ -194,7 +222,7 @@ verify_paid() {
   http "$leg-usage" -H "Authorization: Bearer $AWALL_ADMIN_TOKEN" \
     "$BASE/awall/usage?identityId=$IDENTITY&decision=allow_credit"
   [ "$CODE" = "200" ] || fail "[$leg] paid-credit request" "GET /awall/usage answered $CODE"
-  check "[$leg] paid-credit request" allow-credit "$TMP/$leg-usage.body"
+  check "[$leg] paid-credit request" allow-credit "$TMP/$leg-usage.body" "$IDENTITY"
   [ "$allow_credit" -ge "$min_credit" ] \
     || fail "[$leg] paid-credit request" \
       "$allow_credit allow_credit event(s) for $IDENTITY, expected at least $min_credit"
@@ -282,22 +310,38 @@ if [ "$pix_attached" != "1" ]; then
   fail "[pix] assisted payment" \
     "offer $OFFER carries charge $charge_id with no provider charge attached — the deployment needs an AbacatePay dev-mode key for the assisted leg"
 fi
+if [ -z "${ABACATEPAY_API_KEY:-}" ]; then
+  fail "[pix] assisted payment" \
+    "ABACATEPAY_API_KEY is not set — the assisted leg is a test and must prove charge $charge_id is a devMode charge before anyone is asked to pay it"
+fi
+http "pix-check" -H "Authorization: Bearer $ABACATEPAY_API_KEY" \
+  "$ABACATEPAY_BASE_URL/transparents/check?id=$charge_id"
+[ "$CODE" = "200" ] \
+  || fail "[pix] assisted payment" \
+    "charge check answered $CODE ($(provider_error pix-check)) — cannot prove $charge_id is a test charge"
+check "[pix] assisted payment" pix-charge "$TMP/pix-check.body" "$charge_id"
+note "charge $charge_id is a devMode charge (status $charge_status)"
+
 note "offer $OFFER — $amount_cents centavos, charge $charge_id, expires $expires_at"
 note "HUMAN STEP: open $checkout_url and pay the test Pix,"
 note "or simulate it with the dev-mode provider key:"
 note "  curl -X POST '$ABACATEPAY_BASE_URL/transparents/simulate-payment?id=$charge_id' -H 'Authorization: Bearer <dev-mode key>'"
-if [ -n "${ABACATEPAY_API_KEY:-}" ]; then
-  http "pix-sim" -X POST -H "Authorization: Bearer $ABACATEPAY_API_KEY" \
-    "$ABACATEPAY_BASE_URL/transparents/simulate-payment?id=$charge_id"
-  [ "$CODE" = "200" ] \
-    || fail "[pix] assisted payment" "simulate-payment answered $CODE: $(head -c 200 "$TMP/pix-sim.body")"
-  note "sandbox payment simulated for $charge_id"
-fi
+http "pix-sim" -X POST -H "Authorization: Bearer $ABACATEPAY_API_KEY" \
+  "$ABACATEPAY_BASE_URL/transparents/simulate-payment?id=$charge_id"
+[ "$CODE" = "200" ] \
+  || fail "[pix] assisted payment" \
+    "simulate-payment answered $CODE ($(provider_error pix-sim)) — check the dev-mode key and the provider base URL"
+note "sandbox payment simulated for $charge_id"
 
 deadline=$((SECONDS + PIX_WAIT_SECONDS))
 while :; do
-  http "pix-offer" "$BASE/awall/offers/$OFFER"
-  if [ "$CODE" = "200" ]; then
+  remaining=$((deadline - SECONDS))
+  if [ "$remaining" -le 0 ]; then
+    fail "[pix] assisted payment" \
+      "no confirmation within ${PIX_WAIT_SECONDS}s — the human step did not complete; run again and pay the charge, or export ABACATEPAY_API_KEY to simulate it"
+  fi
+  http "pix-offer" --max-time "$remaining" "$BASE/awall/offers/$OFFER"
+  if [ "$CODE" = "200" ] && [ "$SECONDS" -le "$deadline" ]; then
     note "offer $OFFER confirmed paid by the provider poll"
     break
   fi
@@ -308,10 +352,16 @@ while :; do
     fail "[pix] assisted payment" "offer $OFFER vanished (404) mid-poll"
   fi
   if [ "$SECONDS" -ge "$deadline" ]; then
+    if [ "$CODE" = "200" ]; then
+      fail "[pix] assisted payment" \
+        "confirmation for $OFFER arrived after the ${PIX_WAIT_SECONDS}s deadline — a late payment is not a pass"
+    fi
     fail "[pix] assisted payment" \
       "no confirmation within ${PIX_WAIT_SECONDS}s — the human step did not complete; run again and pay the charge, or export ABACATEPAY_API_KEY to simulate it"
   fi
-  sleep "$PIX_POLL_SECONDS"
+  nap=$((deadline - SECONDS))
+  [ "$nap" -gt "$PIX_POLL_SECONDS" ] && nap="$PIX_POLL_SECONDS"
+  sleep "$nap"
 done
 verify_paid "pix" "$KEY_PIX" "$PACK" 1
 read_summary "pix"

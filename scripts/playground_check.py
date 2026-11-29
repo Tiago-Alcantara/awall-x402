@@ -138,6 +138,37 @@ def cmd_offer(path: str) -> None:
     )
 
 
+def cmd_pix_charge(path: str, charge_id: str) -> None:
+    body = load(path)
+    data = body.get("data") if isinstance(body, dict) else None
+    if not isinstance(data, dict):
+        data = body
+    require(isinstance(data, dict), "charge check has no data object")
+    require(data.get("id") == charge_id,
+            f"charge check answers for {data.get('id')!r}, not {charge_id}")
+    require(data.get("devMode") is True,
+            f"charge {charge_id} is not a test charge (devMode is {data.get('devMode')!r})")
+    emit(charge_status=data.get("status") or "")
+
+
+def cmd_provider_error(path: str) -> None:
+    try:
+        text = sys.stdin.read() if path == "-" else open(path, encoding="utf-8").read()
+        body = json.loads(text)
+    except (OSError, json.JSONDecodeError):
+        print("provider body unreadable")
+        return
+    if isinstance(body, dict):
+        parts = [
+            f"{key}={body[key]}"
+            for key in ("error", "message", "status", "code")
+            if isinstance(body.get(key), (str, int))
+        ]
+        print("; ".join(parts) if parts else "unstructured JSON body")
+    else:
+        print("provider body is not an object")
+
+
 def cmd_offer_paid(path: str) -> None:
     body = load(path)
     require(isinstance(body, dict), "offer body is not an object")
@@ -162,17 +193,12 @@ def cmd_payment_response(value: str) -> None:
     )
 
 
-def cmd_grants(path: str, offer_id: str, pack: str) -> None:
+def cmd_grants(path: str, offer_id: str, pack: str, identity_id: str) -> None:
     body = load(path)
     require(isinstance(body, dict) and isinstance(body.get("identity"), dict),
             "identity body is not an object")
-    ledger = body.get("ledger")
-    require(isinstance(ledger, list), "identity body has no ledger")
-    grants = [e for e in ledger if isinstance(e, dict) and e.get("reason") == "grant"]
-    require(len(grants) == 1, f"expected exactly 1 credit grant, found {len(grants)}")
-    require(str(grants[0].get("deltaCredits")) == str(pack),
-            f"grant is {grants[0].get('deltaCredits')} credits, expected {pack}")
-    require(grants[0].get("paymentId"), "grant has no paymentId")
+    require(body["identity"].get("id") == identity_id,
+            f"identity body is for {body['identity'].get('id')!r}, not {identity_id}")
 
     rows = body.get("payments")
     payments = [p for p in (rows if isinstance(rows, list) else [])
@@ -180,6 +206,18 @@ def cmd_grants(path: str, offer_id: str, pack: str) -> None:
     settled = [p for p in payments if p.get("status") == "settled"]
     require(len(settled) == 1, f"expected 1 settled payment for {offer_id}, found {len(settled)}")
     paid = settled[0]
+
+    ledger = body.get("ledger")
+    require(isinstance(ledger, list), "identity body has no ledger")
+    grants = [e for e in ledger if isinstance(e, dict) and e.get("reason") == "grant"]
+    require(len(grants) == 1, f"expected exactly 1 credit grant, found {len(grants)}")
+    require(grants[0].get("identityId") == identity_id,
+            f"grant belongs to {grants[0].get('identityId')!r}, not {identity_id}")
+    require(str(grants[0].get("deltaCredits")) == str(pack),
+            f"grant is {grants[0].get('deltaCredits')} credits, expected {pack}")
+    require(grants[0].get("paymentId") == paid.get("id"),
+            f"grant paymentId {grants[0].get('paymentId')!r} is not the offer's "
+            f"settled payment {paid.get('id')!r}")
     balance = body["identity"].get("creditBalance", "")
     require(str(balance).isdigit(), f"creditBalance {balance!r} is not an integer")
     emit(
@@ -191,11 +229,22 @@ def cmd_grants(path: str, offer_id: str, pack: str) -> None:
     )
 
 
-def cmd_allow_credit(path: str) -> None:
+def cmd_allow_credit(path: str, identity_id: str) -> None:
     body = load(path)
     require(isinstance(body, dict) and isinstance(body.get("events"), list),
             "usage body has no events")
-    count = sum(1 for e in body["events"] if isinstance(e, dict) and e.get("decision") == "allow_credit")
+    # Only a later request this identity paid for and the origin served counts.
+    # A different identity's event, or a 5xx the gateway refunded, proves
+    # nothing about this offer.
+    count = sum(
+        1
+        for e in body["events"]
+        if isinstance(e, dict)
+        and e.get("decision") == "allow_credit"
+        and e.get("identityId") == identity_id
+        and isinstance(e.get("originStatus"), int)
+        and 200 <= e["originStatus"] < 300
+    )
     emit(allow_credit=count)
 
 
@@ -218,6 +267,8 @@ COMMANDS = {
     "offer": cmd_offer,
     "offer-paid": cmd_offer_paid,
     "payment-response": cmd_payment_response,
+    "pix-charge": cmd_pix_charge,
+    "provider-error": cmd_provider_error,
     "grants": cmd_grants,
     "allow-credit": cmd_allow_credit,
     "summary": cmd_summary,
