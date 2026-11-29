@@ -47,7 +47,8 @@ import {
 import { MemoryQuota, type Quota } from "./quota.js";
 import { clientAddress } from "./ratelimit.js";
 import { ReservationStore } from "./reservations.js";
-import { forward, isTimeout, readBody } from "./proxy.js";
+import { bodyJson, bodyText, readBody } from "./body.js";
+import { forward, isTimeout } from "./proxy.js";
 import { meteredCost } from "./meter.js";
 import { buildPaymentRequired, encodeHeader } from "./x402.js";
 import { describeIdentity } from "./identity.js";
@@ -196,16 +197,16 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         quotaScope: "none",
       });
 
-    const header =
-      c.req.header("payment-signature") ??
-      (await c.req
-        .json()
-        .then((body: unknown) =>
-          body && typeof body === "object" && typeof (body as { payment?: unknown }).payment === "string"
-            ? ((body as { payment: string }).payment)
-            : "",
-        )
-        .catch(() => ""));
+    let header = c.req.header("payment-signature");
+    if (!header) {
+      const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+      if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+      const body = bodyJson(bodyRead.body);
+      header =
+        body && typeof body === "object" && typeof (body as { payment?: unknown }).payment === "string"
+          ? (body as { payment: string }).payment
+          : "";
+    }
     if (!header) {
       refused("invalid_payload");
       return c.json({ error: "missing_payment", errorReason: "invalid_payload" }, 402);
@@ -258,7 +259,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   });
 
   app.post(`${prefix}/webhooks/abacatepay`, async (c) => {
-    const raw = await c.req.text();
+    // Bounded like every other body: the signature check needs the raw bytes,
+    // not an unbounded buffer.
+    const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const raw = bodyText(bodyRead.body);
     const result = await handlePixWebhook(
       db,
       pix,
@@ -296,17 +301,23 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   app.all(`${prefix}/decide/*`, (c) => decideHandler(c, 200));
 
   app.post(`${prefix}/usage`, async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const reservationId =
-      body && typeof body === "object" && typeof body.reservationId === "string"
-        ? body.reservationId
-        : "";
+    const bodyRead = await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const body = bodyJson(bodyRead.body);
+    const read =
+      body && typeof body === "object"
+        ? (name: string): unknown => Reflect.get(body, name)
+        : (): undefined => undefined;
+    const reservationField = read("reservationId");
+    const originField = read("originStatus");
+    const tokensField = read("outputTokens");
+    const reservationId = typeof reservationField === "string" ? reservationField : "";
     // An expired reservation is refused exactly like an unknown one: after the
     // lifetime the edge no longer gets to decide what this request cost.
     const reservation = reservations.take(reservationId, now());
     if (!reservation) return c.json({ error: "reservation_not_found" }, 404);
-    const originStatus = typeof body.originStatus === "number" ? body.originStatus : null;
-    const outputTokens = typeof body.outputTokens === "number" ? body.outputTokens : null;
+    const originStatus = typeof originField === "number" ? originField : null;
+    const outputTokens = typeof tokensField === "number" ? tokensField : null;
     const spend = reservation.spend;
     let charged = spend.credits;
     const failed = originStatus !== null && originStatus >= 500;
@@ -448,8 +459,20 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       }
     }
 
-    const bodyRead = input.decide ? { ok: true as const } : await readBody(c.req.raw, config.maxBodyBytes);
-    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, 413);
+    const bodyRead = input.decide
+      ? { ok: true as const }
+      : await readBody(c.req.raw, config.maxBodyBytes, config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) {
+      // Route pattern only, never the raw path: the path is whatever the
+      // client sent, and refusal logs carry no client-controlled value.
+      log({
+        msg: "request body refused",
+        identityId: identity.id,
+        error: bodyRead.error,
+        route: decision.route?.match ?? "unmatched",
+      });
+      return c.json({ error: bodyRead.error }, bodyRead.status);
+    }
 
     const hash = requestHash(input.method, input.path, input.search, bodyRead.body);
 

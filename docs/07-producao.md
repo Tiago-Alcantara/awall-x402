@@ -362,6 +362,24 @@ Decisão de operação, não de código, e precisa ser explícita:
 Em qualquer dos dois, pagamento parcial nunca fica pendurado: crédito só existe
 após liquidação confirmada, com chave de idempotência.
 
+## Limites de entrada
+
+O corpo de cada requisição é lido como stream e contado enquanto chega: sem
+`Content-Length` nada muda, porque a recusa acontece no byte `maxBytes + 1`,
+não depois de bufferizar o corpo inteiro. Dois limites se aplicam a essa
+leitura, na API protegida e nos POSTs do plano de controle (webhook, checkout,
+login, uso):
+
+| Limite | Variável | Default | Recusa |
+| --- | --- | --- | --- |
+| Tamanho do corpo | `AWALL_MAX_BODY_BYTES` | `1000000` | `413 {"error":"body_too_large"}` |
+| Tempo total de leitura | `AWALL_BODY_READ_TIMEOUT_MS` | `10000` | `408 {"error":"body_read_timeout"}` |
+
+O tempo é do corpo inteiro, não por chunk: um cliente gotejando um byte por vez
+esgota o mesmo prazo que um corpo parado. O timeout da origin
+(`AWALL_ORIGIN_TIMEOUT_MS`) é separado e cobre a chamada ao upstream, como
+antes.
+
 ## Checklist antes de colocar em produção
 
 - [ ] Bucket em Redis; mais de uma réplica só depois disso. Confira que `PTTL`

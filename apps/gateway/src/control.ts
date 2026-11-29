@@ -35,6 +35,7 @@ import { checkStellarExactSupport, type FacilitatorClient } from "@awall/settlem
 import type { AbacatePayClient } from "@awall/pix";
 import type { StellarTestnet } from "@awall/testnet";
 import { withDeploymentOrigin, type GatewayConfig } from "./config.js";
+import { bodyJson, readBody } from "./body.js";
 import { mountPlayground } from "./playground.js";
 import {
   MAX_PASSWORD_BYTES,
@@ -329,7 +330,9 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
   });
 
   app.post(`${prefix}/auth/login`, async (c) => {
-    const credentials = await readLoginBody(c);
+    const bodyRead = await readBody(c.req.raw, deps.config.maxBodyBytes, deps.config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const credentials = readLoginBody(bodyJson(bodyRead.body));
     if (!credentials) return c.json({ error: "invalid_body" }, 400);
     const result = await signIn(deps.db, credentials);
     if (!result.ok) {
@@ -551,7 +554,9 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
     if (deps.config.readOnlyControl) {
       return c.json({ error: "control_plane_readonly" }, 403);
     }
-    const body = await c.req.json().catch(() => null);
+    const bodyRead = await readBody(c.req.raw, deps.config.maxBodyBytes, deps.config.bodyReadTimeoutMs);
+    if (!bodyRead.ok) return c.json({ error: bodyRead.error }, bodyRead.status);
+    const body = bodyJson(bodyRead.body);
     const parsed = policySchema.safeParse(body);
     if (!parsed.success) {
       return c.json({ error: "invalid_policy", issues: parsed.error.issues }, 400);
@@ -743,11 +748,10 @@ type LoginBody = { username: string; password: string };
  * Neither field is logged, here or anywhere downstream. A body that is not
  * two strings is a client bug, not a failed credential, and answers 400.
  *
- * @param c - Request context.
+ * @param parsed - The request body, already size-checked and parsed.
  * @returns The credentials, or `null` when the body is not a login body.
  */
-async function readLoginBody(c: Context<ControlEnv>): Promise<LoginBody | null> {
-  const parsed: unknown = await c.req.json().catch(() => null);
+function readLoginBody(parsed: unknown): LoginBody | null {
   if (typeof parsed !== "object" || parsed === null) return null;
   const username: unknown = Reflect.get(parsed, "username");
   const password: unknown = Reflect.get(parsed, "password");
