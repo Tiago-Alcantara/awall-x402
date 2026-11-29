@@ -9,6 +9,7 @@ export {
   adminAudit,
   consoleUsers,
   consoleSessions,
+  playgroundWallets,
   schema,
   type Identity,
   type UsageEvent,
@@ -20,7 +21,12 @@ export {
   type AdminAuditEntry,
   type ConsoleUser,
   type ConsoleSession,
+  type PlaygroundWallet,
 } from "./schema.js";
+export {
+  reservePlaygroundWallet,
+  type ReservePlaygroundWalletResult,
+} from "./playground.js";
 export type { Database, Transaction, Executor, Schema } from "./db.js";
 export {
   createLedgerDatabase,
