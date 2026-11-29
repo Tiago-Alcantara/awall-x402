@@ -1,0 +1,74 @@
+# The routing table every edge serves: the gateway keeps /awall for itself,
+# everything else is the protected API, except the landing, the documentation
+# and the console paths, which are the static bundle the console service
+# builds into the console-dist volume.
+#
+# This file holds the site block only, because Caddyfile.coolify imports it
+# next to a different global options block, and an imported file cannot carry
+# one. The server-level hardening lives in each main file's global block.
+#
+# {$AWALL_DOMAIN::80} is the site address: a hostname gives automatic HTTPS,
+# with Caddy obtaining and renewing the certificate, and the default `:80`
+# serves plain HTTP for a local run. Set AWALL_DOMAIN to the public name.
+{$AWALL_DOMAIN::80} {
+	# The console is a static bundle: the console service builds it into a
+	# shared volume and exits, and Caddy serves the files itself. No vite
+	# preview runs in production, so there is no allowedHosts list to keep
+	# in sync with the public domain.
+	root * /srv/console
+
+	# The same bound the gateway enforces (AWALL_MAX_BODY_BYTES), applied at
+	# the edge so an oversized body is refused on the client side of the
+	# proxy. A declared Content-Length over the limit is refused before a
+	# byte is proxied; a chunked body is refused while it streams in.
+	request_body {
+		max_size {$AWALL_MAX_BODY_BYTES:1000000}
+	}
+
+	# The landing page is a second entry of the console build (landing.html).
+	# The root and /landing are rewritten to it, the same mapping
+	# apps/console/vercel.json applies on Vercel.
+	handle / {
+		rewrite * /landing.html
+		file_server
+	}
+	handle /landing* {
+		rewrite * /landing.html
+		file_server
+	}
+	# The technical documentation is its own app (apps/landing), embedded in
+	# the console bundle under /documentacao/ at build time. The bare
+	# directory name redirects to the slash form, the redirect the vite
+	# plugin applies in development. `redir` writes the Location from a
+	# literal target, so the query does not follow the request on its own:
+	# the case that carries one is matched separately and re-appended.
+	@documentacaoWithQuery {
+		path /documentacao
+		vars_regexp query {http.request.uri.query} .+
+	}
+	redir @documentacaoWithQuery /documentacao/?{query}
+	redir /documentacao /documentacao/
+	handle /documentacao* {
+		try_files {path} {path}/ /index.html
+		file_server
+	}
+	handle /awall/* {
+		reverse_proxy gateway:8402
+	}
+	# The console's client-side routes fall back to index.html, the SPA
+	# fallback vite preview applied to the paths it served.
+	@console path /pay/* /login /live* /requests* /revenue* /identities* /payments* /policy* /wallet /health
+	handle @console {
+		try_files {path} /index.html
+		file_server
+	}
+	# The console bundle asks for /assets/* and the favicons from the same
+	# origin.
+	@static path /assets/* /favicon*
+	handle @static {
+		file_server
+	}
+	handle {
+		reverse_proxy gateway:8402
+	}
+}

@@ -127,9 +127,15 @@ services:
       # `:80` serves plain HTTP no matter what the environment carries. A
       # hostname here would make Caddy try ACME on ports Traefik owns.
       AWALL_DOMAIN: ":80"
+      # The same body bound the gateway enforces, refused at the edge before
+      # a byte is proxied. Keep it equal to the gateway's variable.
+      AWALL_MAX_BODY_BYTES: ${AWALL_MAX_BODY_BYTES:-}
+      # Backstop for how long a body may take to arrive; the gateway answers
+      # its own 408 first at AWALL_BODY_READ_TIMEOUT_MS, so keep this above.
+      AWALL_EDGE_READ_BODY_TIMEOUT: ${AWALL_EDGE_READ_BODY_TIMEOUT:-}
     volumes:
       - ./Caddyfile.coolify:/etc/caddy/Caddyfile:ro
-      - ./Caddyfile:/etc/caddy/site.caddy:ro
+      - ./site.caddy:/etc/caddy/site.caddy:ro
       - console-dist:/srv/console:ro
     depends_on:
       gateway:

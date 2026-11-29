@@ -229,8 +229,9 @@ Duas coisas que o arquivo resolve e que a execução provou:
 `deploy/docker-compose.coolify.yml` é a mesma pilha para uma VPS que já tem
 Coolify: o Traefik dele é dono de 80 e 443 e termina o TLS, então o `caddy`
 não publica porta nenhuma, o `AWALL_DOMAIN` fica preso em `:80` (o Caddy não
-tenta ACME) e o `deploy/Caddyfile.coolify` — que importa a tabela de rotas
-compartilhada — marca as faixas privadas do Docker como proxies confiáveis.
+tenta ACME) e o `deploy/Caddyfile.coolify` — que importa `deploy/site.caddy`,
+a tabela de rotas compartilhada — marca as faixas privadas do Docker como
+proxies confiáveis.
 Sem isso, o Caddy sobrescreveria o `X-Forwarded-Proto` com `http` (o cookie de
 sessão perderia o `Secure`) e o `X-Forwarded-For` colapsaria todo cliente no
 endereço do proxy.
@@ -379,6 +380,40 @@ O tempo é do corpo inteiro, não por chunk: um cliente gotejando um byte por ve
 esgota o mesmo prazo que um corpo parado. O timeout da origin
 (`AWALL_ORIGIN_TIMEOUT_MS`) é separado e cobre a chamada ao upstream, como
 antes.
+
+### A mesma recusa na borda
+
+Um proxy reverso HTTP/1 normalmente drena o corpo da requisição antes de
+devolver qualquer resposta ao cliente — é o comportamento padrão do servidor
+HTTP do Go, que roda por baixo do Caddy. Sem correção na borda, um `413` ou
+`408` fica esperando o upload terminar, e um cliente que nunca termina nunca
+ouve a recusa. A borda publicada resolve os dois lados:
+
+- `enable_full_duplex` no bloco `servers` dos dois arquivos principais
+  (`deploy/Caddyfile` e `deploy/Caddyfile.coolify`) deixa uma resposta sair
+  enquanto o corpo ainda chega, então tanto a recusa da própria borda quanto
+  o `408` do gateway alcançam o cliente no meio do upload. O bloco global
+  não pode vir por `import`, então fica nos arquivos principais e não no
+  `site.caddy` compartilhado;
+- `request_body { max_size }` em `deploy/site.caddy` aplica o mesmo
+  `AWALL_MAX_BODY_BYTES` na borda:
+  `Content-Length` declarado acima do limite é recusado antes do primeiro
+  byte, e um corpo chunked é cortado no byte seguinte ao limite;
+- `read_body` é só a rede de segurança para quando a borda está sem a rota
+  certa: fica acima de `AWALL_BODY_READ_TIMEOUT_MS` de propósito, porque o
+  `408` semântico é o do gateway.
+
+O corpo continua nunca inteiro em memória na borda: o que o limite da borda
+corta é o stream, e o que chega truncado ao gateway morre no timeout dele.
+`./scripts/edge-upload-proof.sh` prova as três recusas sobre socket real
+através do `Caddyfile` publicado: `413` com `Content-Length` declarado, recusa
+no meio de um corpo chunked que cruza o limite e `408` no gotejamento lento.
+
+| Limite | Variável | Onde | Default |
+| --- | --- | --- | --- |
+| Tamanho do corpo | `AWALL_MAX_BODY_BYTES` | gateway **e** Caddy | `1000000` |
+| Tempo total de leitura | `AWALL_BODY_READ_TIMEOUT_MS` | gateway | `10000` |
+| Backstop de leitura | `AWALL_EDGE_READ_BODY_TIMEOUT` | Caddy | `15s` |
 
 ## Checklist antes de colocar em produção
 
