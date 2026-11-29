@@ -317,7 +317,9 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     const routeLabel = decision.route?.match ?? `${input.method} ${input.path}`;
 
     let settled: SettleSuccess | undefined;
-    if (!input.decide && c.req.header("payment-signature")) {
+    // A free route is served before any signature is read: `GET /v1/health`
+    // must never answer 402, even to a malformed PAYMENT-SIGNATURE.
+    if (!input.decide && decision.kind !== "free" && c.req.header("payment-signature")) {
       const result = await settlePayment(
         db,
         facilitator,

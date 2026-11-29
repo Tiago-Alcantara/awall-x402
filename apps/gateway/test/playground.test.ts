@@ -196,4 +196,13 @@ describe("playground policy", () => {
       expect(res.status).toBe(200);
     }
   });
+
+  it("serves a free route even with a malformed PAYMENT-SIGNATURE", async () => {
+    stubOrigin(200);
+    const app = await createApp(config, policy, { db: await createTestDb() });
+    const res = await app.request("/v1/health", {
+      headers: { "x-api-key": "health-signed", "payment-signature": "e30=" },
+    });
+    expect(res.status).toBe(200);
+  });
 });
