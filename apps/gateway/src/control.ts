@@ -225,9 +225,21 @@ function splitPage<T>(
   };
 }
 
-export function createPolicyHolder(initial: Policy): PolicyHolder {
+/**
+ * Hold the policy in force and where it came from.
+ *
+ * @param initial - Policy the app starts with.
+ * @param initialSource - `"override"` when `initial` is a persisted console
+ *   policy rather than the YAML file, so `GET /awall/policy` does not report
+ *   `yaml` while serving the stored one.
+ * @returns The holder.
+ */
+export function createPolicyHolder(
+  initial: Policy,
+  initialSource: "yaml" | "override" = "yaml",
+): PolicyHolder {
   let policy = initial;
-  let source: "yaml" | "override" = "yaml";
+  let source: "yaml" | "override" = initialSource;
   return {
     current: () => policy,
     source: () => source,

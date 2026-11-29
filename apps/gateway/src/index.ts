@@ -39,10 +39,15 @@ const db = await openDatabase(config.databaseUrl);
 
 const active = await activePolicyVersion(db);
 let policy = yaml;
+let policySource: "yaml" | "override" = "yaml";
 if (active) {
   const parsed = policySchema.safeParse(active.content);
-  if (parsed.success) policy = parsed.data;
-  else log({ msg: "active policy failed validation, keeping yaml", versionId: active.id });
+  if (parsed.success) {
+    policy = parsed.data;
+    policySource = "override";
+  } else {
+    log({ msg: "active policy failed validation, keeping yaml", versionId: active.id });
+  }
 }
 
 // A deployment addresses the application by its own hostname, which the policy
@@ -73,7 +78,13 @@ const pix = config.abacatePayApiKey
   : null;
 const quota = config.redisUrl ? new SharedQuota(new RedisBucketBackend(config.redisUrl)) : undefined;
 
-const app = createApp(config, policy, { db, facilitator, pix, ...(quota ? { quota } : {}) });
+const app = createApp(config, policy, {
+  db,
+  facilitator,
+  pix,
+  policySource,
+  ...(quota ? { quota } : {}),
+});
 
 serve({ fetch: app.fetch, port: config.port });
 log({

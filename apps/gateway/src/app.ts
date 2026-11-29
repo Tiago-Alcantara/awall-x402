@@ -60,6 +60,11 @@ export type GatewayDeps = {
   facilitator?: FacilitatorClient | null;
   pix?: AbacatePayClient | null;
   quota?: Quota;
+  /**
+   * Where `initialPolicy` came from: `"override"` when it is a persisted
+   * console policy rather than the YAML file. Reported by `GET /awall/policy`.
+   */
+  policySource?: "yaml" | "override";
   /** Clock override, milliseconds. */
   now?: () => number;
 };
@@ -122,7 +127,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   const quota = deps.quota ?? new MemoryQuota();
   const now = deps.now ?? Date.now;
   const bus = new LiveBus();
-  const baseHolder = createPolicyHolder(initialPolicy);
+  const baseHolder = createPolicyHolder(initialPolicy, deps.policySource ?? "yaml");
   let table = new RouteTable(initialPolicy);
   const holder: PolicyHolder = {
     current: () => baseHolder.current(),

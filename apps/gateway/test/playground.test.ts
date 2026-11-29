@@ -271,6 +271,31 @@ describe("asset revalidation against the policy in force", () => {
     expect(await getBalance(db, identityId)).toBe(0n);
   });
 
+  it("reports where the policy in force came from", async () => {
+    // Booted from a persisted override: the indicator must say so, or an
+    // operator checking GET /awall/policy would trust the file instead.
+    const overridden = await createApp(config, policy, {
+      db: await createTestDb(),
+      policySource: "override",
+    });
+    const stored = (await (
+      await overridden.request("/awall/policy", { headers: ADMIN })
+    ).json()) as { source: string };
+    expect(stored.source).toBe("override");
+
+    const app = await createApp(config, policy, { db: await createTestDb() });
+    const fromYaml = (await (
+      await app.request("/awall/policy", { headers: ADMIN })
+    ).json()) as { source: string };
+    expect(fromYaml.source).toBe("yaml");
+
+    expect((await putPolicy(app, policyWith(["xlm"]))).status).toBe(200);
+    const applied = (await (
+      await app.request("/awall/policy", { headers: ADMIN })
+    ).json()) as { source: string };
+    expect(applied.source).toBe("override");
+  });
+
   it("does not revive an asset a pending offer never announced", async () => {
     stubOrigin(200);
     const calls: string[] = [];
