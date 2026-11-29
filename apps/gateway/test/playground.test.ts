@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getBalance } from "@awall/ledger";
-import { loadPolicy } from "@awall/policy";
+import { loadPolicy, policySchema } from "@awall/policy";
 import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
 import { createApp } from "../src/app.js";
 import { readConfig } from "../src/config.js";
@@ -9,8 +9,32 @@ import { createTestDb } from "./db.js";
 const config = readConfig({
   AWALL_PORT: "8402",
   STELLAR_PAY_TO: "GBHEGW3KWOY2OFH767EDALFGCUTBOEVBDQMCKU4APMDLQNBW5QV3W3KO",
+  AWALL_ADMIN_TOKEN: "admin-secret",
 } as NodeJS.ProcessEnv);
 const policy = loadPolicy(new URL("../../../awall.playground.yaml", import.meta.url).pathname);
+
+/** The playground shape with a different `exact_assets`, for policy-swap tests. */
+function policyWith(exactAssets: string[], freeCredits = 1) {
+  return {
+    origin: "http://127.0.0.1:59999",
+    free_tier: { window_seconds: 60, credits: freeCredits, burst: 0 },
+    payment: { exact_assets: exactAssets },
+    pricing: {
+      pack_credits: 10000,
+      price_usdc: "0.50",
+      price_xlm: "5.00",
+      price_brl_cents: 290,
+      max_multiplier: 3.0,
+    },
+    routes: [{ match: "GET /v1/search", credits: 1 }],
+  };
+}
+
+const ADMIN = { authorization: "Bearer admin-secret", "content-type": "application/json" };
+
+async function putPolicy(app: ReturnType<typeof createApp>, body: unknown): Promise<Response> {
+  return app.request("/awall/policy", { method: "PUT", headers: ADMIN, body: JSON.stringify(body) });
+}
 
 const USDC = "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA";
 const XLM = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
@@ -204,5 +228,70 @@ describe("playground policy", () => {
       headers: { "x-api-key": "health-signed", "payment-signature": "e30=" },
     });
     expect(res.status).toBe(200);
+  });
+});
+
+describe("asset revalidation against the policy in force", () => {
+  it("stops settling an asset the operator removed after the offer was issued", async () => {
+    stubOrigin(200);
+    const db = await createTestDb();
+    const calls: string[] = [];
+    // Issued under a policy that announces both assets, like the normal one.
+    const app = await createApp(config, policySchema.parse(policyWith(["usdc", "xlm"], 1)), {
+      db,
+      facilitator: facilitator((path) => {
+        calls.push(path);
+        return { isValid: true };
+      }),
+    });
+    const { res, accepts } = await exhaust(app, "pre-swap");
+    const identityId = res.headers.get("X-AWall-Identity") ?? "";
+    const offerId = accepts[0]?.extra.offerId ?? "";
+    expect(accepts.map((entry) => entry.asset)).toContain(USDC);
+
+    // The operator restricts the policy to XLM while the offer is pending.
+    expect((await putPolicy(app, policyWith(["xlm"]))).status).toBe(200);
+
+    const signed = signature(offerId, "5000000", USDC);
+    const viaProxy = await app.request("/v1/search", {
+      headers: { "x-api-key": "pre-swap", "payment-signature": signed },
+    });
+    expect(viaProxy.status).toBe(402);
+    await expect(viaProxy.json()).resolves.toMatchObject({
+      errorReason: "invalid_payment_requirements",
+    });
+
+    const viaCheckout = await app.request(`/awall/offers/${offerId}/pay`, {
+      method: "POST",
+      headers: { "payment-signature": signed },
+    });
+    expect(viaCheckout.status).toBe(402);
+
+    expect(calls).toEqual([]);
+    expect(await getBalance(db, identityId)).toBe(0n);
+  });
+
+  it("does not revive an asset a pending offer never announced", async () => {
+    stubOrigin(200);
+    const calls: string[] = [];
+    const app = await createApp(config, policy, {
+      db: await createTestDb(),
+      facilitator: facilitator((path) => {
+        calls.push(path);
+        return { isValid: true };
+      }),
+    });
+    const { accepts } = await exhaust(app, "post-swap");
+    const offerId = accepts[0]?.extra.offerId ?? "";
+
+    // Widening the policy cannot widen the terms the offer recorded.
+    expect((await putPolicy(app, policyWith(["usdc", "xlm"]))).status).toBe(200);
+
+    const paid = await app.request(`/awall/offers/${offerId}/pay`, {
+      method: "POST",
+      headers: { "payment-signature": signature(offerId, "5000000", USDC) },
+    });
+    expect(paid.status).toBe(402);
+    expect(calls).toEqual([]);
   });
 });

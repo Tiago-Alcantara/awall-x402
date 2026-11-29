@@ -53,6 +53,18 @@ export function exactAssetsOf(offer: Offer): StellarAssetKind[] {
 }
 
 /**
+ * Which Stellar asset kind a contract address names on this offer.
+ *
+ * @param offer - Stored offer.
+ * @param acceptedAsset - Asset contract from `PaymentPayload.accepted.asset`.
+ * @returns `"usdc"`, `"xlm"`, or `null` when the contract is neither of the
+ *   offer's.
+ */
+export function exactKindForAsset(offer: Offer, acceptedAsset: string): StellarAssetKind | null {
+  return acceptedAsset === offer.asset ? "usdc" : acceptedAsset === offer.xlmAsset ? "xlm" : null;
+}
+
+/**
  * Pick the exact-rail terms that match what the client signed.
  *
  * The asset has to be one the offer announced: an offer issued under a
@@ -68,8 +80,7 @@ export function exactRequirementsForAsset(
   offer: Offer,
   acceptedAsset: string,
 ): PaymentRequirements | null {
-  const kind: StellarAssetKind | null =
-    acceptedAsset === offer.asset ? "usdc" : acceptedAsset === offer.xlmAsset ? "xlm" : null;
+  const kind = exactKindForAsset(offer, acceptedAsset);
   if (kind === null || !offer.exactAssets.includes(kind)) return null;
   return exactRequirements(offer, kind);
 }

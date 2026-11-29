@@ -176,7 +176,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       return c.json({ error: "offer_mismatch", errorReason: "invalid_payment_requirements" }, 402);
     }
 
-    const result = await settlePayment(db, facilitator, header, offer.identityId);
+    const result = await settlePayment(db, facilitator, header, offer.identityId, holder.current());
     if (!result.ok) {
       if (result.response) c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
       log({ msg: "checkout payment rejected", offerId, error: result.error, errorReason: result.errorReason });
@@ -325,6 +325,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
         facilitator,
         c.req.header("payment-signature") ?? "",
         identity.id,
+        policy,
       );
       if (!result.ok) {
         rememberAbuse(

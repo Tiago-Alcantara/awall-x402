@@ -184,10 +184,13 @@ O gateway então:
 1. **Revalida `accepted` contra a própria política.** O campo vem do cliente e não
    é confiável. Confere `scheme`, `network`, `asset`, `payTo` e confere `amount`
    contra a offer gravada no banco — nunca contra o que o cliente mandou. O
-   `asset` precisa ser um dos que a offer anunciou: a offer grava o
-   `payment.exact_assets` da política no momento em que é emitida, e um ativo
-   fora desse conjunto é recusado com `errorReason: invalid_payment_requirements`
-   antes do `/verify`, sem liquidar nem creditar.
+   `asset` precisa estar nos **dois** conjuntos: o que a offer anunciou (ela
+   grava o `payment.exact_assets` da política no momento em que é emitida) e o
+   `payment.exact_assets` da política vigente — uma oferta pendente não continua
+   aceitando um ativo que o operador removeu, e trocar a política não revive um
+   ativo que a offer nunca anunciou. Fora de qualquer um dos dois é recusado com
+   `errorReason: invalid_payment_requirements` antes do `/verify`, sem liquidar
+   nem creditar.
 2. `POST /verify` no facilitator com `PaymentPayload` + `PaymentRequirements`.
 3. `POST /settle` no facilitator.
 4. Grava o pagamento com chave de idempotência igual ao hash da transação e
