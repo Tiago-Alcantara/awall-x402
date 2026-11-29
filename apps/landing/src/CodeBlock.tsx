@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-type Language = "json" | "yaml" | "bash";
+type Language = "json" | "yaml" | "bash" | "ts" | "env";
 
 function highlightJsonLine(line: string, lineIndex: number): ReactNode {
   const keyMatch = /^(\s*)("[^"]+")(:)(.*)$/.exec(line);
@@ -126,6 +126,79 @@ function highlightBashLine(line: string, lineIndex: number): ReactNode {
   );
 }
 
+function highlightEnvLine(line: string, lineIndex: number): ReactNode {
+  if (/^\s*#/.test(line)) {
+    return (
+      <span key={lineIndex} className="syn-com">
+        {line}
+        {"\n"}
+      </span>
+    );
+  }
+  const eq = /^([A-Z0-9_]+)(=)(.*)$/.exec(line);
+  if (eq) {
+    const [, key, sep, val = ""] = eq;
+    return (
+      <span key={lineIndex}>
+        <span className="syn-key">{key}</span>
+        <span className="syn-punc">{sep}</span>
+        <span className="syn-str">{val}</span>
+        {"\n"}
+      </span>
+    );
+  }
+  return (
+    <span key={lineIndex}>
+      {line}
+      {"\n"}
+    </span>
+  );
+}
+
+function highlightTsLine(line: string, lineIndex: number): ReactNode {
+  if (/^\s*\/\//.test(line)) {
+    return (
+      <span key={lineIndex} className="syn-com">
+        {line}
+        {"\n"}
+      </span>
+    );
+  }
+  const tokens: ReactNode[] = [];
+  const pattern =
+    /("(?:\\.|[^"])*"|`(?:\\.|[^`])*`|\b(?:import|from|type|const|let|function|async|await|return|if|throw|new|for)\b|\b\d+(?:\.\d+)?\b)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let part = 0;
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > lastIndex) {
+      tokens.push(line.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    const cls =
+      token.startsWith('"') || token.startsWith("`")
+        ? "syn-str"
+        : /^\d/.test(token)
+          ? "syn-num"
+          : "syn-kw";
+    tokens.push(
+      <span key={part++} className={cls}>
+        {token}
+      </span>,
+    );
+    lastIndex = pattern.lastIndex;
+  }
+  if (lastIndex < line.length) {
+    tokens.push(line.slice(lastIndex));
+  }
+  return (
+    <span key={lineIndex}>
+      {tokens}
+      {"\n"}
+    </span>
+  );
+}
+
 export function CodeBlock({ code, lang }: { code: string; lang: Language }) {
   const lines = code.split("\n");
   return (
@@ -136,7 +209,11 @@ export function CodeBlock({ code, lang }: { code: string; lang: Language }) {
             ? highlightJsonLine(line, idx)
             : lang === "yaml"
               ? highlightYamlLine(line, idx)
-              : highlightBashLine(line, idx),
+              : lang === "env"
+                ? highlightEnvLine(line, idx)
+                : lang === "ts"
+                  ? highlightTsLine(line, idx)
+                  : highlightBashLine(line, idx),
         )}
       </code>
     </pre>

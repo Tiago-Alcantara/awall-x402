@@ -6,8 +6,63 @@ export const CONSOLE_URL =
     ? import.meta.env.VITE_CONSOLE_URL
     : "http://localhost:4179";
 
+export function consoleWalletUrl(): string {
+  if (
+    typeof import.meta.env.VITE_CONSOLE_URL === "string" &&
+    import.meta.env.VITE_CONSOLE_URL.length > 0
+  ) {
+    return `${import.meta.env.VITE_CONSOLE_URL.replace(/\/+$/, "")}/wallet`;
+  }
+  if (import.meta.env.PROD) {
+    return "/wallet";
+  }
+  if (typeof window !== "undefined" && window.location.port === "4179") {
+    return "/console/wallet";
+  }
+  return "http://localhost:4179/console/wallet";
+}
+
 export const STELLAR_TX_URL =
   "https://stellar.expert/explorer/testnet/tx/1193d51bc83e0831e775b3f7fd13049f21f1868364008e905540be56375a048d";
+
+export type TutorialCodeBlock = {
+  title: string;
+  lang: "bash" | "env" | "ts" | "json";
+  note?: string;
+  code: string;
+};
+
+export type TutorialStep = {
+  num: string;
+  id: string;
+  title: string;
+  summary: string;
+  paragraphs: string[];
+  bullets?: string[];
+  callout?: {
+    tone: "info" | "warn";
+    title: string;
+    body: string;
+  };
+  blocks?: TutorialCodeBlock[];
+};
+
+export type WalletTutorialCopy = {
+  metaTitle: string;
+  backToDocs: string;
+  kicker: string;
+  title: string;
+  lead: string;
+  openConsoleCta: string;
+  warningsTitle: string;
+  warnings: {
+    title: string;
+    body: string;
+    tone: "warn" | "info";
+  }[];
+  tocTitle: string;
+  steps: TutorialStep[];
+};
 
 export type Copy = {
   metaTitle: string;
@@ -17,6 +72,8 @@ export type Copy = {
     pricing: string;
     quickstart: string;
     consolePreview: string;
+    walletTutorial: string;
+    backToDocs: string;
     home: string;
     github: string;
   };
@@ -27,6 +84,7 @@ export type Copy = {
     ctaPrimary: string;
     ctaSecondary: string;
     ctaConsole: string;
+    ctaWalletTutorial: string;
     meta: { label: string; value: string }[];
     terminal: {
       tabAwall: string;
@@ -130,7 +188,74 @@ export type Copy = {
     docsTitle: string;
     docs: { label: string; href: string }[];
   };
+  walletTutorial: WalletTutorialCopy;
 };
+
+export const SNIPPET_TUTORIAL_ENV = `STELLAR_SECRET=S...
+STELLAR_PAY_ASSET=xlm
+AWALL_GATEWAY_URL=http://localhost:8402`;
+
+export const SNIPPET_TUTORIAL_HORIZON = `curl -s "https://horizon-testnet.stellar.org/accounts/<PUBLIC_ADDRESS>" | grep -B 3 '"asset_type": "native"'`;
+
+export const SNIPPET_TUTORIAL_REF_AGENT = `STELLAR_PAY_ASSET=xlm pnpm --filter @awall/agent-m2m start -- --requests 140 --interval 1`;
+
+export const SNIPPET_TUTORIAL_INSTALL = `pnpm add @x402/fetch @x402/stellar`;
+
+export const SNIPPET_TUTORIAL_AGENT_TS = `import { wrapFetchWithPayment, x402Client, type PaymentRequirements } from "@x402/fetch";
+import { createEd25519Signer } from "@x402/stellar";
+import { ExactStellarScheme } from "@x402/stellar/exact/client";
+
+const secret = process.env["STELLAR_SECRET"];
+const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
+if (!secret) throw new Error("Set STELLAR_SECRET in .env first.");
+
+const signer = createEd25519Signer(secret, "stellar:testnet");
+const scheme = new ExactStellarScheme(signer, {
+  url: "https://soroban-testnet.stellar.org",
+});
+
+// Prefer XLM (funded by Friendbot in the playground, no USDC trustline needed).
+function selectXlm(_version: number, accepts: PaymentRequirements[]): PaymentRequirements {
+  const stellar = accepts.filter(
+    (item) => item.scheme === "exact" && item.network.startsWith("stellar:"),
+  );
+  const chosen = stellar.find((item) => item.extra?.["assetCode"] === "XLM") ?? stellar[0];
+  if (!chosen) throw new Error("No exact Stellar rail offered in 402.");
+  return chosen;
+}
+
+const client = new x402Client(selectXlm)
+  .register("stellar:testnet", scheme)
+  .setSpendControls({
+    maxAmountPerPayment: "$2",
+    allowedAssets: true,
+  });
+
+const fetchWithPay = wrapFetchWithPayment(fetch, client);
+
+async function main() {
+  for (let i = 1; i <= 6; i += 1) {
+    const res = await fetchWithPay(\`\${gatewayUrl}/v1/completions\`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": "my-agent" },
+      body: JSON.stringify({ prompt: "hello awall x402 tutorial test" }),
+    });
+    const credits = res.headers.get("X-AWall-Credits-Remaining");
+    const freeLeft = res.headers.get("X-AWall-Free-Remaining-Credits");
+    const receipt = res.headers.get("PAYMENT-RESPONSE");
+    console.log(\`#\${i} HTTP \${res.status} · paidCredits=\${credits} · freeLeft=\${freeLeft}\`);
+    if (receipt) {
+      console.log("settled:", JSON.parse(Buffer.from(receipt, "base64").toString("utf8")));
+    }
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});`;
+
+export const SNIPPET_TUTORIAL_RUN = `npx tsx --env-file-if-exists=.env agent.ts`;
 
 export const COPY: Record<Lang, Copy> = {
   pt: {
@@ -141,6 +266,8 @@ export const COPY: Record<Lang, Copy> = {
       pricing: "Preço dinâmico",
       quickstart: "Rodar local",
       consolePreview: "Prévia Console",
+      walletTutorial: "Carteira no agente",
+      backToDocs: "Voltar à documentação",
       home: "Página inicial",
       github: "GitHub",
     },
@@ -152,6 +279,7 @@ export const COPY: Record<Lang, Copy> = {
       ctaPrimary: "Explorar fluxo 402",
       ctaSecondary: "Rodar localmente",
       ctaConsole: "Abrir Console",
+      ctaWalletTutorial: "Tutorial: carteira no agente",
       meta: [
         { label: "Protocolo", value: "x402 v2 · HTTP" },
         { label: "Trilho M2M", value: "Stellar USDC & XLM (7 dec)" },
@@ -445,6 +573,195 @@ export const COPY: Record<Lang, Copy> = {
         { label: "docs/08-dashboard.md", href: `${REPO_URL}/blob/main/docs/08-dashboard.md` },
       ],
     },
+    walletTutorial: {
+      metaTitle: "AWall — Carteira Stellar no seu agente",
+      backToDocs: "Voltar à documentação técnica",
+      kicker: "Tutorial prático · stellar:testnet · @x402/fetch",
+      title: "Carteira Stellar no seu agente",
+      lead: "Da criação da carteira de testnet em um clique no console até a assinatura de auth entries Soroban, crédito da offer, retomada com allow_credit no painel e tratamento de settlement_pending.",
+      openConsoleCta: "Abrir Console (/wallet)",
+      warningsTitle: "Avisos obrigatórios antes de começar",
+      warnings: [
+        {
+          tone: "warn",
+          title: "Carteira exclusiva de testnet — saldo sem valor real",
+          body: "A carteira gerada no playground existe apenas em stellar:testnet e é financiada pelo Friendbot. Os XLM nela não valem nada no mundo real e não podem ser transferidos para a rede principal.",
+        },
+        {
+          tone: "warn",
+          title: "Nunca cole uma chave de pubnet no playground",
+          body: "Jamais insira uma chave secreta da rede principal (stellar:pubnet) no console, em .env de teste ou em ferramentas de demonstração. Em pubnet, POST /awall/playground/wallet responde 409 not_testnet, o botão deixa de ser exibido e o aviso permanece ativo na sessão mesmo ao trocar de aba.",
+        },
+        {
+          tone: "info",
+          title: "Pix de teste é a alternativa assistida na mesma offer",
+          body: "Se quiser testar sem carteira Stellar, o mesmo 402 anuncia o scheme pix (rede pix:bcb) ligado à mesma offer no Postgres. Quem paga pelo checkout (/pay/:offerId) credita exatamente a mesma identidade.",
+        },
+        {
+          tone: "info",
+          title: "Fora do playground: USDC também é aceito (7 decimais)",
+          body: "O playground seleciona awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), usando apenas XLM nativo porque o Friendbot financia XLM na hora. Na política padrão local (awall.yaml) ou em produção com STELLAR_PAY_ASSET=usdc, o AWall também liquida em USDC SEP-41 (sempre 7 casas decimais na Stellar: 0.50 USDC = \"5000000\").",
+        },
+      ],
+      tocTitle: "7 etapas deste percurso",
+      steps: [
+        {
+          num: "01",
+          id: "step-1-generate-wallet",
+          title: "Gerar a carteira de testnet no console do playground em um clique",
+          summary:
+            "O playground cria e financia uma conta Stellar de testnet pronta para pagar em XLM, sem configuração manual de chave ou faucet separado.",
+          paragraphs: [
+            "Entre no console do operador (/console/login em desenvolvimento, ou /login no build), acesse a aba Carteira (/wallet no bundle estático servido pelo Caddy — inclusive por acesso direto ou recarga da página pela borda quando há sessão — ou /console/wallet em dev) e clique em \"Gerar carteira de testnet\".",
+            "O clique dispara POST /awall/playground/wallet no gateway. Em stellar:testnet, o gateway gera um par de chaves Ed25519, financia a conta via Friendbot, confirma o saldo XLM no Horizon da testnet e devolve a chave secreta (S...) uma única vez no corpo da resposta (com Cache-Control: no-store).",
+          ],
+          bullets: [
+            "A chave secreta fica apenas em memória do componente e não é gravada em localStorage, sessionStorage nem URL.",
+            "Se você sair ou recarregar a página, o console recupera apenas o endereço público (G...) e a última leitura de saldo — a chave secreta não reaparece.",
+            "Se o Friendbot estiver indisponível a rota responde 503 funding_unavailable, e se o saldo XLM positivo ainda não estiver confirmado no Horizon responde 502 funding_unconfirmed (nunca 200 com saldo presumido).",
+            "Em stellar:pubnet, a rota recusa com 409 not_testnet antes de gerar qualquer chave; o console oculta o botão de geração e preserva o aviso durante a sessão mesmo quando você troca de aba.",
+          ],
+        },
+        {
+          num: "02",
+          id: "step-2-stellar-secret-env",
+          title: "Guardar STELLAR_SECRET no .env (e por que ela não vai para o repositório)",
+          summary:
+            "Copie a chave secreta exibida uma única vez e armazene em STELLAR_SECRET dentro de um arquivo .env local.",
+          paragraphs: [
+            "Cole a chave copiada na etapa anterior no lugar de S... dentro de um arquivo .env local (por exemplo em apps/agent-m2m/.env para o agente de referência, ou na raiz do seu próprio agente).",
+            "Por que essa chave nunca vai para o repositório: qualquer chave S... commitada no Git fica exposta permanentemente no histórico para quem clonar o projeto. Mesmo na testnet alguém pode drenar a conta e travar seus testes; em pubnet isso significa perda imediata de fundos reais.",
+          ],
+          bullets: [
+            "O .gitignore do repositório ignora .env e .env.local; apenas .env.example (com segredos vazios) é versionado.",
+            "O AWall nunca registra segredos em log, evento SSE, URL ou banco de dados — o ledger guarda somente endereços públicos e hashes SHA-256 de API keys.",
+          ],
+          blocks: [
+            {
+              title: ".env",
+              lang: "env",
+              note: "Substitua S... pela chave secreta copiada da aba Carteira.",
+              code: SNIPPET_TUTORIAL_ENV,
+            },
+          ],
+        },
+        {
+          num: "03",
+          id: "step-3-confirm-xlm-balance",
+          title: "Confirmar o saldo XLM do Friendbot e selecionar STELLAR_PAY_ASSET=xlm",
+          summary:
+            "Com a carteira financiada pelo Friendbot, o agente já tem XLM nativo suficiente para pagar offers do playground — sem trustline nem faucet da Circle.",
+          paragraphs: [
+            "Na própria aba Carteira, o console exibe o saldo XLM confirmado no Horizon da testnet (10000.0000000 XLM em uma conta recém-criada) e o link direto da conta no stellar.expert. Você também pode confirmar o saldo nativo pela linha de comando.",
+            "Não há trustline de USDC nem passo manual no faucet da Circle nesse percurso: no playground (selecionado via AWALL_POLICY apontando para awall.playground.yaml, com cota compartilhada de 1 crédito e exact_assets: [\"xlm\"]), o 402 já anuncia apenas XLM nativo SAC (7 decimais) no trilho exact; no desenvolvimento local padrão (awall.yaml), o 402 anuncia o mesmo pacote de 10.000 créditos em USDC e XLM, e STELLAR_PAY_ASSET=xlm faz o agente escolher o trilho XLM financiado pelo Friendbot.",
+          ],
+          callout: {
+            tone: "info",
+            title: "USDC continua disponível fora do caminho curto",
+            body: "Para liquidar em USDC de testnet (STELLAR_PAY_ASSET=usdc) contra uma política que inclua usdc em payment.exact_assets (como awall.yaml; o playground recusa USDC por fixar exact_assets: [\"xlm\"]), é preciso abrir a trustline de USDC na conta e pedir USDC de teste no faucet da Circle (protegido por reCAPTCHA).",
+          },
+          blocks: [
+            {
+              title: "Confirmar saldo XLM no Horizon",
+              lang: "bash",
+              note: "Substitua <PUBLIC_ADDRESS> pelo endereço G... exibido no console.",
+              code: SNIPPET_TUTORIAL_HORIZON,
+            },
+            {
+              title: "Rodar o agente de referência com STELLAR_PAY_ASSET=xlm",
+              lang: "bash",
+              note: "Com STELLAR_SECRET salvo em apps/agent-m2m/.env.",
+              code: SNIPPET_TUTORIAL_REF_AGENT,
+            },
+          ],
+        },
+        {
+          num: "04",
+          id: "step-4-x402-fetch-code",
+          title: "Chamar a API protegida com @x402/fetch e o signer de Stellar",
+          summary:
+            "Conecte createEd25519Signer e ExactStellarScheme ao x402Client com wrapFetchWithPayment para lidar automaticamente com o 402 e retentar com PAYMENT-SIGNATURE.",
+          paragraphs: [
+            "No seu próprio agente em TypeScript/Node 24, instale @x402/fetch e @x402/stellar (série v2 escopada; não use o pacote legado x402 sem escopo).",
+            "Dois detalhes práticos fazem a chamada XLM funcionar sem falha silenciosa: (1) passe um seletor para escolher scheme: \"exact\" com extra.assetCode === \"XLM\" no array accepts do 402, e (2) configure .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: true }) — sem allowedAssets: true, o spend control do cliente descarta ativos não padrão como XLM antes mesmo do seletor rodar; e o teto padrão de \"$1\" ficaria abaixo do pacote sob multiplicador de abuso (até 3.0×).",
+          ],
+          blocks: [
+            {
+              title: "Instalação dos pacotes v2",
+              lang: "bash",
+              code: SNIPPET_TUTORIAL_INSTALL,
+            },
+            {
+              title: "agent.ts — executa cota livre, liquida 402 em XLM e segue com créditos",
+              lang: "ts",
+              note: "Trecho executado ponta a ponta contra gateway local (:8402), origin-demo (:8787), Soroban RPC testnet e x402.org/facilitator.",
+              code: SNIPPET_TUTORIAL_AGENT_TS,
+            },
+            {
+              title: "Executar o arquivo carregando o .env",
+              lang: "bash",
+              code: SNIPPET_TUTORIAL_RUN,
+            },
+          ],
+        },
+        {
+          num: "05",
+          id: "step-5-auth-entries",
+          title: "O que o agente assina: as auth entries da invocação Soroban, não a transação inteira",
+          summary:
+            "Na Stellar (x402 exact), o cliente autoriza apenas a chamada transfer(from, to, amount) no contrato SAC; quem monta e patrocina a transação externa é o facilitator.",
+          paragraphs: [
+            "Quando o gateway devolve 402 Payment Required, o ExactStellarScheme simula uma única operação invokeHostFunction chamando transfer(from, to, amount) no Stellar Asset Contract (SAC) do ativo selecionado — sempre em unidades atômicas inteiras com 7 casas decimais (por exemplo, 5.0000000 XLM = \"50000000\" ou 0.5000000 USDC = \"5000000\").",
+            "Em seguida, a chave STELLAR_SECRET assina apenas as auth entries (sorobanCredentialsAddress / sorobanCredentialsAddressV2) dessa invocação, com expiração em currentLedger + ceil(maxTimeoutSeconds / ~5s) — cerca de 12 ledgers para maxTimeoutSeconds: 60.",
+          ],
+          bullets: [
+            "O agente não assina a transação externa nem consome seu sequence number.",
+            "Quem atua como source_account da transação e paga a taxa de rede (extra.areFeesSponsored: true) é o facilitator x402 (https://www.x402.org/facilitator).",
+            "No header PAYMENT-SIGNATURE, o campo accepted é revalidado campo a campo pelo gateway contra a offer gravada no Postgres — o valor cobrado sempre vem do banco, nunca do payload do cliente.",
+          ],
+        },
+        {
+          num: "06",
+          id: "step-6-observe-flow-panel",
+          title: "Ver a liquidação XLM pelo hash na testnet, o crédito da offer e a retomada com allow_credit no painel",
+          summary:
+            "Validar que a integração funcionou vai além de ver um HTTP 200: é preciso confirmar a liquidação on-chain, o lançamento no ledger e o débito off-chain nas chamadas seguintes.",
+          paragraphs: [
+            "Na resposta HTTP da chamada paga, decodifique o header PAYMENT-RESPONSE (base64 → JSON) para obter o hash transaction de 64 caracteres hexadecimais na stellar:testnet e o endereço payer. Abra https://stellar.expert/explorer/testnet/tx/<hash> para confirmar a transferência no SAC nativo de XLM e verificar que a taxa foi patrocinada pelo facilitator.",
+            "No console do operador (stream SSE ao vivo em Ao vivo /live e visualização de fluxo, conforme docs/08-dashboard.md), o ciclo completo aparece correlacionado por requestId e offerId em vez de linhas soltas:",
+          ],
+          bullets: [
+            "1. Cota livre (allow_free): as primeiras requisições dentro da cota aparecem como trilha curta (tentativa → decisão → origin), sem etapa de pagamento.",
+            "2. Oferta e liquidação (402 → payment → 200): a tentativa payment_required cria a offer, o evento SSE payment publica transaction validado por trilho (em exact, o hash hex de 64 caracteres na rede da offer; em pix, pix:<chargeId> validado), +10000 créditos e o valor em 7 decimais (XLM no stellar.expert), e a retentativa responde HTTP 200. Recibo de outra rede, hash fora do formato ou id Pix inválido é recusado sem creditar.",
+            "3. Retomada com allow_credit: as requisições seguintes da mesma identidade já não disparam 402 nem nova transação Stellar — elas aparecem como allow_credit, debitando do saldo credit_balance (registrado em append-only no credit_ledger) até o pacote acabar.",
+            "4. Segurança e estorno: se a origin responder 5xx ou ficar inalcançável, o painel exibe refunded com 0 créditos cobrados; e nas abas Pagamentos e Identidades cada crédito aponta para sua chave de idempotência única (tx_hash em exact, pix:<chargeId> no Pix).",
+          ],
+        },
+        {
+          num: "07",
+          id: "step-7-settlement-pending",
+          title: "O que fazer quando a liquidação fica em settlement_pending",
+          summary:
+            "settlement_pending não é falha definitiva: a transação pode já estar em trânsito na rede Stellar e confirmar no ledger seguinte.",
+          paragraphs: [
+            "Se o facilitator responder que a submissão ainda não fechou dentro da janela síncrona de /settle, o gateway devolve 402 com errorReason: \"settlement_pending\" e envia o PAYMENT-RESPONSE carregando o hash transaction (quando disponível).",
+            "Nesse caso, o gateway não credita o saldo adiantado: ele registra o pagamento como status \"pending\" no Postgres usando o tx_hash como chave de idempotência UNIQUE somente quando o recibo é da rede da offer e transaction está no formato reconciliável da rede (64 caracteres hexadecimais na Stellar), mantendo a offer pendente.",
+          ],
+          bullets: [
+            "Não gere uma nova offer nem assine outro pagamento imediatamente: assinar outra transação enquanto a primeira confirma pode fazer você pagar duas offers.",
+            "Leia transaction em PAYMENT-RESPONSE e aguarde alguns segundos (~5s por ledger na Stellar) consultando o status da transação no Horizon (/transactions/<hash>) ou o status da offer em GET /awall/offers/:offerId.",
+            "Quando a transação confirmar e o /settle retornar success: true para o mesmo tx_hash e a mesma offer, o gateway executa promotePendingPayment e credita os 10.000 créditos uma única vez pela mesma chave de idempotência (sem crédito duplicado).",
+            "Se settlement_pending vier sem transaction ou com valor fora do formato de hash da rede (não reconciliável), nenhum registro pendente é gravado no banco; e recibo de outra rede é recusado com unexpected_settle_error — aguarde e tente novamente apenas depois de confirmar que a conta não foi debitada.",
+            "No stream ao vivo do console, a tentativa pendente aparece como payment_refused com errorReason: \"settlement_pending\" (sem evento payment) até confirmar e creditar.",
+          ],
+          callout: {
+            tone: "warn",
+            title: "Resumo prático para o código do agente",
+            body: "Ao receber 402 com errorReason === \"settlement_pending\", faça backoff de alguns segundos e reconcilie pelo hash/status da offer antes de assinar uma nova tentativa.",
+          },
+        },
+      ],
+    },
   },
   en: {
     metaTitle: "AWall — Technical documentation",
@@ -454,6 +771,8 @@ export const COPY: Record<Lang, Copy> = {
       pricing: "Dynamic pricing",
       quickstart: "Quickstart",
       consolePreview: "Console Preview",
+      walletTutorial: "Agent wallet",
+      backToDocs: "Back to docs",
       home: "Home",
       github: "GitHub",
     },
@@ -465,6 +784,7 @@ export const COPY: Record<Lang, Copy> = {
       ctaPrimary: "Explore 402 flow",
       ctaSecondary: "Run locally",
       ctaConsole: "Open Console",
+      ctaWalletTutorial: "Tutorial: agent wallet",
       meta: [
         { label: "Protocol", value: "x402 v2 · HTTP" },
         { label: "M2M Rail", value: "Stellar USDC & XLM (7 dec)" },
@@ -756,6 +1076,195 @@ export const COPY: Record<Lang, Copy> = {
         { label: "docs/02-arquitetura.md", href: `${REPO_URL}/blob/main/docs/02-arquitetura.md` },
         { label: "docs/03-protocolo.md", href: `${REPO_URL}/blob/main/docs/03-protocolo.md` },
         { label: "docs/08-dashboard.md", href: `${REPO_URL}/blob/main/docs/08-dashboard.md` },
+      ],
+    },
+    walletTutorial: {
+      metaTitle: "AWall — Stellar wallet in your agent",
+      backToDocs: "Back to technical documentation",
+      kicker: "Hands-on tutorial · stellar:testnet · @x402/fetch",
+      title: "Stellar wallet in your agent",
+      lead: "From generating a funded testnet wallet in one click to signing Soroban auth entries, verifying offer credit and allow_credit resumption in the Flow panel, and handling settlement_pending.",
+      openConsoleCta: "Open Console (/wallet)",
+      warningsTitle: "Important notices before you start",
+      warnings: [
+        {
+          tone: "warn",
+          title: "Testnet-only wallet — funds have zero real value",
+          body: "The playground wallet lives strictly on stellar:testnet and is funded by Friendbot. Its XLM balance has no real-world value and cannot be moved to mainnet.",
+        },
+        {
+          tone: "warn",
+          title: "Never paste a pubnet secret key into the playground",
+          body: "Never enter a mainnet (stellar:pubnet) secret key in the console, a test .env file, or any demo tool. On pubnet, POST /awall/playground/wallet refuses with 409 not_testnet, the console hides the generate button, and the warning stays visible across tab switches for the session.",
+        },
+        {
+          tone: "info",
+          title: "Test Pix is the assisted alternative on the same offer",
+          body: "If you prefer to test without a crypto wallet, the exact same 402 response advertises the pix scheme (network pix:bcb) bound to the same Postgres offer. Paying at /pay/:offerId credits the exact same identity.",
+        },
+        {
+          tone: "info",
+          title: "Outside the playground: USDC is also accepted (7 decimals)",
+          body: "The playground selects awall.playground.yaml via AWALL_POLICY (exact_assets: [\"xlm\"]), offering native XLM only because Friendbot funds XLM in one click. Under the default local policy (awall.yaml) or in production with STELLAR_PAY_ASSET=usdc, AWall also settles in SEP-41 USDC (always 7 decimal places on Stellar: 0.50 USDC = \"5000000\").",
+        },
+      ],
+      tocTitle: "7 steps in this walkthrough",
+      steps: [
+        {
+          num: "01",
+          id: "step-1-generate-wallet",
+          title: "Generate a testnet wallet in the playground console in one click",
+          summary:
+            "The playground provisions and funds a Stellar testnet account ready to pay in XLM — no manual key generation or separate faucet step.",
+          paragraphs: [
+            "Sign in to the operator console (/console/login in dev, or /login in production build), open the Wallet tab (/wallet in the static bundle served by Caddy — including direct navigation or page reload through the edge while signed in — or /console/wallet in dev), and click \"Gerar carteira de testnet\".",
+            "This triggers POST /awall/playground/wallet on the gateway. On stellar:testnet, the gateway generates an Ed25519 keypair, funds it via Friendbot, verifies the XLM balance on testnet Horizon, and returns the secret key (S...) once in the response body (with Cache-Control: no-store).",
+          ],
+          bullets: [
+            "The secret key stays only in component memory and is never written to localStorage, sessionStorage, or the URL.",
+            "After you leave or reload the page, the console restores only the public address (G...) and the last balance reading — the secret key never reappears.",
+            "If Friendbot is unavailable the route responds with 503 funding_unavailable, and if a positive XLM balance is not yet confirmed on Horizon it responds with 502 funding_unconfirmed (never 200 with a presumed balance).",
+            "On stellar:pubnet, the endpoint returns 409 not_testnet before generating any keypair; the console removes the generate button and preserves the notice across tab switches for the session.",
+          ],
+        },
+        {
+          num: "02",
+          id: "step-2-stellar-secret-env",
+          title: "Save STELLAR_SECRET in .env (and why it never enters the repository)",
+          summary:
+            "Copy the one-time secret key and store it as STELLAR_SECRET inside a local .env file.",
+          paragraphs: [
+            "Paste the secret copied in step 1 in place of S... inside a local .env file (for example apps/agent-m2m/.env for the reference agent, or your own agent's .env).",
+            "Why it never goes into the repository: any S... key committed to Git stays exposed in history to everyone with repo access. Even on testnet someone can drain the account and break your runs; on pubnet it causes immediate loss of real funds.",
+          ],
+          bullets: [
+            "The repository .gitignore excludes .env and .env.local; only .env.example (with empty secrets) is tracked.",
+            "AWall never writes secret keys to logs, SSE events, URLs, or the database — the ledger stores only public addresses and SHA-256 hashes of API keys.",
+          ],
+          blocks: [
+            {
+              title: ".env",
+              lang: "env",
+              note: "Replace S... with the one-time secret key copied from the Wallet tab.",
+              code: SNIPPET_TUTORIAL_ENV,
+            },
+          ],
+        },
+        {
+          num: "03",
+          id: "step-3-confirm-xlm-balance",
+          title: "Confirm the Friendbot XLM balance and select STELLAR_PAY_ASSET=xlm",
+          summary:
+            "Once funded by Friendbot, the wallet already holds native XLM to settle playground offers — no USDC trustline or Circle faucet required.",
+          paragraphs: [
+            "In the Wallet tab, the console displays the confirmed Horizon testnet XLM balance (10000.0000000 XLM on a fresh account) alongside a direct stellar.expert account link. You can also verify the native balance from the shell.",
+            "There is no USDC trustline or manual Circle faucet step on this path: on the playground (selected via AWALL_POLICY pointing to awall.playground.yaml, with a 1-credit shared quota and exact_assets: [\"xlm\"]), the 402 already advertises only native XLM SAC (7 decimals) on the exact rail; in default local dev (awall.yaml), the 402 advertises the same 10,000-credit pack in both USDC and native XLM SAC, and STELLAR_PAY_ASSET=xlm tells the reference agent to pick the XLM rail funded by Friendbot.",
+          ],
+          callout: {
+            tone: "info",
+            title: "USDC remains available outside the fast path",
+            body: "To settle in testnet USDC (STELLAR_PAY_ASSET=usdc) against a policy that includes usdc in payment.exact_assets (such as awall.yaml; the playground refuses USDC because exact_assets is [\"xlm\"]), the account needs a USDC trustline and manual funding from Circle's faucet (gated by reCAPTCHA).",
+          },
+          blocks: [
+            {
+              title: "Verify XLM balance on Horizon",
+              lang: "bash",
+              note: "Replace <PUBLIC_ADDRESS> with the G... public address shown in the console.",
+              code: SNIPPET_TUTORIAL_HORIZON,
+            },
+            {
+              title: "Run the reference agent with STELLAR_PAY_ASSET=xlm",
+              lang: "bash",
+              note: "With STELLAR_SECRET saved in apps/agent-m2m/.env.",
+              code: SNIPPET_TUTORIAL_REF_AGENT,
+            },
+          ],
+        },
+        {
+          num: "04",
+          id: "step-4-x402-fetch-code",
+          title: "Call the protected API with @x402/fetch and the Stellar signer",
+          summary:
+            "Wire createEd25519Signer and ExactStellarScheme into x402Client with wrapFetchWithPayment to handle 402 responses and retry with PAYMENT-SIGNATURE automatically.",
+          paragraphs: [
+            "In your own TypeScript/Node 24 agent, install @x402/fetch and @x402/stellar (the scoped v2 packages; do not use the unscoped legacy x402 package).",
+            "Two details make XLM settlement work without silent rejection: (1) register a selector that picks scheme: \"exact\" with extra.assetCode === \"XLM\" from the 402 accepts array, and (2) call .setSpendControls({ maxAmountPerPayment: \"$2\", allowedAssets: true }) — without allowedAssets: true, x402 spend controls drop non-default assets like XLM before the selector runs, and the default \"$1\" cap is below the pack price when an abuse multiplier (up to 3.0×) applies.",
+          ],
+          blocks: [
+            {
+              title: "Install the v2 packages",
+              lang: "bash",
+              code: SNIPPET_TUTORIAL_INSTALL,
+            },
+            {
+              title: "agent.ts — spends free quota, settles 402 in XLM, and continues on credits",
+              lang: "ts",
+              note: "Executed end-to-end against local gateway (:8402), origin-demo (:8787), testnet Soroban RPC, and x402.org/facilitator.",
+              code: SNIPPET_TUTORIAL_AGENT_TS,
+            },
+            {
+              title: "Run the agent script with .env loaded",
+              lang: "bash",
+              code: SNIPPET_TUTORIAL_RUN,
+            },
+          ],
+        },
+        {
+          num: "05",
+          id: "step-5-auth-entries",
+          title: "What the agent signs: Soroban invocation auth entries, not the whole transaction",
+          summary:
+            "On Stellar (x402 exact), the client authorizes only the SAC transfer(from, to, amount) call; the facilitator builds and sponsors the outer transaction.",
+          paragraphs: [
+            "After receiving 402 Payment Required, ExactStellarScheme simulates a single invokeHostFunction operation calling transfer(from, to, amount) on the chosen asset's Stellar Asset Contract (SAC) — always in integer atomic units with 7 decimals (e.g., 5.0000000 XLM = \"50000000\" or 0.5000000 USDC = \"5000000\").",
+            "STELLAR_SECRET then signs only the auth entries (sorobanCredentialsAddress / sorobanCredentialsAddressV2) for that invocation, expiring at currentLedger + ceil(maxTimeoutSeconds / ~5s) — roughly 12 ledgers when maxTimeoutSeconds is 60.",
+          ],
+          bullets: [
+            "The agent does not sign the outer transaction envelope and does not spend its account sequence number.",
+            "The x402 facilitator (https://www.x402.org/facilitator) acts as the transaction source_account and pays network fees (extra.areFeesSponsored: true).",
+            "In PAYMENT-SIGNATURE, the gateway revalidates every field of accepted against the stored Postgres offer — the amount charged always comes from the database, never from the client payload.",
+          ],
+        },
+        {
+          num: "06",
+          id: "step-6-observe-flow-panel",
+          title: "Verify the XLM settlement hash on testnet, offer credit, and allow_credit resumption in the Flow panel",
+          summary:
+            "Confirming a working integration means more than seeing HTTP 200: check the on-chain hash, the offer credit, and off-chain allow_credit debits on subsequent calls.",
+          paragraphs: [
+            "On the paid response, base64-decode PAYMENT-RESPONSE to read the 64-character hex transaction hash on stellar:testnet and the payer address. Open https://stellar.expert/explorer/testnet/tx/<hash> to confirm the native XLM SAC transfer and verify that fees were sponsored by the facilitator.",
+            "In the operator console (the live SSE stream on Live /live and the flow view, per docs/08-dashboard.md), the entire lifecycle is correlated by requestId and offerId rather than isolated log lines:",
+          ],
+          bullets: [
+            "1. Free tier (allow_free): requests within free quota appear as a short trail (request → decision → origin) with no payment stage.",
+            "2. Offer and settlement (402 → payment → 200): the payment_required request creates the offer, the SSE payment event publishes a per-rail validated transaction (on exact, the 64-char hex hash on the offer's network; on pix, a validated pix:<chargeId>), +10000 credits, and the 7-decimal XLM amount (linked on stellar.expert), and the retried request resolves as HTTP 200. Any receipt from another network, malformed hash, or out-of-format Pix id is refused without crediting.",
+            "3. Resumption via allow_credit: follow-up requests from the same identity do not trigger a new 402 or Stellar transaction — they show as allow_credit, debiting credit_balance (backed by append-only credit_ledger entries) until the pack runs out.",
+            "4. Refunds & audit: if origin returns 5xx or is unreachable, the trail shows refunded with 0 credits charged; Payments and Identities tabs link every credit grant to its UNIQUE idempotency key (tx_hash on exact, pix:<chargeId> on Pix).",
+          ],
+        },
+        {
+          num: "07",
+          id: "step-7-settlement-pending",
+          title: "What to do when settlement returns settlement_pending",
+          summary:
+            "settlement_pending is non-terminal: the transaction may already be broadcast on Stellar and confirm in an upcoming ledger.",
+          paragraphs: [
+            "If the facilitator cannot confirm finality inside the synchronous /settle window, the gateway returns 402 with errorReason: \"settlement_pending\" and includes PAYMENT-RESPONSE carrying the transaction hash (when provided).",
+            "The gateway does not grant credits prematurely: it records the payment row with status \"pending\" in Postgres keyed by tx_hash only when the receipt matches the offer's network and transaction matches that network's reconcilable hash format (64 hex characters on Stellar), keeping the offer open.",
+          ],
+          bullets: [
+            "Do not mint another offer or sign a fresh payment right away — signing a second transaction while the first settles can pay two separate offers.",
+            "Read transaction from PAYMENT-RESPONSE, wait a few seconds (~5s per Stellar ledger), and check finality on Horizon (/transactions/<hash>) or offer status on GET /awall/offers/:offerId.",
+            "Once confirmed and /settle returns success: true for the same tx_hash and offer, the gateway runs promotePendingPayment and credits the 10,000-credit pack exactly once under the UNIQUE tx_hash constraint.",
+            "If settlement_pending arrives without transaction or with a value outside the network's hash format (unreconcilable), no pending payment row is stored; a receipt from another network is rejected with unexpected_settle_error — wait and verify the account was not debited before retrying.",
+            "In the console live stream, the pending attempt appears as payment_refused with errorReason: \"settlement_pending\" (no payment event emitted) until it confirms and credits.",
+          ],
+          callout: {
+            tone: "warn",
+            title: "Practical rule for your agent loop",
+            body: "When you see HTTP 402 with errorReason === \"settlement_pending\", back off for a few seconds and reconcile using the transaction hash or offer status before signing a new attempt.",
+          },
+        },
       ],
     },
   },

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CodeBlock } from "./CodeBlock.js";
 import { ConsolePreview } from "./ConsolePreview.js";
+import { CopyButton } from "./CopyButton.js";
 import {
   COPY,
   REPO_URL,
@@ -17,9 +18,26 @@ import {
   formatStellarDisplay,
   type SignalInputs,
 } from "./pricing.js";
+import { WalletTutorial } from "./WalletTutorial.js";
 
+type Page = "docs" | "wallet-tutorial";
 type RailTab = "m2m" | "pix" | "full";
 type WireMode = "awall" | "legacy";
+
+function readPageFromLocation(): Page {
+  if (typeof window === "undefined") return "docs";
+  const params = new URLSearchParams(window.location.search);
+  const queryPage = params.get("page");
+  const hash = window.location.hash;
+  if (
+    queryPage === "wallet-tutorial" ||
+    hash === "#wallet-tutorial" ||
+    hash === "#/wallet-tutorial"
+  ) {
+    return "wallet-tutorial";
+  }
+  return "docs";
+}
 
 const PRESETS: Record<"clean" | "retry" | "scraper", SignalInputs> = {
   clean: { burst: 0, identical: 0, errors: 0, cache: 0 },
@@ -27,70 +45,17 @@ const PRESETS: Record<"clean" | "retry" | "scraper", SignalInputs> = {
   scraper: { burst: 1, identical: 1, errors: 1, cache: 1 },
 };
 
-async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fall back to hidden textarea below when clipboard permission is unavailable.
-  }
-  try {
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    document.body.removeChild(area);
-    return ok;
-  } catch {
-    return false;
-  }
-}
-
-function CopyButton({
-  text,
-  copyLabel,
-  copiedLabel,
-}: {
-  text: string;
-  copyLabel: string;
-  copiedLabel: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const onCopy = async () => {
-    const ok = await copyToClipboard(text);
-    if (ok) {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    }
-  };
-
+function BrandWordmark({ onClick }: { onClick?: () => void }) {
   return (
-    <button type="button" className="btn sm quiet" onClick={() => void onCopy()}>
-      {copied ? (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--ok)" }}>
-          <polyline points="20 6 9 17 4 12" />
-        </svg>
-      ) : (
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-      )}
-      {copied ? copiedLabel : copyLabel}
-    </button>
-  );
-}
-
-function BrandWordmark() {
-  return (
-    <a className="brand" href="#top">
+    <a
+      className="brand"
+      href="#top"
+      onClick={(event) => {
+        if (!onClick) return;
+        event.preventDefault();
+        onClick();
+      }}
+    >
       <span className="brand-mark" aria-hidden="true">
         <svg
           width="14"
@@ -232,6 +197,7 @@ function FlowArrow({ label }: { label: string }) {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
+  const [page, setPage] = useState<Page>(readPageFromLocation);
   const [wireMode, setWireMode] = useState<WireMode>("awall");
   const [railTab, setRailTab] = useState<RailTab>("m2m");
   const [quickTab, setQuickTab] = useState<string>("dev");
@@ -243,30 +209,81 @@ export function App() {
   const activeQuick = t.quickstart.tabs.find((tab) => tab.id === quickTab) ?? t.quickstart.tabs[0]!;
 
   useEffect(() => {
+    const syncPage = () => setPage(readPageFromLocation());
+    window.addEventListener("popstate", syncPage);
+    window.addEventListener("hashchange", syncPage);
+    return () => {
+      window.removeEventListener("popstate", syncPage);
+      window.removeEventListener("hashchange", syncPage);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
-    document.title = t.metaTitle;
+    document.title = page === "wallet-tutorial" ? t.walletTutorial.metaTitle : t.metaTitle;
     try {
       window.localStorage.setItem("awall_landing_lang", lang);
     } catch {
       // Ignore storage errors.
     }
-  }, [lang, t.metaTitle]);
+  }, [lang, page, t.metaTitle, t.walletTutorial.metaTitle]);
+
+  const navigatePage = (nextPage: Page, sectionHash?: string) => {
+    const url = new URL(window.location.href);
+    if (nextPage === "wallet-tutorial") {
+      url.searchParams.set("page", "wallet-tutorial");
+      url.hash = "";
+    } else {
+      url.searchParams.delete("page");
+      url.hash = sectionHash ?? "";
+    }
+    window.history.pushState(null, "", url.pathname + url.search + url.hash);
+    setPage(nextPage);
+    if (sectionHash) {
+      window.requestAnimationFrame(() => {
+        document.querySelector(sectionHash)?.scrollIntoView();
+      });
+    } else {
+      window.scrollTo({ top: 0 });
+    }
+  };
 
   const setSignal = (key: keyof SignalInputs, value: number) => {
     setSignals((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleSectionNav = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    sectionHash: string,
+  ) => {
+    if (page !== "docs") {
+      event.preventDefault();
+      navigatePage("docs", sectionHash);
+    }
   };
 
   return (
     <div id="top">
       <header className="topbar">
         <div className="wrap topbar-inner">
-          <BrandWordmark />
+          <BrandWordmark onClick={() => navigatePage("docs")} />
           <nav className="nav-links" aria-label="Primary">
-            <a href="#rails">{t.nav.rails}</a>
-            <a href="#architecture">{t.nav.architecture}</a>
-            <a href="#pricing">{t.nav.pricing}</a>
-            <a href="#quickstart">{t.nav.quickstart}</a>
-            <a href="#console-preview">{t.nav.consolePreview}</a>
+            <a href="#rails" onClick={(e) => handleSectionNav(e, "#rails")}>{t.nav.rails}</a>
+            <a href="#architecture" onClick={(e) => handleSectionNav(e, "#architecture")}>{t.nav.architecture}</a>
+            <a href="#pricing" onClick={(e) => handleSectionNav(e, "#pricing")}>{t.nav.pricing}</a>
+            <a href="#quickstart" onClick={(e) => handleSectionNav(e, "#quickstart")}>{t.nav.quickstart}</a>
+            <a href="#console-preview" onClick={(e) => handleSectionNav(e, "#console-preview")}>{t.nav.consolePreview}</a>
+            <a
+              href="?page=wallet-tutorial"
+              className={page === "wallet-tutorial" ? "nav-tutorial active" : "nav-tutorial"}
+              aria-current={page === "wallet-tutorial" ? "page" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                navigatePage("wallet-tutorial");
+              }}
+            >
+              {t.nav.walletTutorial}
+            </a>
           </nav>
           <div className="nav-actions">
             <div className="lang-switch" role="group" aria-label="Language">
@@ -288,6 +305,10 @@ export function App() {
       </header>
 
       <main>
+        {page === "wallet-tutorial" ? (
+          <WalletTutorial copy={t} onBackToDocs={() => navigatePage("docs")} />
+        ) : (
+          <>
         <section className="hero">
           <div className="hero-glow" aria-hidden="true" />
           <div className="wrap hero-grid">
@@ -306,8 +327,15 @@ export function App() {
                 <a className="btn primary" href="#rails">
                   {t.hero.ctaPrimary}
                 </a>
-                <a className="btn" href="#console-preview">
-                  {t.nav.consolePreview}
+                <a
+                  className="btn"
+                  href="?page=wallet-tutorial"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    navigatePage("wallet-tutorial");
+                  }}
+                >
+                  {t.hero.ctaWalletTutorial}
                 </a>
                 <a className="btn quiet" href="#quickstart">
                   {t.hero.ctaSecondary}
@@ -737,18 +765,31 @@ export function App() {
         </RevealSection>
 
         <ConsolePreview lang={lang} />
+          </>
+        )}
       </main>
 
       <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <BrandWordmark />
+            <BrandWordmark onClick={() => navigatePage("docs")} />
             <p className="footer-summary">{t.footer.summary}</p>
             <p className="footer-meta">{t.footer.meta}</p>
           </div>
           <div>
             <h4>{t.footer.appsTitle}</h4>
             <ul>
+              <li>
+                <a
+                  href="?page=wallet-tutorial"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    navigatePage("wallet-tutorial");
+                  }}
+                >
+                  {t.hero.ctaWalletTutorial}
+                </a>
+              </li>
               {t.footer.apps.map((item) => (
                 <li key={item.label}>
                   <a href={item.href} target="_blank" rel="noreferrer">
