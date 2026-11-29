@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Hono, type Context } from "hono";
-import { getConnInfo } from "@hono/node-server/conninfo";
 import {
   bumpUsageRollup,
   createOffer,
@@ -46,6 +45,7 @@ import {
   type PixPaidNotice,
 } from "./pix-flow.js";
 import { MemoryQuota, type Quota } from "./quota.js";
+import { clientAddress } from "./ratelimit.js";
 import { ReservationStore } from "./reservations.js";
 import { forward, isTimeout, readBody } from "./proxy.js";
 import { meteredCost } from "./meter.js";
@@ -103,27 +103,6 @@ type Reservation = {
  * see the configured pattern or this label — never the request target.
  */
 const UNMATCHED_ROUTE_LABEL = "(unmatched)";
-
-/**
- * Best-effort client address, used only by the fingerprint fallback.
- *
- * @param c - Request context.
- * @param trustProxy - Whether `X-Forwarded-For` may be believed.
- * @returns The client address, or `"unknown"`.
- */
-function remoteAddress(c: Context, trustProxy: boolean): string {
-  if (trustProxy) {
-    const forwarded = c.req.header("x-forwarded-for")?.split(",")[0]?.trim();
-    if (forwarded) return forwarded;
-  }
-  try {
-    const address = getConnInfo(c).remote.address;
-    if (address) return address;
-  } catch {
-    // no socket (tests, or a non-node runtime)
-  }
-  return "unknown";
-}
 
 function requestHash(method: string, path: string, search: string, body?: Uint8Array): string {
   const hash = createHash("sha256");
@@ -393,7 +372,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       );
     }
 
-    const described = describeIdentity(c.req.raw.headers, remoteAddress(c, config.trustProxy));
+    const described = describeIdentity(c.req.raw.headers, clientAddress(c, config.trustProxy));
     const identity = await ensureIdentity(db, described);
     // One id per HTTP attempt: a retried call is a new event, not an edit of
     // the old one. The value is random, never the request hash, because the
