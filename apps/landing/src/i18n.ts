@@ -202,22 +202,41 @@ export const SNIPPET_TUTORIAL_REF_AGENT = `STELLAR_PAY_ASSET=xlm pnpm --filter @
 export const SNIPPET_TUTORIAL_INSTALL = `pnpm add @x402/fetch @x402/stellar`;
 
 export const SNIPPET_TUTORIAL_AGENT_TS = `import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { wrapFetchWithPayment, x402Client, type PaymentRequirements } from "@x402/fetch";
 import { createEd25519Signer } from "@x402/stellar";
 import { ExactStellarScheme } from "@x402/stellar/exact/client";
 
 const PENDING_FILE = ".awall-pending.json";
-const secret = process.env["STELLAR_SECRET"];
-const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
-if (!secret) throw new Error("Set STELLAR_SECRET in .env first.");
-
 const XLM_TESTNET_SAC = "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC";
+const API_KEY = /^[\\w.-]{1,128}$/;
+const OFFER_ID = /^ofr_[\\w-]{1,64}$/;
+const TX_HASH = /^[0-9a-f]{64}$/i;
+const REASON = /^[a-z_]{1,64}$/;
+const COUNT = /^\\d{1,20}$/;
 
-const signer = createEd25519Signer(secret, "stellar:testnet");
-const scheme = new ExactStellarScheme(signer, {
-  url: "https://soroban-testnet.stellar.org",
-});
+// Only SafeError messages are printed. Raw exceptions can echo header values
+// (API key, signature, secret), so they never reach the log.
+class SafeError extends Error {}
+
+function pick(value: unknown, ...path: string[]): unknown {
+  return path.reduce(
+    (node, key) => (typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined),
+    value,
+  );
+}
+
+function match(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
+function decodeJson(header: string | null | undefined): unknown {
+  try {
+    return JSON.parse(Buffer.from(header ?? "", "base64").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+}
 
 // Prefer XLM (funded by Friendbot in the playground, no USDC trustline needed).
 function selectXlm(_version: number, accepts: PaymentRequirements[]): PaymentRequirements {
@@ -225,180 +244,173 @@ function selectXlm(_version: number, accepts: PaymentRequirements[]): PaymentReq
     (item) => item.scheme === "exact" && item.network.startsWith("stellar:"),
   );
   const chosen = stellar.find((item) => item.extra?.["assetCode"] === "XLM") ?? stellar[0];
-  if (!chosen) throw new Error("No exact Stellar rail offered in 402.");
+  if (!chosen) throw new SafeError("No exact Stellar rail offered in 402.");
   return chosen;
 }
 
-const client = new x402Client(selectXlm)
-  .register("stellar:testnet", scheme)
-  .setSpendControls({
-    maxAmountPerPayment: "$2", // USD cap for default assets (e.g. USDC)
-    allowedAssets: [
-      {
-        network: "stellar:testnet",
-        asset: XLM_TESTNET_SAC,
-        // Explicit 7-decimal atomic cap for XLM: 15.0000000 XLM (5 XLM up to 3.0x multiplier).
-        maxAmountPerPayment: "150000000",
-      },
-    ],
-  });
-
-let lastSignature: string | undefined;
-const captureFetch: typeof fetch = (input, init) => {
-  const sig =
-    input instanceof Request
-      ? input.headers.get("PAYMENT-SIGNATURE")
-      : new Headers(init?.headers).get("PAYMENT-SIGNATURE");
-  if (sig) lastSignature = sig;
-  return fetch(input, init);
-};
-
-const fetchWithPay = wrapFetchWithPayment(captureFetch, client);
-
-function readOfferIdFromSignature(signature: string): string | undefined {
-  const decoded = JSON.parse(Buffer.from(signature, "base64").toString("utf8"));
-  const offerId = decoded?.accepted?.extra?.offerId;
-  return typeof offerId === "string" && offerId.length > 0 ? offerId : undefined;
+// Once a PAYMENT-SIGNATURE has left this process the wallet may already be
+// debited, whether or not a hash or a gateway record exists. Keep the attempt
+// and block every new signature until the operator resolves it.
+function holdPayment(apiKey: string, signature: string, receipt: unknown, why: string): never {
+  const offerId = match(pick(decodeJson(signature), "accepted", "extra", "offerId"), OFFER_ID) ?? "";
+  const transaction = match(pick(receipt, "transaction"), TX_HASH) ?? "";
+  const attempt = { apiKey, offerId, transaction, paymentSignature: signature, savedAt: new Date().toISOString() };
+  writeFileSync(PENDING_FILE, \`\${JSON.stringify(attempt, null, 2)}\\n\`, { flag: "wx", mode: 0o600 });
+  throw new SafeError(
+    \`\${why} The wallet may already be debited, with or without a hash. Saved \${PENDING_FILE} (0600) \` +
+      \`and blocked new signatures. offerId=\${offerId || "unknown"} transaction=\${transaction || "unknown"}. \` +
+      "Run resend.ts now (it resends the same signature and never signs a new one). If it does not confirm, " +
+      "check the wallet history and balance on Horizon and contact the operator. " +
+      "Do not delete the file or pay again on your own.",
+  );
 }
 
 async function main() {
   if (existsSync(PENDING_FILE)) {
-    const raw: unknown = JSON.parse(readFileSync(PENDING_FILE, "utf8"));
-    const pending = typeof raw === "object" && raw !== null ? raw : {};
-    console.error("Pending payment exists; refusing to sign a new offer:", {
-      file: PENDING_FILE,
-      offerId: Reflect.get(pending, "offerId"),
-      transaction: Reflect.get(pending, "transaction"),
-    });
-    console.error(
-      "Check Horizon first. Run resend.ts while valid, or remove the file only if Horizon confirms no debit.",
+    throw new SafeError(
+      \`\${PENDING_FILE} exists: an earlier attempt may already have debited the wallet, so no new offer will be signed. \` +
+        "Run resend.ts or contact the operator. Do not delete the file or pay again on your own.",
     );
-    process.exit(1);
   }
-
+  const secret = process.env["STELLAR_SECRET"];
+  if (!secret) throw new SafeError("Set STELLAR_SECRET in .env first.");
+  const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
   // Fresh identity per run so #1 hits the 1-credit free tier; set AWALL_API_KEY to reuse a balance.
   const apiKey = process.env["AWALL_API_KEY"] ?? \`agent-\${randomUUID()}\`;
+  if (!match(apiKey, API_KEY)) throw new SafeError("AWALL_API_KEY must be 1-128 characters from [A-Za-z0-9._-].");
+
+  const signer = createEd25519Signer(secret, "stellar:testnet");
+  const scheme = new ExactStellarScheme(signer, { url: "https://soroban-testnet.stellar.org" });
+  const client = new x402Client(selectXlm)
+    .register("stellar:testnet", scheme)
+    .setSpendControls({
+      maxAmountPerPayment: "$2", // USD cap for default assets (e.g. USDC)
+      allowedAssets: [
+        {
+          network: "stellar:testnet",
+          asset: XLM_TESTNET_SAC,
+          // Explicit 7-decimal atomic cap for XLM: 15.0000000 XLM (5 XLM up to 3.0x multiplier).
+          maxAmountPerPayment: "150000000",
+        },
+      ],
+    });
+
+  const signatures: string[] = [];
+  const captureFetch: typeof fetch = (input, init) => {
+    const signature =
+      input instanceof Request
+        ? input.headers.get("PAYMENT-SIGNATURE")
+        : new Headers(init?.headers).get("PAYMENT-SIGNATURE");
+    if (signature) signatures.push(signature);
+    return fetch(input, init);
+  };
+  const fetchWithPay = wrapFetchWithPayment(captureFetch, client);
 
   for (let i = 1; i <= 6; i += 1) {
-    lastSignature = undefined;
-    const res = await fetchWithPay(\`\${gatewayUrl}/v1/search?q=camera\`, {
-      headers: { "x-api-key": apiKey },
-    });
-    const credits = res.headers.get("X-AWall-Credits-Remaining");
-    const freeLeft = res.headers.get("X-AWall-Free-Remaining-Credits");
-    const receiptHeader = res.headers.get("PAYMENT-RESPONSE");
-    const receipt = receiptHeader
-      ? JSON.parse(Buffer.from(receiptHeader, "base64").toString("utf8"))
-      : undefined;
-
+    signatures.length = 0;
+    let res: Response;
+    try {
+      res = await fetchWithPay(\`\${gatewayUrl}/v1/search?q=camera\`, { headers: { "x-api-key": apiKey } });
+    } catch {
+      const sent = signatures.at(-1);
+      if (sent) holdPayment(apiKey, sent, undefined, \`Request #\${i} failed after the payment was signed.\`);
+      throw new SafeError(\`Request #\${i} failed before any payment was signed; nothing was debited.\`);
+    }
+    const receipt = decodeJson(res.headers.get("PAYMENT-RESPONSE"));
+    const credits = match(res.headers.get("X-AWall-Credits-Remaining"), COUNT) ?? "?";
+    const freeLeft = match(res.headers.get("X-AWall-Free-Remaining-Credits"), COUNT) ?? "?";
     console.log(\`#\${i} HTTP \${res.status} · paidCredits=\${credits} · freeLeft=\${freeLeft}\`);
 
-    if (res.status === 402) {
-      const body = await res.json().catch(() => null);
-      const reason = receipt?.errorReason ?? body?.errorReason ?? "payment_failed";
-      if (reason === "settlement_pending" && lastSignature) {
-        const savedAttempt = {
-          apiKey,
-          offerId: readOfferIdFromSignature(lastSignature),
-          transaction: receipt?.transaction,
-          paymentSignature: lastSignature,
-          savedAt: new Date().toISOString(),
-        };
-        writeFileSync(PENDING_FILE, \`\${JSON.stringify(savedAttempt, null, 2)}\\n\`, {
-          encoding: "utf8",
-          mode: 0o600,
-        });
-        chmodSync(PENDING_FILE, 0o600);
-        console.error("settlement_pending — saved attempt with mode 0600 (never log signature):", {
-          file: PENDING_FILE,
-          offerId: savedAttempt.offerId,
-          transaction: savedAttempt.transaction,
-        });
-      }
-      throw new Error(\`Payment did not settle on #\${i}: \${reason}\`);
-    }
-
     if (!res.ok) {
-      throw new Error(\`Unexpected HTTP \${res.status} on #\${i}\`);
+      const sent = signatures.at(-1);
+      const reason = match(pick(receipt, "errorReason"), REASON) ?? "no reason";
+      if (sent) holdPayment(apiKey, sent, receipt, \`Request #\${i} failed after the payment was signed (\${reason}).\`);
+      throw new SafeError(\`Unexpected HTTP \${res.status} on #\${i}; no payment was signed.\`);
     }
-
-    if (receipt?.success === true) {
-      console.log("settled:", receipt);
-    }
+    const settled = pick(receipt, "success") === true ? match(pick(receipt, "transaction"), TX_HASH) : undefined;
+    if (settled) console.log(\`settled: \${settled}\`);
   }
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((err: unknown) => {
+  console.error(err instanceof SafeError ? err.message : "Unexpected failure (details withheld: they can echo secrets).");
   process.exit(1);
 });`;
 
 export const SNIPPET_TUTORIAL_RUN = `npx tsx --env-file-if-exists=.env agent.ts`;
 
-export const SNIPPET_TUTORIAL_RESEND_TS = `import { existsSync, readFileSync, unlinkSync } from "node:fs";
+export const SNIPPET_TUTORIAL_RESEND_TS = `import { readFileSync, unlinkSync } from "node:fs";
 
 const PENDING_FILE = ".awall-pending.json";
-const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
+const API_KEY = /^[\\w.-]{1,128}$/;
+const OFFER_ID = /^ofr_[\\w-]{1,64}$/;
+const TX_HASH = /^[0-9a-f]{64}$/i;
+const SIGNATURE = /^[A-Za-z0-9+/]+={0,2}$/;
+const REASON = /^[a-z_]{1,64}$/;
 
-function readString(obj: object, key: string): string | undefined {
-  const value = Reflect.get(obj, key);
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+// Only SafeError messages are printed. Raw exceptions can echo header values
+// (API key, signature), so they never reach the log.
+class SafeError extends Error {}
+
+function pick(value: unknown, ...path: string[]): unknown {
+  return path.reduce(
+    (node, key) => (typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined),
+    value,
+  );
+}
+
+function match(value: unknown, pattern: RegExp): string | undefined {
+  return typeof value === "string" && pattern.test(value) ? value : undefined;
+}
+
+function decodeJson(header: string | null | undefined): unknown {
+  try {
+    return JSON.parse(Buffer.from(header ?? "", "base64").toString("utf8"));
+  } catch {
+    return undefined;
+  }
 }
 
 async function main() {
-  if (!existsSync(PENDING_FILE)) {
-    throw new Error(\`No pending attempt file found at \${PENDING_FILE}.\`);
+  const gatewayUrl = process.env["AWALL_GATEWAY_URL"] ?? "http://localhost:8402";
+  let saved: unknown;
+  try {
+    saved = JSON.parse(readFileSync(PENDING_FILE, "utf8"));
+  } catch {
+    throw new SafeError(\`Cannot read \${PENDING_FILE}. Keep it and contact the operator.\`);
   }
-  const raw: unknown = JSON.parse(readFileSync(PENDING_FILE, "utf8"));
-  if (typeof raw !== "object" || raw === null) {
-    throw new Error(\`Invalid \${PENDING_FILE} contents.\`);
-  }
-  const apiKey = readString(raw, "apiKey") ?? process.env["AWALL_API_KEY"];
-  const offerId = readString(raw, "offerId");
-  const transaction = readString(raw, "transaction");
-  const paymentSignature = readString(raw, "paymentSignature");
+  const apiKey = match(pick(saved, "apiKey"), API_KEY);
+  const paymentSignature = match(pick(saved, "paymentSignature"), SIGNATURE);
   if (!apiKey || !paymentSignature) {
-    throw new Error(\`\${PENDING_FILE} is missing apiKey or paymentSignature.\`);
+    throw new SafeError(\`\${PENDING_FILE} has a malformed apiKey or paymentSignature; nothing was sent. Keep it and contact the operator.\`);
   }
+  const offerId = match(pick(saved, "offerId"), OFFER_ID) ?? "unknown";
+  const transaction = match(pick(saved, "transaction"), TX_HASH) ?? "unknown";
 
-  // Use raw fetch (never wrapFetchWithPayment) so a 402 never signs a second offer.
+  // Raw fetch (never wrapFetchWithPayment) so a 402 can never sign a second offer.
   const res = await fetch(\`\${gatewayUrl}/v1/search?q=camera\`, {
-    headers: {
-      "x-api-key": apiKey,
-      "PAYMENT-SIGNATURE": paymentSignature,
-    },
-  });
-  const credits = res.headers.get("X-AWall-Credits-Remaining");
-  const receiptHeader = res.headers.get("PAYMENT-RESPONSE");
-  const receipt: unknown = receiptHeader
-    ? JSON.parse(Buffer.from(receiptHeader, "base64").toString("utf8"))
-    : undefined;
-  const receiptObj = typeof receipt === "object" && receipt !== null ? receipt : {};
+    headers: { "x-api-key": apiKey, "PAYMENT-SIGNATURE": paymentSignature },
+  }).catch(() => undefined);
+  if (!res) throw new SafeError(\`No response from the gateway. Kept \${PENDING_FILE}; retry later or contact the operator.\`);
 
-  if (res.ok) {
+  const receipt = decodeJson(res.headers.get("PAYMENT-RESPONSE"));
+  const settled = pick(receipt, "success") === true ? match(pick(receipt, "transaction"), TX_HASH) : undefined;
+  if (res.ok && settled) {
     unlinkSync(PENDING_FILE);
-    console.log(\`Resend HTTP \${res.status} · paidCredits=\${credits} · cleared \${PENDING_FILE}\`, {
-      offerId,
-      transaction: readString(receiptObj, "transaction") ?? transaction,
-    });
+    console.log(\`Settled (HTTP \${res.status}): offerId=\${offerId} transaction=\${settled}. Removed \${PENDING_FILE}.\`);
     return;
   }
 
-  const body: unknown = await res.json().catch(() => null);
-  const bodyObj = typeof body === "object" && body !== null ? body : {};
-  const reason =
-    readString(receiptObj, "errorReason") ??
-    readString(bodyObj, "errorReason") ??
-    \`http_\${res.status}\`;
-  console.error(\`Resend failed with HTTP \${res.status} (\${reason}); keeping \${PENDING_FILE}:\`, {
-    offerId,
-    transaction: readString(receiptObj, "transaction") ?? transaction,
-  });
-  process.exit(1);
+  const body: unknown = await res.json().catch(() => undefined);
+  const reason = match(pick(receipt, "errorReason") ?? pick(body, "errorReason"), REASON) ?? "no reason";
+  throw new SafeError(
+    \`Resend not confirmed (HTTP \${res.status}, \${reason}); kept \${PENDING_FILE}. offerId=\${offerId} transaction=\${transaction}. \` +
+      "Do not sign again: check the wallet history and balance on Horizon, then contact the operator.",
+  );
 }
 
-main().catch((err) => {
-  console.error(err);
+main().catch((err: unknown) => {
+  console.error(err instanceof SafeError ? err.message : "Unexpected failure (details withheld: they can echo secrets).");
   process.exit(1);
 });`;
 
@@ -893,26 +905,27 @@ export const COPY: Record<Lang, Copy> = {
             "settlement_pending não é falha definitiva: a transação pode já estar em trânsito na rede Stellar e confirmar no ledger seguinte.",
           paragraphs: [
             "Se o facilitator responder que a submissão ainda não fechou dentro da janela síncrona de /settle, o gateway devolve 402 com errorReason: \"settlement_pending\" e envia o PAYMENT-RESPONSE carregando o hash transaction (quando disponível).",
-            "Nesse caso, o gateway não credita o saldo adiantado: ele registra o pagamento como status \"pending\" no Postgres usando o tx_hash como chave de idempotência UNIQUE somente quando o recibo é da rede da offer e transaction está no formato reconciliável da rede (64 caracteres hexadecimais na Stellar), mantendo a offer pendente.",
+            "Nesse caso, o gateway não credita o saldo adiantado: ele registra o pagamento como status \"pending\" no Postgres usando o tx_hash como chave de idempotência UNIQUE somente quando o recibo é da rede da offer e transaction está no formato reconciliável da rede (64 caracteres hexadecimais na Stellar), mantendo a offer pendente. Quando o recibo vem de outra rede ou sem hash reconciliável, o gateway recusa com unexpected_settle_error e não grava nenhum registro — o que não significa que nada foi debitado.",
           ],
           bullets: [
-            "Pare o loop imediatamente, persista { apiKey, offerId, transaction, paymentSignature } em um arquivo local protegido (em agent.ts, .awall-pending.json com permissão 0600, listado no .gitignore) e saia com erro (código 1). Nunca registre PAYMENT-SIGNATURE nem a API key em log e recuse assinar qualquer nova offer enquanto .awall-pending.json existir — assinar outra transação enquanto a primeira confirma pode fazer você pagar duas offers.",
-            "GET /awall/offers/:offerId apenas consulta o estado gravado no banco (e reconcilia Pix via AbacatePay) — ele não liquida Stellar. O reenvio da mesma assinatura (via resend.ts na rota protegida com a mesma x-api-key, ou em POST /awall/offers/:offerId/pay, usando fetch puro sem wrapFetchWithPayment) passa primeiro por /verify e depois por /settle no gateway.",
-            "A promoção automática depende do comportamento do facilitator: somente se o facilitator aceitar o replay em /verify e retornar success: true em /settle com o mesmo tx_hash e a mesma offerId (com a offer pendente no TTL de 15 minutos no Postgres e as auth entries ainda válidas no ledger: currentLedger + ceil(maxTimeoutSeconds / ~5s)), o gateway executa promotePendingPayment e credita o pacote.",
-            "Com o facilitator público (https://www.x402.org/facilitator), depois que a transferência já foi confirmada on-chain (ou quando as auth entries expiram), o reenvio da mesma assinatura falha em /verify com invalid_exact_stellar_payload_simulation_failed: o gateway devolve 402 antes de chamar /settle e a offer segue pending no Postgres.",
-            "O que fazer quando a transferência já está confirmada no Horizon (/transactions/<hash>) e o crédito segue pending: mantenha .awall-pending.json, guarde o offerId e o hash transaction, NÃO pague nem assine uma nova offer e acione o operador para reconciliar o pagamento pendente no Postgres com a transação confirmada no Horizon. Só apague .awall-pending.json e volte a assinar se settlement_pending veio sem hash reconciliável (nenhum registro pendente é gravado; recibo de outra rede falha com unexpected_settle_error) ou após confirmar no Horizon que a conta não foi debitada.",
+            "Pare o loop imediatamente. agent.ts grava { apiKey, offerId, transaction, paymentSignature } em .awall-pending.json (permissão 0600, listado no .gitignore) em qualquer falha depois que o PAYMENT-SIGNATURE saiu do processo: settlement_pending com ou sem hash, outro 402, 5xx ou erro de rede. Enquanto o arquivo existir, agent.ts recusa assinar qualquer offer nova. Nenhuma mensagem de erro imprime a assinatura, a chave de API ou a exceção bruta: só texto fixo e valores validados (offerId e hash).",
+            "Ausência de hash, ou de registro pendente no banco do gateway, NÃO prova que nada foi debitado: o facilitator pode ter liquidado a transferência e a resposta ter se perdido. Por isso o arquivo é gravado mesmo sem hash e o bloqueio vale do mesmo jeito. Apagar o arquivo e rodar o agente de novo assina outra offer e pode debitar duas vezes.",
+            "GET /awall/offers/:offerId apenas consulta o estado gravado no banco (e reconcilia Pix via AbacatePay) — ele não liquida Stellar. O reenvio da mesma assinatura (resend.ts, na rota protegida com a mesma x-api-key, ou POST /awall/offers/:offerId/pay, sempre com fetch puro e sem wrapFetchWithPayment) passa por /verify e depois por /settle no gateway. resend.ts só apaga o arquivo quando a resposta traz PAYMENT-RESPONSE com success: true e um hash válido; 200 sem recibo, 402, 5xx e erro de rede mantêm o arquivo.",
+            "A promoção depende do facilitator: somente se ele aceitar o replay em /verify e retornar success: true em /settle com o mesmo tx_hash e a mesma offerId (offer pendente dentro do TTL de 15 minutos no Postgres e auth entries ainda válidas no ledger: currentLedger + ceil(maxTimeoutSeconds / ~5s)) o gateway executa promotePendingPayment e credita o pacote.",
+            "Com o facilitator público (https://www.x402.org/facilitator), depois que a transferência já foi confirmada on-chain (ou as auth entries expiraram), o reenvio da mesma assinatura falha em /verify com invalid_exact_stellar_payload_simulation_failed: o gateway devolve 402 antes de chamar /settle e a offer segue pending no Postgres. É um defeito conhecido do gateway, fora do escopo deste tutorial.",
+            "Se resend.ts não confirmar, com ou sem hash: mantenha .awall-pending.json, não assine nem pague de novo, compare o saldo XLM atual com o da etapa 3 (mesmo comando do Horizon), consulte o histórico da conta no stellar.expert e acione o operador com o offerId, o hash (se houver) e o endereço G... da carteira. Só o operador libera a saída: remova o arquivo ou pague de novo apenas depois que ele confirmar que a offer foi creditada ou que não há débito correspondente no histórico da carteira.",
             "No stream ao vivo do console, a tentativa pendente aparece como payment_refused com errorReason: \"settlement_pending\" (sem evento payment) até que o pagamento seja promovido ou reconciliado.",
           ],
           callout: {
             tone: "warn",
             title: "Resumo prático para o código do agente",
-            body: "Ao receber HTTP 402 com errorReason === \"settlement_pending\", grave .awall-pending.json (0600), bloqueie novas assinaturas enquanto o arquivo existir, confira o Horizon e rode resend.ts apenas se a tentativa ainda for reenviável; se o Horizon já confirmar o débito e o facilitator devolver invalid_exact_stellar_payload_simulation_failed (402), guarde offerId e hash, não pague de novo e acione o operador.",
+            body: "Depois de assinar, qualquer resposta que não seja sucesso confirmado (HTTP 402, 5xx, erro de rede, com ou sem hash) pode significar dinheiro debitado: agent.ts grava .awall-pending.json (0600) e bloqueia novas assinaturas, e resend.ts reenvia a mesma assinatura e só apaga o arquivo com recibo de sucesso. Se não confirmar, não pague de novo nem apague o arquivo por conta própria: confira saldo e histórico da carteira e acione o operador.",
           },
           blocks: [
             {
               title: "resend.ts — reenvia exatamente o mesmo PAYMENT-SIGNATURE sem assinar nova offer",
               lang: "ts",
-              note: "Usa fetch direto (sem wrapFetchWithPayment), preserva a mesma x-api-key e mantém .awall-pending.json se o gateway responder 402 (nunca registra a assinatura em log).",
+              note: "Usa fetch direto (sem wrapFetchWithPayment), preserva a mesma x-api-key, valida o formato dos campos antes de montar os headers, nunca imprime assinatura, chave ou exceção bruta e só apaga .awall-pending.json com PAYMENT-RESPONSE de sucesso (success: true e hash válido).",
               code: SNIPPET_TUTORIAL_RESEND_TS,
             },
             {
@@ -1413,26 +1426,27 @@ export const COPY: Record<Lang, Copy> = {
             "settlement_pending is non-terminal: the transaction may already be broadcast on Stellar and confirm in an upcoming ledger.",
           paragraphs: [
             "If the facilitator cannot confirm finality inside the synchronous /settle window, the gateway returns 402 with errorReason: \"settlement_pending\" and includes PAYMENT-RESPONSE carrying the transaction hash (when provided).",
-            "The gateway does not grant credits prematurely: it records the payment row with status \"pending\" in Postgres keyed by tx_hash only when the receipt matches the offer's network and transaction matches that network's reconcilable hash format (64 hex characters on Stellar), keeping the offer open.",
+            "The gateway does not grant credits prematurely: it records the payment row with status \"pending\" in Postgres keyed by tx_hash only when the receipt matches the offer's network and transaction matches that network's reconcilable hash format (64 hex characters on Stellar), keeping the offer open. When the receipt comes from another network or carries no reconcilable hash, the gateway refuses with unexpected_settle_error and stores no row — which does not mean nothing was debited.",
           ],
           bullets: [
-            "Stop the loop immediately, persist { apiKey, offerId, transaction, paymentSignature } in a restricted local file (in agent.ts, .awall-pending.json with mode 0600, ignored by .gitignore), and exit non-zero (1). Never log PAYMENT-SIGNATURE or the API key, and refuse to sign any new offer while .awall-pending.json exists — signing a second transaction while the first settles can pay two separate offers.",
-            "GET /awall/offers/:offerId only reads the stored offer state (and reconciles Pix via AbacatePay) — it does not settle Stellar. Resending the same signature (via resend.ts to the protected route with the same x-api-key, or to POST /awall/offers/:offerId/pay, using raw fetch without wrapFetchWithPayment) runs /verify and then /settle on the gateway.",
-            "Automatic promotion depends on facilitator behavior: only if the facilitator accepts the replay in /verify and returns success: true in /settle with the same tx_hash and offerId (while the offer is still pending within its 15-minute TTL in Postgres and the auth entries have not expired on-chain: currentLedger + ceil(maxTimeoutSeconds / ~5s)) does the gateway execute promotePendingPayment and grant the credit pack.",
-            "With the public facilitator (https://www.x402.org/facilitator), once the transfer is already confirmed on-chain (or its auth entries have expired), resending the same signature fails in /verify with invalid_exact_stellar_payload_simulation_failed: the gateway returns 402 before calling /settle, and the offer stays pending in Postgres.",
-            "What to do when the transfer is already confirmed on Horizon (/transactions/<hash>) and the credit remains pending: keep .awall-pending.json, preserve offerId and the transaction hash, do NOT pay or sign a new offer, and escalate to the operator to reconcile the pending payment in Postgres against the confirmed Horizon transaction. Only delete .awall-pending.json and allow signing again if settlement_pending arrived without a reconcilable hash (no pending row is stored; receipts from another network fail with unexpected_settle_error) or after confirming on Horizon that the account was not debited.",
+            "Stop the loop immediately. agent.ts saves { apiKey, offerId, transaction, paymentSignature } to .awall-pending.json (mode 0600, ignored by .gitignore) on any failure after the PAYMENT-SIGNATURE left the process: settlement_pending with or without a hash, any other 402, a 5xx, or a network error. While the file exists, agent.ts refuses to sign any new offer. No error message prints the signature, the API key, or the raw exception: only fixed text and validated values (offerId and hash).",
+            "A missing hash, or a missing pending row in the gateway database, does NOT prove nothing was debited: the facilitator may have settled the transfer while the response was lost. That is why the file is saved even without a hash and the block applies just the same. Deleting the file and running the agent again signs another offer and can debit twice.",
+            "GET /awall/offers/:offerId only reads the stored offer state (and reconciles Pix via AbacatePay) — it does not settle Stellar. Resending the same signature (resend.ts to the protected route with the same x-api-key, or POST /awall/offers/:offerId/pay, always with raw fetch and no wrapFetchWithPayment) runs /verify and then /settle on the gateway. resend.ts deletes the file only when the response carries a PAYMENT-RESPONSE with success: true and a valid hash; a 200 without a receipt, a 402, a 5xx, or a network error keeps the file.",
+            "Promotion depends on the facilitator: only if it accepts the replay in /verify and returns success: true in /settle with the same tx_hash and offerId (offer still pending within its 15-minute TTL in Postgres and auth entries not yet expired on-chain: currentLedger + ceil(maxTimeoutSeconds / ~5s)) does the gateway execute promotePendingPayment and grant the credit pack.",
+            "With the public facilitator (https://www.x402.org/facilitator), once the transfer is already confirmed on-chain (or the auth entries have expired), resending the same signature fails in /verify with invalid_exact_stellar_payload_simulation_failed: the gateway returns 402 before calling /settle, and the offer stays pending in Postgres. This is a known gateway defect, out of scope for this tutorial.",
+            "If resend.ts does not confirm, with or without a hash: keep .awall-pending.json, do not sign or pay again, compare the current XLM balance with the one from step 3 (same Horizon command), check the account history on stellar.expert, and contact the operator with the offerId, the hash (if any), and the wallet's G... address. Only the operator clears the way out: delete the file or pay again only after the operator confirms the offer was credited or that the wallet history shows no matching debit.",
             "In the console live stream, the pending attempt appears as payment_refused with errorReason: \"settlement_pending\" (no payment event emitted) until it is promoted or reconciled.",
           ],
           callout: {
             tone: "warn",
             title: "Practical rule for your agent loop",
-            body: "When you see HTTP 402 with errorReason === \"settlement_pending\", save .awall-pending.json (0600), block new signatures while the file exists, check Horizon, and run resend.ts only while the attempt can still settle; if Horizon already shows the debit and the facilitator returns invalid_exact_stellar_payload_simulation_failed (402), keep offerId and hash, do not pay again, and contact the operator.",
+            body: "Once you have signed, any response other than a confirmed success (HTTP 402, 5xx, network error, with or without a hash) may mean money was debited: agent.ts saves .awall-pending.json (0600) and blocks new signatures, and resend.ts resends the same signature and deletes the file only on a success receipt. If it does not confirm, do not pay again or delete the file on your own: check the wallet balance and history and contact the operator.",
           },
           blocks: [
             {
               title: "resend.ts — resends the exact same PAYMENT-SIGNATURE without signing a new offer",
               lang: "ts",
-              note: "Uses raw fetch (never wrapFetchWithPayment), reuses the stored x-api-key, and keeps .awall-pending.json on 402 (never logs the signature).",
+              note: "Uses raw fetch (never wrapFetchWithPayment), reuses the stored x-api-key, validates every field's format before building headers, never prints the signature, the key, or a raw exception, and deletes .awall-pending.json only on a success PAYMENT-RESPONSE (success: true and a valid hash).",
               code: SNIPPET_TUTORIAL_RESEND_TS,
             },
             {
