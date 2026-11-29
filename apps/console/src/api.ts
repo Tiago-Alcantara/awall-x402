@@ -151,6 +151,7 @@ export type LiveEvent = {
   credits?: number;
   originStatus?: number | null;
   latencyMs?: number;
+  quotaScope?: string;
   rail?: string;
   amount?: string;
   asset?: string;

@@ -27,9 +27,18 @@ import {
   walletGenerationErrorMessage,
   type StoredPublicWallet,
 } from "./wallet";
+import { Flow } from "./FlowView";
+import {
+  applyLiveEvent,
+  defaultAssetDirectory,
+  extendAssetDirectory,
+  type AssetDirectory,
+  type FlowTrail,
+} from "./flow";
 
 const TABS = [
   ["live", "Ao vivo"],
+  ["flow", "Fluxo"],
   ["requests", "Requisições"],
   ["revenue", "Receita"],
   ["identities", "Identidades"],
@@ -83,6 +92,7 @@ export function App() {
   }, []);
 
   const checkout = location.tab === "pay" && location.offerId !== undefined;
+  const stream = useLiveStream(!checkout && user !== null && user !== undefined && location.tab !== "login");
 
   useEffect(() => {
     // The checkout is public and has no session to ask about.
@@ -188,7 +198,16 @@ export function App() {
         </div>
       </header>
       <main className="main">
-        {location.tab === "live" && <Live />}
+        {location.tab === "live" && <Live rows={stream.rows} error={stream.error} />}
+        {location.tab === "flow" && (
+          <Flow
+            trails={stream.trails}
+            error={stream.error}
+            assets={stream.assets}
+            onClear={stream.clearTrails}
+            onNavigateIdentity={(identityId) => go(`/identities/${encodeURIComponent(identityId)}`)}
+          />
+        )}
         {location.tab === "requests" && <Requests />}
         {location.tab === "revenue" && <Revenue />}
         {location.tab === "identities" && <Identities />}
@@ -339,20 +358,50 @@ function StatusPill({ value }: { value: string }) {
   );
 }
 
-function Live() {
+function useLiveStream(enabled: boolean) {
   const [rows, setRows] = useState<LiveEvent[]>([]);
-  const [decision, setDecision] = useState("");
-  const [identity, setIdentity] = useState("");
+  const [trails, setTrails] = useState<FlowTrail[]>([]);
+  const [assets, setAssets] = useState<AssetDirectory>(defaultAssetDirectory);
   const [error, setError] = useState("");
+  const assetsRef = useRef(assets);
+  const fetchingAssetsRef = useRef(false);
+  assetsRef.current = assets;
 
   useEffect(() => {
+    if (!enabled) {
+      setRows([]);
+      setTrails([]);
+      setError("");
+      return;
+    }
+
     let stopped = false;
     let source: EventSource | null = null;
     let retry = 0;
 
+    const resolveCustomAsset = (asset: string) => {
+      if (assetsRef.current[asset]?.network || fetchingAssetsRef.current) return;
+      fetchingAssetsRef.current = true;
+      void admin("/awall/payments")
+        .then((response) => (response.ok ? response.json() : null))
+        .then((body: { offers?: Record<string, unknown>[] } | null) => {
+          if (!stopped && body?.offers) {
+            setAssets((current) => extendAssetDirectory(current, body.offers ?? []));
+          }
+        })
+        .catch(() => {})
+        .finally(() => {
+          fetchingAssetsRef.current = false;
+        });
+    };
+
     const onEvent = (event: MessageEvent) => {
       const parsed = JSON.parse(event.data) as LiveEvent;
       setRows((current) => [parsed, ...current].slice(0, 80));
+      setTrails((current) => applyLiveEvent(current, parsed));
+      if (parsed.type === "payment" && parsed.rail === "exact" && parsed.asset) {
+        resolveCustomAsset(parsed.asset);
+      }
     };
 
     /**
@@ -388,7 +437,16 @@ function Live() {
       window.clearTimeout(retry);
       source?.close();
     };
-  }, []);
+  }, [enabled]);
+
+  const clearTrails = useCallback(() => setTrails([]), []);
+
+  return { rows, trails, assets, error, clearTrails };
+}
+
+function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
+  const [decision, setDecision] = useState("");
+  const [identity, setIdentity] = useState("");
 
   const visible = rows.filter((row) => {
     if (decision && row.decision !== decision) return false;

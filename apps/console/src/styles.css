@@ -482,6 +482,7 @@ tbody tr:last-child td {
 }
 
 .pill.allow_free,
+.pill.allow_credit,
 .pill.paid,
 .pill.settled,
 .pill.good {
@@ -496,6 +497,7 @@ tbody tr:last-child td {
 }
 
 .pill.refunded,
+.pill.payment_refused,
 .pill.expired,
 .pill.failed,
 .pill.bad {
@@ -919,6 +921,135 @@ button.copy:disabled {
 
 .wallet-link {
   text-decoration: none;
+}
+
+/* -------------------------------------------------------------- flow -- */
+
+.flow-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.flow-trail {
+  padding: 18px 20px;
+}
+
+.flow-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.flow-head-id,
+.flow-head-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-route {
+  color: var(--text);
+}
+
+.flow-track {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.flow-arrow {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px;
+  font-family: var(--mono);
+  font-size: 16px;
+  color: var(--text-3);
+}
+
+.flow-step {
+  --step-tone: var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 170px;
+  max-width: 260px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in oklab, var(--step-tone) 42%, var(--line));
+  background: rgba(5, 6, 9, 0.55);
+}
+
+.flow-step.tone-free,
+.flow-step.tone-good {
+  --step-tone: var(--good);
+}
+
+.flow-step.tone-wait {
+  --step-tone: var(--wait);
+}
+
+.flow-step.tone-bad {
+  --step-tone: var(--bad);
+}
+
+.flow-step.tone-stellar {
+  --step-tone: var(--stellar);
+}
+
+.flow-step.tone-pix {
+  --step-tone: var(--pix);
+}
+
+.flow-step.tone-dashed {
+  border-style: dashed;
+  background: rgba(5, 6, 9, 0.25);
+}
+
+.flow-step-kicker {
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.flow-step strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-pure);
+}
+
+.flow-rail-line {
+  margin: 2px 0;
+}
+
+.flow-meta {
+  font-size: 12px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.flow-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--stellar);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--stellar) 45%, transparent);
+}
+
+.flow-link:hover {
+  color: var(--text-pure);
 }
 
 /* -------------------------------------------------------- responsive -- */

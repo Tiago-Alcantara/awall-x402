@@ -140,6 +140,28 @@ demonstração. Cada evento traz `requestId`, e `offerId` quando a tentativa cri
 ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
 pagamento que o liberou e à requisição que voltou 200.
 
+### Fluxo
+
+Ciclo de vida desenhado ao vivo, alimentado pela mesma conexão SSE da aba Ao
+vivo, agrupando tentativas por `requestId` e unindo a criação da offer, o
+pagamento e a retentativa atendida por `offerId`:
+
+- **Cota livre (`allow_free`)**: aparece como trilha curta (tentativa → decisão →
+  origin), sem etapa de pagamento.
+- **Saldo agregado (`allow_credit` sem `offerId`)**: mostra o débito na
+  identidade sem atribuir o consumo a uma offer específica.
+- **Ciclo x402 (`402` → liquidação → `200`)**: liga o `payment_required` que
+  criou a offer, o evento `payment` (com trilho `exact` + ativo observado em
+  USDC/XLM e hash da rede da offer com link para o `stellar.expert` apenas em
+  `exact`, ou `pix` com `pix:<chargeId>` validado sem link externo; valores
+  formatados por inteiro/centavos sem float) e a retentativa que a liberou. Duas
+  offers da mesma identidade ficam separadas pelo `offerId`, e webhook e polling
+  da mesma cobrança Pix não duplicam a liquidação na trilha.
+- **Estados de falha**: tentativas `payment_refused` exibem o `errorReason`
+  (destacando `settlement_pending` como pendência de liquidação), e falhas da
+  origin (`5xx` ou inalcançável) mostram a etapa de estorno (`refunded`).
+- **Sem dados inventados**: campos ausentes permanecem vazios, nunca zerados.
+
 ### Requisições
 
 A mesma informação em janela histórica, agregada por hora: volume, taxa de 402,
