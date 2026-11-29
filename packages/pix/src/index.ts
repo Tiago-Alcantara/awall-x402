@@ -5,10 +5,12 @@ export {
   MIN_MAX_TIMEOUT_SECONDS,
   PIX_ASSET,
   PIX_ASSET_TRANSFER_METHOD,
+  PIX_CHARGE_ID_PATTERN,
   PIX_NETWORK,
   PIX_PAYMENT_FLOW,
   PIX_PAY_TO,
   PIX_SCHEME,
+  isPixChargeId,
 } from "./constants.js";
 export { isTerminalPixError, type PixErrorCode } from "./errors.js";
 export { err, ok, type Result } from "./result.js";

@@ -209,7 +209,7 @@ describe("live event correlation", () => {
           return json({
             success: true,
             data: {
-              id: "pix_race",
+              id: "pix_char_race",
               amount: 290,
               status: "PENDING",
               brCode: "000201",
@@ -218,7 +218,7 @@ describe("live event correlation", () => {
             },
           });
         }
-        return json({ success: true, data: { id: "pix_race", status: "PAID", expiresAt: null } });
+        return json({ success: true, data: { id: "pix_char_race", status: "PAID", expiresAt: null } });
       },
     });
     const { bus, events } = tap();
@@ -231,7 +231,7 @@ describe("live event correlation", () => {
       event: "transparent.completed",
       apiVersion: 2,
       devMode: true,
-      data: { transparent: { id: "pix_race" } },
+      data: { transparent: { id: "pix_char_race" } },
     });
     const webhook = () =>
       app.request("/awall/webhooks/abacatepay?webhookSecret=whsec_test", {
@@ -258,8 +258,85 @@ describe("live event correlation", () => {
       asset: "BRL",
       amount: "290",
       creditedCredits: 10000,
-      transaction: "pix:pix_race",
+      transaction: "pix:pix_char_race",
     });
+  });
+
+  it("never credits nor publishes a Pix charge id outside the provider's format", async () => {
+    const db = await createTestDb();
+    const MARKER = "MARKER-PII.fulano@example.com";
+    let provider = 0;
+    const pix = new AbacatePayClient({
+      apiKey: "key",
+      baseUrl: "http://pix.test",
+      fetch: async (url) => {
+        provider += 1;
+        // The provider answers with personal data where the charge id goes,
+        // on creation and on confirmation alike.
+        if (String(url).includes("/create")) {
+          return json({
+            success: true,
+            data: {
+              id: MARKER,
+              amount: 290,
+              status: "PENDING",
+              brCode: "000201",
+              expiresAt: "2026-12-01T00:00:00.000Z",
+              devMode: true,
+            },
+          });
+        }
+        return json({ success: true, data: { id: MARKER, status: "PAID", expiresAt: null } });
+      },
+    });
+    const { bus, events } = tap();
+    const app = createApp(config, policy, { db, bus, pix });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { offerId, identityId } = await exhaust(app, "pix-pii");
+
+    // The charge was refused at creation: the offer keeps no provider id.
+    expect((await getOffer(db, offerId))?.pixChargeId ?? null).not.toBe(MARKER);
+
+    const webhook = await app.request("/awall/webhooks/abacatepay?webhookSecret=whsec_test", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        id: "log_1",
+        event: "transparent.completed",
+        apiVersion: 2,
+        devMode: true,
+        data: { transparent: { id: MARKER } },
+      }),
+    });
+    expect(webhook.status).toBe(202);
+
+    // An offer stored before the check, carrying the bad id, is not credited
+    // by the poll either: `pix:<chargeId>` would be the idempotency key.
+    const legacy = await createOffer(db, {
+      identityId,
+      packCredits: 10000,
+      priceUsdcAtomic: "5000000",
+      priceXlmAtomic: "50000000",
+      priceBrlCents: 290,
+      multiplier: 1,
+      network: "stellar:testnet",
+      asset: ASSET,
+      xlmAsset: XLM,
+      payTo: config.payTo,
+      rails: ["pix"],
+      pixChargeId: MARKER,
+      pixBrCode: "000201",
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    const before = provider;
+    const poll = await app.request(`/awall/offers/${legacy.id}`);
+    expect(poll.status).toBe(202);
+    expect(provider).toBe(before);
+
+    expect(await getBalance(db, identityId)).toBe(0n);
+    expect(await listPayments(db)).toHaveLength(0);
+    expect(payments(events)).toHaveLength(0);
+    expect(JSON.stringify(events)).not.toContain(MARKER);
   });
 
   it("leaves offerId out of a debit that names no offer", async () => {

@@ -394,11 +394,25 @@ rota tem match e `defaults.unmatched` decide `free` ou `charge`, o campo sai
 com o rótulo fixo `"(unmatched)"`: o caminho recebido pode carregar parâmetros
 e dado pessoal, e nunca é publicado no feed nem gravado em `usage_events`.
 
-`transaction`, no evento `payment`, é sempre um hash validado no formato da
-rede declarada — hex de 64 caracteres na Stellar. Um recibo de sucesso cujo
-`transaction` não é reconciliável não é resposta de protocolo: o gateway trata
-como corpo malformado do facilitator, recusa com `unexpected_settle_error`,
-não credita e não grava linha de pagamento.
+`transaction`, no evento `payment`, é a chave de idempotência do pagamento
+(regra 4 do `AGENTS.md`), e o formato depende de `rail`. Nos dois trilhos o
+valor foi validado antes do crédito; texto livre de facilitador ou de provedor
+nunca chega ao feed:
+
+| `rail` | `transaction` | Validação antes de creditar |
+| --- | --- | --- |
+| `exact` | hash da transação, hex de 64 caracteres na Stellar | a rede do recibo é a rede da offer, e o hash segue o formato dessa rede |
+| `pix` | `pix:<chargeId>` | `chargeId` segue o formato da AbacatePay (`pix_char_` + 1 a 64 letras e dígitos) e a consulta de status ao provedor responde pelo mesmo id |
+
+Um recibo `exact` de sucesso cujo `transaction` não é reconciliável, ou cuja
+`network` difere da rede da offer (um hash EVM em `eip155:1` para uma offer em
+`stellar:testnet`, por exemplo), não é resposta de protocolo: o gateway trata
+como corpo malformado do facilitator, recusa com `unexpected_settle_error`, não
+credita e não grava linha de pagamento. No Pix, um id fora do formato devolvido
+na criação deixa a offer sem cobrança; num webhook, a entrega é ignorada
+(`202`); numa offer já gravada com id inválido, o poll não consulta o provedor
+nem credita. Sem identificador confiável não existe chave de idempotência, e
+sem ela não há crédito.
 
 Correlação:
 

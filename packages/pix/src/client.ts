@@ -2,6 +2,7 @@ import {
   ABACATEPAY_BASE_URL,
   MIN_AMOUNT_CENTS,
   MIN_MAX_TIMEOUT_SECONDS,
+  isPixChargeId,
 } from "./constants.js";
 import { err, ok, type Result } from "./result.js";
 import { CHARGE_STATUSES, type ChargeStatus, type PixCharge, type PixChargeStatus } from "./types.js";
@@ -116,6 +117,9 @@ export class AbacatePayClient {
     if (chargeId.length === 0) {
       return err({ kind: "invalid_request", message: "chargeId is empty" });
     }
+    if (!isPixChargeId(chargeId)) {
+      return err({ kind: "invalid_request", message: "chargeId is not a provider charge id" });
+    }
 
     const path = `/transparents/check?id=${encodeURIComponent(chargeId)}`;
     const response = await this.#request("GET", path);
@@ -223,6 +227,11 @@ function parseCharge(data: unknown): Result<PixCharge, AbacatePayError> {
   if (typeof chargeId !== "string" || chargeId.length === 0) {
     return err({ kind: "invalid_response", message: "charge payload has no id" });
   }
+  if (!isPixChargeId(chargeId)) {
+    // The id is the payment's idempotency key and reaches the live feed: a
+    // value outside the provider's format cannot be trusted with either.
+    return err({ kind: "invalid_response", message: "charge id is not a provider charge id" });
+  }
   if (typeof amount !== "number" || !Number.isInteger(amount)) {
     return err({ kind: "invalid_response", message: "charge amount is not an integer" });
   }
@@ -257,6 +266,9 @@ function parseChargeStatus(data: unknown): Result<PixChargeStatus, AbacatePayErr
   const status = data["status"];
   if (typeof chargeId !== "string" || chargeId.length === 0) {
     return err({ kind: "invalid_response", message: "status payload has no id" });
+  }
+  if (!isPixChargeId(chargeId)) {
+    return err({ kind: "invalid_response", message: "status id is not a provider charge id" });
   }
   if (!isChargeStatus(status)) {
     return err({ kind: "invalid_response", message: "charge status is not a known status" });

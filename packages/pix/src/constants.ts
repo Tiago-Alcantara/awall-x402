@@ -18,5 +18,18 @@ export const DEFAULT_MAX_TIMEOUT_SECONDS = 900;
 /** AbacatePay rejects charges below R$ 1,00. */
 export const MIN_AMOUNT_CENTS = 100n;
 
+/**
+ * Shape of an AbacatePay v2 charge id: `pix_char_` followed by letters and
+ * digits. The id becomes the payment's idempotency key (`pix:<chargeId>`) and
+ * is published on the live feed, so anything else the provider might return —
+ * free text, an e-mail, a document number — is refused rather than trusted.
+ */
+export const PIX_CHARGE_ID_PATTERN = /^pix_char_[A-Za-z0-9]{1,64}$/;
+
+/** Whether `value` has the shape of an AbacatePay charge id. */
+export function isPixChargeId(value: unknown): value is string {
+  return typeof value === "string" && PIX_CHARGE_ID_PATTERN.test(value);
+}
+
 /** Documented AbacatePay v2 base URL. */
 export const ABACATEPAY_BASE_URL = "https://api.abacatepay.com/v2";

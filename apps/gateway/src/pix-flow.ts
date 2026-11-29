@@ -11,6 +11,7 @@ import {
 import {
   MIN_AMOUNT_CENTS,
   confirmPaid,
+  isPixChargeId,
   verifyWebhook,
   type AbacatePayClient,
 } from "@awall/pix";
@@ -104,6 +105,13 @@ export async function creditPixCharge(
   chargeId: string,
   onCredited?: (paid: PixPaidNotice) => void,
 ): Promise<PixCredit> {
+  // `pix:<chargeId>` is the payment's idempotency key and the `transaction`
+  // the live feed publishes. An id outside the provider's format is not one
+  // the client accepted at creation, so nothing is confirmed or credited on it.
+  if (!isPixChargeId(chargeId)) {
+    log({ msg: "pix charge id rejected" });
+    return { ok: false, status: 422, error: "invalid_pix_charge_id" };
+  }
   const confirmed = await confirmPaid(pix, chargeId);
   if (!confirmed.ok) {
     log({ msg: "pix confirm failed", chargeId, kind: confirmed.error.kind });
