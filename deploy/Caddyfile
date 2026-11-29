@@ -27,7 +27,14 @@
 	# The technical documentation is its own app (apps/landing), embedded in
 	# the console bundle under /documentacao/ at build time. The bare
 	# directory name redirects to the slash form, the redirect the vite
-	# plugin applies in development.
+	# plugin applies in development. `redir` writes the Location from a
+	# literal target, so the query does not follow the request on its own:
+	# the case that carries one is matched separately and re-appended.
+	@documentacaoWithQuery {
+		path /documentacao
+		vars_regexp query {http.request.uri.query} .+
+	}
+	redir @documentacaoWithQuery /documentacao/?{query}
 	redir /documentacao /documentacao/
 	handle /documentacao* {
 		try_files {path} {path}/ /index.html
