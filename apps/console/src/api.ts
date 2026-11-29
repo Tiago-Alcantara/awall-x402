@@ -183,3 +183,95 @@ export type PageInfo = {
   hasMore: boolean;
   nextOffset: number | null;
 };
+
+/** One-time response from `POST /awall/playground/wallet`. */
+export type PlaygroundWallet = {
+  network: string;
+  address: string;
+  secret: string;
+  xlm: string;
+};
+
+export type CreatePlaygroundWalletResult =
+  | { ok: true; wallet: PlaygroundWallet }
+  | {
+      ok: false;
+      kind:
+        | "not_testnet"
+        | "funding_unavailable"
+        | "funding_unconfirmed"
+        | "rate_limited"
+        | "unauthorized"
+        | "network_error"
+        | "unexpected";
+      status?: number;
+      retryAfterSeconds?: number;
+    };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Generate and fund a testnet wallet through the gateway playground endpoint.
+ *
+ * The secret in the response must stay strictly in memory and never be written
+ * to browser storage or a URL.
+ */
+export async function createPlaygroundWallet(): Promise<CreatePlaygroundWalletResult> {
+  let response: Response;
+  try {
+    response = await admin("/awall/playground/wallet", { method: "POST" });
+  } catch {
+    return { ok: false, kind: "network_error" };
+  }
+
+  const parsed: unknown = await response.json().catch(() => null);
+  const body = isRecord(parsed) ? parsed : {};
+  const error = typeof body["error"] === "string" ? body["error"] : "";
+
+  if (!response.ok) {
+    if (error === "not_testnet" || response.status === 409) {
+      return { ok: false, kind: "not_testnet", status: response.status };
+    }
+    if (error === "rate_limited" || response.status === 429) {
+      const rawRetry = response.headers.get("Retry-After");
+      const retry = rawRetry ? Number(rawRetry) : NaN;
+      return {
+        ok: false,
+        kind: "rate_limited",
+        status: response.status,
+        retryAfterSeconds: Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined,
+      };
+    }
+    if (error === "funding_unavailable" || response.status === 503) {
+      return { ok: false, kind: "funding_unavailable", status: response.status };
+    }
+    if (error === "funding_unconfirmed" || response.status === 502) {
+      return { ok: false, kind: "funding_unconfirmed", status: response.status };
+    }
+    if (response.status === 401) {
+      return { ok: false, kind: "unauthorized", status: response.status };
+    }
+    return { ok: false, kind: "unexpected", status: response.status };
+  }
+
+  if (
+    typeof body["network"] === "string" &&
+    typeof body["address"] === "string" &&
+    typeof body["secret"] === "string" &&
+    typeof body["xlm"] === "string"
+  ) {
+    return {
+      ok: true,
+      wallet: {
+        network: body["network"],
+        address: body["address"],
+        secret: body["secret"],
+        xlm: body["xlm"],
+      },
+    };
+  }
+
+  return { ok: false, kind: "unexpected", status: response.status };
+}

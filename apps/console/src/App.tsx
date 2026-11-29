@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import {
   admin,
+  createPlaygroundWallet,
   demoCredentials,
   gatewayUrl,
   login as signIn,
@@ -15,6 +16,17 @@ import {
   type LiveEvent,
   type PageInfo,
 } from "./api";
+import {
+  balanceLookupErrorMessage,
+  browserLocalStorage,
+  clearPublicWallet,
+  fetchTestnetXlmBalance,
+  loadPublicWallet,
+  savePublicWallet,
+  stellarExpertAccountUrl,
+  walletGenerationErrorMessage,
+  type StoredPublicWallet,
+} from "./wallet";
 
 const TABS = [
   ["live", "Ao vivo"],
@@ -23,6 +35,7 @@ const TABS = [
   ["identities", "Identidades"],
   ["payments", "Pagamentos"],
   ["policy", "Política"],
+  ["wallet", "Carteira"],
   ["health", "Saúde"],
 ] as const;
 
@@ -178,6 +191,7 @@ export function App() {
         {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
         {location.tab === "payments" && <Payments />}
         {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
+        {location.tab === "wallet" && <Wallet />}
         {location.tab === "health" && <Health />}
       </main>
     </div>
@@ -870,6 +884,299 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
             </div>
           )}
         </>
+      )}
+    </section>
+  );
+}
+
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  });
+}
+
+function Wallet() {
+  const [wallet, setWallet] = useState<StoredPublicWallet | null>(() =>
+    loadPublicWallet(browserLocalStorage()),
+  );
+  // Kept strictly in component memory so reload or tab switch wipes it.
+  const [secret, setSecret] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [notTestnet, setNotTestnet] = useState(false);
+
+  const [balanceStatus, setBalanceStatus] = useState<"idle" | "loading" | "confirmed" | "error">(
+    "idle",
+  );
+  const [confirmedXlm, setConfirmedXlm] = useState<string | null>(null);
+  const [lastCheckedAt, setLastCheckedAt] = useState<string>("");
+  const [balanceError, setBalanceError] = useState("");
+  const activeAddressRef = useRef<string | null>(wallet?.address ?? null);
+
+  const applyBalanceLookup = useCallback(
+    (target: StoredPublicWallet, result: Awaited<ReturnType<typeof fetchTestnetXlmBalance>>): void => {
+      if (!result.ok) {
+        setBalanceStatus("error");
+        setBalanceError(balanceLookupErrorMessage(result));
+        return;
+      }
+      const updated: StoredPublicWallet = {
+        ...target,
+        lastKnownXlm: result.xlm,
+        lastCheckedAt: result.checkedAt,
+      };
+      savePublicWallet(browserLocalStorage(), updated);
+      setWallet(updated);
+      setConfirmedXlm(result.xlm);
+      setLastCheckedAt(result.checkedAt);
+      setBalanceStatus("confirmed");
+    },
+    [],
+  );
+
+  const refreshBalance = useCallback(
+    async (target: StoredPublicWallet): Promise<void> => {
+      activeAddressRef.current = target.address;
+      setBalanceStatus("loading");
+      setBalanceError("");
+      const result = await fetchTestnetXlmBalance(target.address);
+      if (activeAddressRef.current !== target.address) return;
+      applyBalanceLookup(target, result);
+    },
+    [applyBalanceLookup],
+  );
+
+  // On mount with a recovered public wallet (without re-showing any secret),
+  // ask Horizon for the live XLM balance while keeping the saved reading labeled.
+  useEffect(() => {
+    const recovered = loadPublicWallet(browserLocalStorage());
+    if (!recovered) return;
+    let cancelled = false;
+    activeAddressRef.current = recovered.address;
+    setBalanceStatus("loading");
+    setBalanceError("");
+    void fetchTestnetXlmBalance(recovered.address).then((result) => {
+      if (cancelled || activeAddressRef.current !== recovered.address) return;
+      applyBalanceLookup(recovered, result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [applyBalanceLookup]);
+
+  async function generateWallet(): Promise<void> {
+    setCreating(true);
+    setCreateError("");
+    const result = await createPlaygroundWallet();
+    setCreating(false);
+
+    if (!result.ok) {
+      if (result.kind === "not_testnet") setNotTestnet(true);
+      setCreateError(walletGenerationErrorMessage(result));
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const publicRecord: StoredPublicWallet = {
+      network: result.wallet.network,
+      address: result.wallet.address,
+      lastKnownXlm: result.wallet.xlm,
+      lastCheckedAt: now,
+      createdAt: now,
+    };
+    activeAddressRef.current = publicRecord.address;
+    savePublicWallet(browserLocalStorage(), publicRecord);
+    setWallet(publicRecord);
+    setSecret(result.wallet.secret);
+    setConfirmedXlm(result.wallet.xlm);
+    setLastCheckedAt(now);
+    setBalanceStatus("confirmed");
+    setBalanceError("");
+  }
+
+  function forgetWallet(): void {
+    activeAddressRef.current = null;
+    clearPublicWallet(browserLocalStorage());
+    setWallet(null);
+    setSecret(null);
+    setConfirmedXlm(null);
+    setLastCheckedAt("");
+    setBalanceStatus("idle");
+    setBalanceError("");
+  }
+
+  return (
+    <section>
+      <h1>
+        Carteira de testnet
+        {notTestnet ? (
+          <span className="pill bad">
+            <span className="pill-dot" />
+            FORA DA TESTNET
+          </span>
+        ) : (
+          <span className="pill stellar">
+            <span className="pill-dot" />
+            STELLAR TESTNET · XLM
+          </span>
+        )}
+      </h1>
+      <p className="lede">
+        Gere uma carteira Stellar de testnet já financiada pelo Friendbot para testar pagamentos em
+        XLM no agente M2M contra o playground.
+      </p>
+
+      {!notTestnet && (
+        <div className="wallet-toolbar">
+          <button
+            type="button"
+            className="primary"
+            disabled={creating}
+            onClick={() => void generateWallet()}
+          >
+            {creating
+              ? "Gerando e financiando na testnet…"
+              : wallet
+                ? "Gerar nova carteira de testnet"
+                : "Gerar carteira de testnet"}
+          </button>
+        </div>
+      )}
+
+      {createError && (
+        <div className="banner bad" role="alert" style={{ marginTop: 16 }}>
+          <div>
+            <strong>Não foi possível gerar a carteira.</strong>
+            <div style={{ marginTop: 4 }}>{createError}</div>
+          </div>
+        </div>
+      )}
+
+      {secret !== null && (
+        <div
+          className="panel wallet-secret-panel"
+          role="region"
+          aria-label="Chave secreta exibida uma única vez"
+        >
+          <div className="wallet-secret-header">
+            <span className="pill wait">
+              <span className="pill-dot" />
+              EXIBIDA UMA ÚNICA VEZ · SOMENTE TESTNET
+            </span>
+            <button type="button" className="row-link" onClick={() => setSecret(null)}>
+              Ocultar chave
+            </button>
+          </div>
+          <p className="wallet-secret-warning">
+            Copie e guarde esta chave secreta agora. Ela <strong>não será mostrada novamente</strong>{" "}
+            depois que você sair ou recarregar esta página, e serve <strong>apenas para a testnet Stellar</strong>{" "}
+            (nunca envie fundos reais).
+          </p>
+          <div className="wallet-code-box mono">{secret}</div>
+          <div className="wallet-secret-actions">
+            <CopyButton text={secret} label="Copiar chave secreta" />
+          </div>
+          <p className="hint" style={{ marginTop: 12 }}>
+            Use o valor copiado em <span className="mono">STELLAR_SECRET</span> ao executar o{" "}
+            <span className="mono">@awall/agent-m2m</span> para liquidar pagamentos em XLM na testnet.
+          </p>
+        </div>
+      )}
+
+      {wallet && secret === null && (
+        <p className="banner" style={{ marginTop: 18 }}>
+          Endereço público recuperado neste navegador. A chave secreta é exibida apenas uma vez na
+          criação e não reaparece após recarregar.
+        </p>
+      )}
+
+      {wallet && (
+        <>
+          <div className="cards">
+            <article className="card">
+              {balanceStatus === "confirmed" && confirmedXlm !== null ? (
+                <>
+                  <span>Saldo XLM confirmado</span>
+                  <strong style={{ color: "var(--good)" }}>{confirmedXlm} XLM</strong>
+                  <p className="hint">
+                    Confirmado na rede · {formatDateTime(lastCheckedAt || wallet.lastCheckedAt)}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <span>Saldo XLM · Última leitura</span>
+                  <strong>{wallet.lastKnownXlm} XLM</strong>
+                  <p className="hint">
+                    {balanceStatus === "loading"
+                      ? "Consultando saldo atual no Horizon da testnet…"
+                      : `Última leitura salva em ${formatDateTime(wallet.lastCheckedAt)}`}
+                  </p>
+                </>
+              )}
+            </article>
+            <article className="card">
+              <span>Rede</span>
+              <strong style={{ color: "var(--stellar)", fontSize: 24 }}>{wallet.network}</strong>
+              <p className="hint">Conta pronta para pagar em XLM no playground.</p>
+            </article>
+          </div>
+
+          {balanceStatus === "error" && balanceError && (
+            <div className="banner bad" role="alert">
+              <div style={{ flex: 1 }}>
+                <strong>Falha ao consultar saldo no Horizon</strong>
+                <div style={{ marginTop: 4 }}>{balanceError}</div>
+              </div>
+              <button
+                type="button"
+                className="ghost"
+                onClick={() => void refreshBalance(wallet)}
+              >
+                Consultar saldo novamente
+              </button>
+            </div>
+          )}
+
+          <div className="panel">
+            <div className="wallet-field-label">Endereço público da carteira</div>
+            <div className="wallet-code-box mono">{wallet.address}</div>
+            <div className="wallet-actions">
+              <CopyButton text={wallet.address} label="Copiar endereço público" />
+              <button
+                type="button"
+                className="ghost"
+                disabled={balanceStatus === "loading"}
+                onClick={() => void refreshBalance(wallet)}
+              >
+                {balanceStatus === "loading" ? "Consultando saldo…" : "Consultar saldo novamente"}
+              </button>
+              <a
+                className="ghost wallet-link"
+                href={stellarExpertAccountUrl(wallet.network, wallet.address)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Ver conta no stellar.expert ↗
+              </a>
+              <button type="button" className="row-link" onClick={forgetWallet}>
+                Limpar endereço salvo
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {!wallet && !notTestnet && !createError && (
+        <div className="panel empty" style={{ marginTop: 18 }}>
+          Nenhuma carteira gerada neste navegador ainda. Clique em{" "}
+          <strong>Gerar carteira de testnet</strong> para criar e financiar uma conta XLM.
+        </div>
       )}
     </section>
   );
