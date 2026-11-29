@@ -237,6 +237,19 @@ Se a liquidação falhar, a resposta é outro 402 com `PAYMENT-RESPONSE` carrega
 a transação pode confirmar depois, e o gateway reconcilia pelo hash em vez de
 assumir falha.
 
+A reconciliação **não** passa pelo facilitator de novo. Reenviar a mesma
+`PAYMENT-SIGNATURE` falha em `/verify`: a simulação rejeita as auth entries que
+a transação já consumiu on-chain (`invalid_exact_stellar_payload_simulation_failed`).
+A fonte da verdade é a Horizon: o gateway lê `GET /transactions/{hash}`, e uma
+transação confirmada que contenha um `transfer` batendo contrato, destino e
+valor gravados na linha `pending` da tabela `payments` promove o pagamento pelo
+mesmo caminho de `promotePendingPayment` — a chave de idempotência continua
+sendo o `tx_hash`, então a confirmação credita uma vez só. Uma transação que a
+rede registra como falha é terminal e a linha vira `failed`; um hash que a
+Horizon ainda não viu não decide nada e a resposta segue o fluxo normal de
+`/verify`. O mesmo check roda no `GET /awall/offers/:id`, que é o caminho de
+polling que o agente já usa para o Pix.
+
 A offer precisa pertencer à identidade que manda o `PAYMENT-SIGNATURE`. Pagar a
 offer de outra identidade creditaria o pacote para ela e deixaria esta
 requisição sem crédito, então o gateway recusa com `error:

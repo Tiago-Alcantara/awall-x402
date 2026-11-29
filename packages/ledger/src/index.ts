@@ -86,6 +86,8 @@ export {
   type GrantInput,
   type GrantResult,
   promotePendingPayment,
+  findPendingPaymentsForOffer,
+  failPendingPayment,
   type PromoteResult,
 } from "./credits.js";
 export {

@@ -15,8 +15,10 @@ import {
   verifyWebhook,
   type AbacatePayClient,
 } from "@awall/pix";
+import type { ChainReader } from "@awall/settlement";
 import type { GatewayConfig } from "./config.js";
 import { log } from "./log.js";
+import { reconcilePendingPayments } from "./reconcile.js";
 
 /**
  * Create the Pix charge for an offer and store its id and copy-and-paste code.
@@ -77,6 +79,18 @@ export type PixPaidNotice = {
   amountCents: string;
   credits: number;
   chargeId: string;
+};
+
+/** What a caller learns when an on-chain confirmation moved credits, once. */
+export type ExactPaidNotice = {
+  offerId: string;
+  identityId: string;
+  /** Atomic units of `asset`, as an integer string. */
+  amount: string;
+  asset: string;
+  credits: number;
+  /** On-chain transaction hash that paid the offer. */
+  transaction: string;
 };
 
 /**
@@ -200,11 +214,20 @@ export async function handlePixWebhook(
  * when the webhook is lost, and a payment made before the deadline can be
  * confirmed after it.
  *
+ * The `exact` rail reconciles the same way: a settle that answered
+ * `settlement_pending` is looked up on-chain by hash, and a confirmed
+ * transfer promotes the payment. The signed payload cannot be re-verified by
+ * the facilitator once it landed, so this poll is the agent's only recovery
+ * path for it.
+ *
  * @param db - Ledger connection.
  * @param pix - AbacatePay client, or null.
  * @param id - Offer id.
  * @param now - Clock override, milliseconds.
- * @param onCredited - Called once, on the confirmation that credited.
+ * @param onCredited - Called once, on the Pix confirmation that credited.
+ * @param chain - On-chain lookup for pending `exact` payments, or null.
+ * @param onExactCredited - Called once, on the on-chain confirmation that
+ *   credited.
  * @returns Status code and body. Never includes the identity.
  */
 export async function offerStatus(
@@ -213,6 +236,8 @@ export async function offerStatus(
   id: string,
   now: number = Date.now(),
   onCredited?: (paid: PixPaidNotice) => void,
+  chain: ChainReader | null = null,
+  onExactCredited?: (paid: ExactPaidNotice) => void,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   let offer = await getOffer(db, id);
   if (!offer) return { status: 404, body: { error: "offer_not_found" } };
@@ -227,6 +252,27 @@ export async function offerStatus(
   ) {
     const result = await creditPixCharge(db, pix, offer.pixChargeId, onCredited);
     if (result.ok) {
+      offer = (await getOffer(db, id)) ?? offer;
+    }
+  }
+
+  if (
+    offer.status === "pending" ||
+    offer.status === "paid" ||
+    (offer.status === "expired" && withinGrace)
+  ) {
+    const reconciled = await reconcilePendingPayments(db, chain, offer);
+    if (reconciled) {
+      if (reconciled.credited) {
+        onExactCredited?.({
+          offerId: offer.id,
+          identityId: offer.identityId,
+          amount: reconciled.payment.amount,
+          asset: reconciled.payment.asset,
+          credits: offer.packCredits,
+          transaction: reconciled.response.transaction,
+        });
+      }
       offer = (await getOffer(db, id)) ?? offer;
     }
   }

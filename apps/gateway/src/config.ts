@@ -15,6 +15,11 @@ export const STELLAR_PUBNET_XLM =
 export const STELLAR_PUBNET = "stellar:pubnet";
 /** CAIP-2 identifier of the default (demo) Stellar network. */
 export const STELLAR_TESTNET = "stellar:testnet";
+/** Horizon endpoint of each network, used to reconcile pending payments. */
+export const HORIZON_BY_NETWORK: Record<string, string> = {
+  [STELLAR_TESTNET]: "https://horizon-testnet.stellar.org",
+  [STELLAR_PUBNET]: "https://horizon.stellar.org",
+};
 
 /** One environment variable that has no safe default on pubnet. */
 type MissingVariable = {
@@ -147,9 +152,9 @@ export type GatewayConfig = {
   facilitatorUrl: string;
   facilitatorTimeoutMs: number;
   /**
-   * Horizon endpoint, read only by `POST /awall/playground/wallet`. That route
-   * refuses to run outside `stellar:testnet`, so the testnet default is never
-   * used on pubnet.
+   * Horizon endpoint. `POST /awall/playground/wallet` reads it on testnet and
+   * payment reconciliation reads it on the offer's network, so the default
+   * follows `STELLAR_NETWORK`.
    */
   horizonUrl: string;
   /** Friendbot endpoint, read only by `POST /awall/playground/wallet`. */
@@ -304,7 +309,12 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     payTo,
     facilitatorUrl,
     facilitatorTimeoutMs: Number(env["X402_FACILITATOR_TIMEOUT_MS"] ?? 10_000),
-    horizonUrl: env["STELLAR_HORIZON_URL"] ?? "https://horizon-testnet.stellar.org",
+    // Both Horizon endpoints are public and real, so the default follows the
+    // network exactly like the XLM SAC does.
+    horizonUrl:
+      env["STELLAR_HORIZON_URL"] ??
+      HORIZON_BY_NETWORK[network] ??
+      "https://horizon-testnet.stellar.org",
     friendbotUrl: env["STELLAR_FRIENDBOT_URL"] ?? "https://friendbot.stellar.org",
     checkoutBaseUrl: baseUrl(env["AWALL_CHECKOUT_BASE_URL"], "http://localhost:4179/console"),
     publicBaseUrl: env["AWALL_PUBLIC_BASE_URL"] ?? `http://localhost:${port}`,

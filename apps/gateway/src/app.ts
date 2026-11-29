@@ -27,7 +27,7 @@ import {
   type BucketLimits,
   type Policy,
 } from "@awall/policy";
-import type { FacilitatorClient } from "@awall/settlement";
+import type { ChainReader, FacilitatorClient } from "@awall/settlement";
 import type { AbacatePayClient } from "@awall/pix";
 import type { StellarTestnet } from "@awall/testnet";
 import { decodePaymentPayload, isKnownErrorReason } from "@awall/settlement";
@@ -42,6 +42,7 @@ import {
   createPixCharge,
   handlePixWebhook,
   offerStatus,
+  type ExactPaidNotice,
   type PixPaidNotice,
 } from "./pix-flow.js";
 import { MemoryQuota, type Quota } from "./quota.js";
@@ -66,6 +67,8 @@ import type { GatewayConfig } from "./config.js";
 export type GatewayDeps = {
   db: Database;
   facilitator?: FacilitatorClient | null;
+  /** On-chain lookup for `exact` payments left `pending`. */
+  chain?: ChainReader | null;
   pix?: AbacatePayClient | null;
   /** Testnet adapter for `POST /awall/playground/wallet`. Null disables it. */
   testnet?: StellarTestnet | null;
@@ -143,6 +146,7 @@ function requestHash(method: string, path: string, search: string, body?: Uint8A
 export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: GatewayDeps) {
   const db = deps.db;
   const facilitator = deps.facilitator ?? null;
+  const chain = deps.chain ?? null;
   const pix = deps.pix ?? null;
   const quota = deps.quota ?? new MemoryQuota();
   const now = deps.now ?? Date.now;
@@ -189,13 +193,38 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     });
   };
 
+  // Same announcement as the Pix poll, for a pending `exact` payment the
+  // offer-status poll confirms on-chain.
+  const onExactCredited = (paid: ExactPaidNotice) => {
+    bus.publish({
+      type: "payment",
+      at: new Date(now()).toISOString(),
+      requestId: newId("req"),
+      offerId: paid.offerId,
+      identityId: paid.identityId,
+      rail: "exact",
+      amount: paid.amount,
+      asset: paid.asset,
+      creditedCredits: paid.credits,
+      transaction: paid.transaction,
+    });
+  };
+
   app.get(`${prefix}/offers/:id`, async (c) => {
     const limited = checkout.tryAcquire(
       checkoutBuckets(c, "offer-status", OFFER_STATUS_PER_ADDRESS, OFFER_STATUS_PER_OFFER),
       now(),
     );
     if (!limited.ok) return rateLimited(c, "offer_status", limited.retryAfterSeconds);
-    const result = await offerStatus(db, pix, c.req.param("id"), now(), onPixCredited);
+    const result = await offerStatus(
+      db,
+      pix,
+      c.req.param("id"),
+      now(),
+      onPixCredited,
+      chain,
+      onExactCredited,
+    );
     return c.json(result.body, result.status as 200);
   });
 
@@ -251,7 +280,14 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
       return c.json({ error: "offer_mismatch", errorReason: "invalid_payment_requirements" }, 402);
     }
 
-    const result = await settlePayment(db, facilitator, header, offer.identityId, holder.current());
+    const result = await settlePayment(
+      db,
+      facilitator,
+      header,
+      offer.identityId,
+      holder.current(),
+      chain,
+    );
     if (!result.ok) {
       if (result.response) c.header(HEADER_PAYMENT_RESPONSE, paymentResponseHeader(result.response) ?? "");
       // The refusal names the offer this endpoint verified — the URL's own —
@@ -489,7 +525,7 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
     // A free route is served before any signature is read: `GET /v1/health`
     // must never answer 402, even to a malformed PAYMENT-SIGNATURE.
     if (!input.decide && decision.kind !== "free" && signature) {
-      const result = await settlePayment(db, facilitator, signature, identity.id, policy);
+      const result = await settlePayment(db, facilitator, signature, identity.id, policy, chain);
       if (!result.ok) {
         rememberAbuse(
           identity.id,
