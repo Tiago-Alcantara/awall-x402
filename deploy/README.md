@@ -157,6 +157,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "$BASE$(curl -s "$BASE/documentacao/" |
 # console routes: login, the Fluxo tab on a direct refresh, checkout
 curl -s -o /dev/null -w "login %{http_code}\n" "$BASE/login"
 curl -s -o /dev/null -w "live %{http_code}\n" "$BASE/live"
+curl -s -o /dev/null -w "flow %{http_code}\n" "$BASE/flow"
 curl -s -o /dev/null -w "wallet %{http_code}\n" "$BASE/wallet"   # 200, the SPA, not the gateway's 404
 
 # an offer from a real 402, then its checkout page

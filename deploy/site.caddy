@@ -57,7 +57,7 @@
 	}
 	# The console's client-side routes fall back to index.html, the SPA
 	# fallback vite preview applied to the paths it served.
-	@console path /pay/* /login /live* /requests* /revenue* /identities* /payments* /policy* /wallet /health
+	@console path /pay/* /login /live* /flow /requests* /revenue* /identities* /payments* /policy* /wallet /health
 	handle @console {
 		try_files {path} /index.html
 		file_server
