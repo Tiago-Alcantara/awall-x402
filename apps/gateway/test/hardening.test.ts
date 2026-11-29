@@ -65,6 +65,11 @@ function streamRequest(
 
 const chunk = (text: string) => new TextEncoder().encode(text);
 
+/** A client address the gateway believes, behind a trusted edge. */
+function fromIp(ip: string): { "x-forwarded-for": string } {
+  return { "x-forwarded-for": ip };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -154,6 +159,97 @@ describe("bounded input reads", () => {
       expect(res.status).toBe(413);
       const refusal = lines.find((line) => line.includes('"request body refused"'));
       expect(refusal).toBeDefined();
+      for (const line of lines) expect(line).not.toContain(marker);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe("public checkout limits", () => {
+  it("answers 429 on the offer status past the per-offer budget", async () => {
+    const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+    const responses = await Promise.all(
+      Array.from({ length: 70 }, () =>
+        app.request("/awall/offers/ofr_poll", { headers: fromIp("203.0.113.10") }),
+      ),
+    );
+    const statuses = responses.map((res) => res.status);
+    // The offer does not exist: allowed calls answer 404, refused ones 429.
+    expect(statuses.filter((status) => status === 404)).toHaveLength(60);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(10);
+    const refused = responses.find((res) => res.status === 429);
+    expect(refused?.headers.get("retry-after")).toBeTruthy();
+    await expect(refused?.json()).resolves.toEqual({ error: "rate_limited" });
+  });
+
+  it("does not interrupt the poll a real checkout runs", async () => {
+    const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+    // One status read every two seconds for a minute: the poll the checkout
+    // page runs while a Pix charge is alive.
+    for (let i = 0; i < 30; i += 1) {
+      const res = await app.request("/awall/offers/ofr_polling", { headers: fromIp("203.0.113.11") });
+      expect(res.status).toBe(404);
+    }
+  });
+
+  it("keeps serving another client while one is limited", async () => {
+    const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+    const blocked = fromIp("203.0.113.12");
+    for (let i = 0; i < 60; i += 1) {
+      await app.request("/awall/offers/ofr_hammered", { headers: blocked });
+    }
+    expect(
+      (await app.request("/awall/offers/ofr_hammered", { headers: blocked })).status,
+    ).toBe(429);
+    // Another address, and another offer from the same address inside its
+    // per-address ceiling, are still served.
+    expect(
+      (await app.request("/awall/offers/ofr_hammered", { headers: fromIp("203.0.113.13") })).status,
+    ).toBe(404);
+    expect((await app.request("/awall/offers/ofr_other", { headers: blocked })).status).toBe(404);
+  });
+
+  it("answers 429 on payment posts past the per-offer budget", async () => {
+    const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+    const responses = await Promise.all(
+      Array.from({ length: 15 }, () =>
+        app.request("/awall/offers/ofr_paying/pay", { method: "POST", headers: fromIp("203.0.113.14") }),
+      ),
+    );
+    const statuses = responses.map((res) => res.status);
+    expect(statuses.filter((status) => status === 404)).toHaveLength(10);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(5);
+  });
+
+  it("never draws the provider webhook from the checkout buckets", async () => {
+    const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+    const headers = fromIp("203.0.113.15");
+    for (let i = 0; i < 60; i += 1) {
+      await app.request("/awall/offers/ofr_busy", { headers });
+    }
+    expect((await app.request("/awall/offers/ofr_busy", { headers })).status).toBe(429);
+    // Same address, different route: the provider's own calls are not a poll.
+    const webhook = await app.request("/awall/webhooks/abacatepay", {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(webhook.status).not.toBe(429);
+  });
+
+  it("keeps client-supplied values out of the refusal log", async () => {
+    const marker = "SYNTHETIC-PII-MARKER";
+    const lines: string[] = [];
+    const spy = vi
+      .spyOn(console, "log")
+      .mockImplementation((...args: unknown[]) => lines.push(args.map(String).join(" ")));
+    try {
+      const app = createApp(trusting, echoPolicy, { db: await createTestDb() });
+      for (let i = 0; i < 70; i += 1) {
+        await app.request(`/awall/offers/ofr_${marker}`, { headers: fromIp("203.0.113.16") });
+      }
+      expect(lines.some((line) => line.includes('"checkout request refused"'))).toBe(true);
       for (const line of lines) expect(line).not.toContain(marker);
     } finally {
       spy.mockRestore();

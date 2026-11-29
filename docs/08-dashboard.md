@@ -498,7 +498,10 @@ pessoal: só ids gerados pelo gateway, a decisão, custos e status.
   `sessionStorage`: o cookie é `HttpOnly` e o JavaScript da página não o lê.
 - `GET /awall/offers/:id` continua público: é o endpoint que o agente e a página
   de checkout consultam. Ele devolve só status e créditos creditados, nunca dados
-  da identidade.
+  da identidade. Ele e `POST /awall/offers/:id/pay` têm limites operacionais
+  por cliente e por offer (`429 rate_limited`), detalhados em
+  `docs/03-protocolo.md` — o polling legítimo do checkout cabe neles, e o
+  webhook do provedor não passa por eles.
 - CORS com allowlist de origens em `AWALL_CONSOLE_ORIGIN`, nunca `*`.
 - `AWALL_READONLY_CONTROL=1` coloca o plano de controle em leitura: `PUT
   /awall/policy` e `POST /awall/maintenance/purge` respondem `403

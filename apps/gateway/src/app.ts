@@ -45,7 +45,7 @@ import {
   type PixPaidNotice,
 } from "./pix-flow.js";
 import { MemoryQuota, type Quota } from "./quota.js";
-import { clientAddress } from "./ratelimit.js";
+import { FixedWindows, clientAddress } from "./ratelimit.js";
 import { ReservationStore } from "./reservations.js";
 import { bodyJson, bodyText, readBody } from "./body.js";
 import { forward, isTimeout } from "./proxy.js";
@@ -80,6 +80,23 @@ export type GatewayDeps = {
   /** Clock override, milliseconds. */
   now?: () => number;
 };
+
+/**
+ * The checkout page polls the offer every few seconds for as long as the
+ * charge lives. The per-offer budget leaves that poll untouched, and the
+ * per-address ceiling bounds enumeration, which only ever produces 404s.
+ * Both windows are a minute.
+ */
+const OFFER_STATUS_PER_OFFER = 60;
+const OFFER_STATUS_PER_ADDRESS = 600;
+/**
+ * A payment post calls the facilitator when the payload names the offer: one
+ * attempt is the norm and retries are rare, so each call costs an external
+ * round trip. Both windows are a minute.
+ */
+const OFFER_PAY_PER_OFFER = 10;
+const OFFER_PAY_PER_ADDRESS = 60;
+const CHECKOUT_WINDOW_MS = 60_000;
 
 type Spend =
   | { kind: "free"; credits: number; bucketKey?: string; limits?: BucketLimits }
@@ -142,6 +159,10 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   };
   const abuse = new Map<string, AbuseState>();
   const reservations = new ReservationStore<Reservation>();
+  // Operational buckets for the public checkout routes. The provider webhook
+  // is a different path and never draws from them: the provider's retries
+  // are legitimate traffic, not a client polling.
+  const checkout = new FixedWindows();
   const prefix = config.controlPrefix;
 
   const app = new Hono<ControlEnv>();
@@ -169,6 +190,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   };
 
   app.get(`${prefix}/offers/:id`, async (c) => {
+    const limited = checkout.tryAcquire(
+      checkoutBuckets(c, "offer-status", OFFER_STATUS_PER_ADDRESS, OFFER_STATUS_PER_OFFER),
+      now(),
+    );
+    if (!limited.ok) return rateLimited(c, "offer_status", limited.retryAfterSeconds);
     const result = await offerStatus(db, pix, c.req.param("id"), now(), onPixCredited);
     return c.json(result.body, result.status as 200);
   });
@@ -179,6 +205,11 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   // is for the Pix poll, and the credits land on the offer's own identity -
   // never on whoever posted here.
   app.post(`${prefix}/offers/:id/pay`, async (c) => {
+    const limited = checkout.tryAcquire(
+      checkoutBuckets(c, "offer-pay", OFFER_PAY_PER_ADDRESS, OFFER_PAY_PER_OFFER),
+      now(),
+    );
+    if (!limited.ok) return rateLimited(c, "offer_pay", limited.retryAfterSeconds);
     const offerId = c.req.param("id");
     const requestId = newId("req");
     const started = now();
@@ -361,6 +392,39 @@ export function createApp(config: GatewayConfig, initialPolicy: Policy, deps: Ga
   });
 
   return app;
+
+  /**
+   * The two buckets a public checkout call is charged to.
+   *
+   * The address scope bounds enumeration and total load from one client; the
+   * offer scope bounds hammering a single live offer — the poll a real
+   * checkout runs fits well inside it, so legitimate polling is untouched.
+   */
+  function checkoutBuckets(
+    c: Context,
+    scope: string,
+    perAddress: number,
+    perOffer: number,
+  ): { key: string; limit: number; windowMs: number }[] {
+    const address = clientAddress(c, config.trustProxy);
+    return [
+      { key: `${scope}:${address}`, limit: perAddress, windowMs: CHECKOUT_WINDOW_MS },
+      { key: `${scope}:${address}|${c.req.param("id")}`, limit: perOffer, windowMs: CHECKOUT_WINDOW_MS },
+    ];
+  }
+
+  /**
+   * The 429 an operational limit answers — never the proxy path, where an
+   * exhausted quota is always a 402.
+   *
+   * The log line names the endpoint and the wait only: no address, no offer
+   * id, nothing the client sent.
+   */
+  function rateLimited(c: Context, endpoint: string, retryAfterSeconds: number): Response {
+    c.header("Retry-After", String(retryAfterSeconds));
+    log({ msg: "checkout request refused", reason: "rate_limited", endpoint, retryAfterSeconds });
+    return c.json({ error: "rate_limited" }, 429);
+  }
 
   async function handle(
     c: Context,
