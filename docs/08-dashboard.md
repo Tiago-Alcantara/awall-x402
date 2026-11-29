@@ -193,6 +193,26 @@ Checagens que explicam falha de pagamento antes de o cliente reclamar: o
 conta de recebimento tem trustline de USDC, o provedor de Pix responde, e a
 latência da decisão do gateway.
 
+### Carteira
+
+Aba para gerar uma carteira efêmera de `stellar:testnet` pelo endpoint
+`POST /awall/playground/wallet`:
+
+- A chave secreta é exibida uma única vez, apenas em memória de componente, com
+  botão de copiar e aviso de que serve somente para testnet e não reaparece ao
+  sair ou recarregar.
+- A chave secreta nunca vai para `localStorage`, `sessionStorage` nem URL; o
+  navegador guarda apenas o endereço público e a última leitura de XLM, sem
+  associar ao usuário compartilhado do login.
+- Ao recarregar, a tela recupera apenas o endereço público, consulta o saldo XLM
+  atual no Horizon da testnet (ou rotula o valor salvo como última leitura em
+  caso de falha) e oferece link para a conta no stellar.expert, sem campos de
+  USDC, trustline ou Circle.
+- Quando o endpoint responde `409 not_testnet`, o botão de geração deixa de ser
+  exibido. Falhas do Friendbot (`503`), confirmação pendente (`502`), limite de
+  taxa (`429`) e erro de consulta ao Horizon exibem orientação explícita de nova
+  tentativa.
+
 ## Contrato de API que o gateway precisa expor
 
 Endpoints de leitura do console, todos sob o prefixo de controle:
