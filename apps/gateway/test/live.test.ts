@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createOffer, getBalance, grantCredits } from "@awall/ledger";
+import { createOffer, getBalance, getOffer, grantCredits, listLedgerEntries } from "@awall/ledger";
 import { AbacatePayClient } from "@awall/pix";
 import { policySchema } from "@awall/policy";
 import { FacilitatorClient, decodeHeader, encodeHeader } from "@awall/settlement";
@@ -387,20 +387,232 @@ describe("live event correlation", () => {
     expect(await getBalance(db, identityId)).toBe(10000n);
   });
 
-  it("names the offer a refused payload meant, without a payment event", async () => {
+  it("never publishes an offer id the client invented", async () => {
     const db = await createTestDb();
     const { bus, events } = tap();
     const app = createApp(config, policy, { db, bus, facilitator: settledFacilitator() });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
     await exhaust(app, "ghost-payer");
 
-    const refused = await pay(app, "ghost-payer", "ofr_ghost", "5000000");
+    const refused = await pay(app, "ghost-payer", "MARKER-QA-INVENTED", "5000000");
+    expect(refused.status).toBe(402);
+
+    // The refusal still goes out — a 402 is an attempt — but the offer field
+    // only names a row the gateway verified, which the marker is not.
+    const refusal = requests(events).find((event) => event.decision === "payment_refused");
+    expect(refusal).toBeTruthy();
+    expect(refusal?.offerId).toBeUndefined();
+    expect(refusal?.errorReason).toBe("invalid_payment_requirements");
+    expect(JSON.stringify(events)).not.toContain("MARKER-QA-INVENTED");
+    expect(payments(events)).toHaveLength(0);
+  });
+
+  it("maps a facilitator's free-text reason to a known error code", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    const app = createApp(config, policy, {
+      db,
+      bus,
+      facilitator: facilitator((path) => {
+        if (path.endsWith("/verify")) {
+          return { isValid: false, invalidReason: "MARKER-FAC-FREETEXT", payer: "GBUYER" };
+        }
+        return {
+          success: false,
+          errorReason: "MARKER-FAC-FREETEXT",
+          network: "stellar:testnet",
+          transaction: "",
+        };
+      }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { offerId, amount } = await exhaust(app, "fac-marker");
+
+    const refused = await pay(app, "fac-marker", offerId, amount);
     expect(refused.status).toBe(402);
 
     const refusal = requests(events).find((event) => event.decision === "payment_refused");
-    expect(refusal?.offerId).toBe("ofr_ghost");
-    expect(refusal?.errorReason).toBe("invalid_payment_requirements");
+    expect(refusal).toBeTruthy();
+    // The offer is canonical — it exists — but the reason is never the free
+    // text the facilitator returned, only a code from the known catalogue.
+    expect(refusal?.offerId).toBe(offerId);
+    expect(refusal?.errorReason).toBe("unexpected_verify_error");
+    expect(JSON.stringify(events)).not.toContain("MARKER-FAC-FREETEXT");
+  });
+
+  it("refuses to promote a pending hash presented against another offer", async () => {
+    const db = await createTestDb();
+    let mode: "pending" | "settled" = "pending";
+    const { bus, events } = tap();
+    const app = createApp(config, policy, {
+      db,
+      bus,
+      facilitator: facilitator((path) => {
+        if (path.endsWith("/verify")) return { isValid: true, payer: "GBUYER" };
+        if (mode === "pending") {
+          return {
+            success: false,
+            errorReason: "settlement_pending",
+            transaction: TX,
+            network: "stellar:testnet",
+          };
+        }
+        return { success: true, transaction: TX, network: "stellar:testnet", payer: "GBUYER" };
+      }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+
+    const first = await exhaust(app, "crossed-payer");
+    // The hash pends against offer A.
+    expect((await pay(app, "crossed-payer", first.offerId, first.amount)).status).toBe(402);
+
+    // Still unpaid: the next attempt is a second 402 that mints offer B.
+    const second402 = await app.request("/v1/search", { headers: { "x-api-key": "crossed-payer" } });
+    expect(second402.status).toBe(402);
+    const decoded = decodeHeader(second402.headers.get("PAYMENT-REQUIRED") ?? "");
+    if (!decoded.ok) throw new Error("no payment required");
+    const accepts = decoded.value["accepts"] as { extra: { offerId: string } }[];
+    const secondOfferId = accepts[0]?.extra.offerId ?? "";
+    expect(secondOfferId).not.toBe(first.offerId);
+
+    // The facilitator confirms the pending hash — but the payload names B.
+    mode = "settled";
+    const crossed = await pay(app, "crossed-payer", secondOfferId, first.amount);
+    expect(crossed.status).toBe(402);
+
+    const refusals = requests(events).filter((event) => event.decision === "payment_refused");
+    const crossedRefusal = refusals.at(-1);
+    expect(crossedRefusal?.offerId).toBe(secondOfferId);
+    expect(crossedRefusal?.errorReason).toBe("invalid_payment_requirements");
+    // Nothing was credited and nothing announced a payment — either offer.
     expect(payments(events)).toHaveLength(0);
+    expect((await getOffer(db, first.offerId))?.status).toBe("pending");
+    expect((await getOffer(db, secondOfferId))?.status).toBe("pending");
+    expect(await getBalance(db, first.identityId)).toBe(0n);
+
+    // The offer the hash belongs to still reconciles it.
+    const confirmed = await pay(app, "crossed-payer", first.offerId, first.amount);
+    expect(confirmed.status).toBe(200);
+    expect(payments(events)).toHaveLength(1);
+    expect(payments(events)[0]?.offerId).toBe(first.offerId);
+  });
+
+  it("publishes checkout refusals with the verified offer id", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    const app = createApp(config, policy, {
+      db,
+      bus,
+      facilitator: facilitator((path) => {
+        if (path.endsWith("/verify")) return { isValid: true, payer: "GBUYER" };
+        return {
+          success: false,
+          errorReason: "settlement_pending",
+          transaction: TX,
+          network: "stellar:testnet",
+        };
+      }),
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    const { offerId, amount } = await exhaust(app, "checkout-refused");
+
+    const checkout = (sig: string) =>
+      app.request(`/awall/offers/${offerId}/pay`, {
+        method: "POST",
+        headers: { "payment-signature": sig },
+      });
+
+    // A payload naming another offer: the refusal names the URL's offer,
+    // never the client's string.
+    expect((await checkout(signature("MARKER-CLIENT-OFFER", amount))).status).toBe(402);
+    const refusals = () =>
+      requests(events).filter((event) => event.decision === "payment_refused");
+    expect(refusals().at(-1)).toMatchObject({
+      decision: "payment_refused",
+      offerId,
+      errorReason: "invalid_payment_requirements",
+    });
+    expect(JSON.stringify(events)).not.toContain("MARKER-CLIENT-OFFER");
+
+    // A payload naming this offer but diverging on terms.
+    expect((await checkout(signature(offerId, "1"))).status).toBe(402);
+    expect(refusals().at(-1)).toMatchObject({
+      decision: "payment_refused",
+      offerId,
+      errorReason: "invalid_payment_requirements",
+    });
+
+    // And a facilitator-side pendency at checkout is on the wire too.
+    expect((await checkout(signature(offerId, amount))).status).toBe(402);
+    expect(refusals().at(-1)).toMatchObject({
+      decision: "payment_refused",
+      offerId,
+      errorReason: "settlement_pending",
+    });
+    for (const refusal of refusals()) expect(refusal.requestId).toMatch(/^req_/);
+    expect(payments(events)).toHaveLength(0);
+  });
+
+  it("announces a refund only after the ledger entry exists", async () => {
+    const db = await createTestDb();
+    const { bus, events } = tap();
+    const app = createApp(config, policy, { db, bus });
+    // Free quota only drains when the origin answers: a failed free request
+    // just refunds the bucket. So the first calls succeed and the origin
+    // starts failing once the request debits credits.
+    let originCalls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("{}", { status: (originCalls += 1) <= 2 ? 200 : 500 })),
+    );
+
+    const seen = await app.request("/v1/search", { headers: { "x-api-key": "refunded-payer" } });
+    const identityId = seen.headers.get("X-AWall-Identity") ?? "";
+    const offer = await createOffer(db, {
+      identityId,
+      packCredits: 100,
+      priceUsdcAtomic: "5000000",
+      priceXlmAtomic: "50000000",
+      priceBrlCents: 290,
+      multiplier: 1,
+      network: "stellar:testnet",
+      asset: ASSET,
+      xlmAsset: XLM,
+      payTo: config.payTo,
+      rails: ["exact"],
+    });
+    await grantCredits(db, {
+      identityId,
+      offerId: offer.id,
+      credits: 100,
+      payment: {
+        rail: "exact",
+        amount: "5000000",
+        asset: ASSET,
+        network: "stellar:testnet",
+        idempotencyKey: "seed-refund",
+      },
+    });
+
+    // Burn the free quota at the failing origin, then subscribe: the next
+    // attempt debits credits and its refund is what we snapshot.
+    await app.request("/v1/search", { headers: { "x-api-key": "refunded-payer" } });
+    const snapshots: Promise<string[]>[] = [];
+    bus.subscribe((event) => {
+      if (event.type === "request" && event.decision === "refunded") {
+        snapshots.push(
+          listLedgerEntries(db, identityId).then((rows) => rows.map((row) => row.reason)),
+        );
+      }
+    });
+
+    const failed = await app.request("/v1/search", { headers: { "x-api-key": "refunded-payer" } });
+    expect(failed.status).toBe(500);
+
+    // At the instant the `refunded` frame went out, the refund entry had to
+    // be committed already — the stream confirms a fact, it does not predict.
+    expect(snapshots).toHaveLength(1);
+    expect(await snapshots[0]).toContain("refund");
   });
 });
 
