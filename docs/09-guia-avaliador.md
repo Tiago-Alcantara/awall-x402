@@ -337,15 +337,20 @@ chamada que carrega a assinatura x402 é ligada à offer:
   pela `idt_…` e pelo saldo caindo, não por vínculo a uma offer; o filtro de
   identidade no topo isola a sua chave.
 
-Se a aba não estava aberta quando o evento passou, a trilha não existe nesta
-tela — use as abas que leem do banco.
+Se a aba não estava aberta quando o evento passou, ele não é recuperado —
+mas um evento posterior da mesma offer ainda cria o cartão: um `payment`
+que chega sem o `402` abre um `OFFER` parcial já em `liquidado`, com "Offer
+referenciada" no lugar de "402 Offer criada". Trate esse cartão como
+incompleto e confirme a vida da offer nas abas que leem do banco.
 
 Depois, por aba:
 
 - **Ao vivo**: a tabela linha a linha alimentada por SSE, com hora, rota,
   decisão, custo em créditos, status da origin e latência. A sua requisição
-  aparece quando o evento chega; se uma linha não aparecer, a conexão não
-  estava aberta.
+  aparece quando o evento chega — desde que passe pelos filtros de decisão
+  e identidade do topo, e a tabela só retém as 80 linhas mais recentes. Se
+  uma linha não aparecer, zere os filtros e leve o volume em conta antes de
+  concluir que a conexão não estava aberta; só então recarregue a aba.
 - **Requisições**: o agregado por hora, lido do banco — a tabela cruza `Hora`,
   `Identidade` e `Rota` com os totais `Pedidos`, `Créditos` e `Pagos`. **Não é
   o consumo**: `Pedidos` conta as requisições registradas, inclusive os `402`;
@@ -430,9 +435,13 @@ Nos dois caminhos o mesmo trio fecha o ciclo:
   não prova que a cobrança Pix ficou sem pagamento: consulte a mesma offer de
   novo e confirme com o operador se a cobrança foi quitada antes de gerar
   outra (veja o passo 5 do caminho 1).
-- **A página de checkout não mostra QR**: a offer não chegou com o código Pix
-  (`brCode`) — por exemplo, porque a criação da cobrança no provedor falhou
-  no 402 ou o Pix não está configurado (o `chargeId` fica com prefixo
-  `local_`). Esta offer não tem cobrança Pix para quitar, então repetir a
-  requisição até outra offer é seguro; o caminho 2 (`exact`) não depende do
-  Pix.
+- **A página de checkout não mostra QR**: o QR só aparece no `202 pending`;
+  `200 paid`, `410`, `429` e o carregamento também vêm sem código, então a
+  ausência sozinha não diz se existe cobrança. Quem diz é o `extra.chargeId`
+  da entrada Pix do seu 402: com prefixo `local_` o gateway não criou
+  cobrança no provedor (falha na criação ou Pix não configurado) e essa
+  offer não tem o que quitar — repetir a requisição até outra offer é
+  seguro, e o caminho 2 (`exact`) não depende do Pix. Com um `chargeId`
+  `pix_char_…` a cobrança existe no provedor e pode já estar paga — um Pix
+  quitado ainda responde `410` antes da reconciliação: mantenha o mesmo
+  `chargeId` e confirme o status como no passo 5 antes de gerar outra offer.
