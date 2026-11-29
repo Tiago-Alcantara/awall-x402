@@ -442,9 +442,11 @@ Três estados que não se confundem:
   `unexpected_settle_error`, e o corpo cru continua só em
   `payments.settle_response`.
 - **Estorno**: origin 5xx ou inalcançável gera `request` de decisão
-  `refunded`, com `credits: 0`. O evento sai **depois** do lançamento de
-  estorno existir no `credit_ledger` — é o estorno efetivado, não um pedido de
-  estorno.
+  `refunded`, com `credits: 0`. Quando a tentativa gastou saldo, o evento sai
+  **depois** do lançamento de estorno existir no `credit_ledger` — é o estorno
+  efetivado, não um pedido de estorno. Quando a tentativa gastou só cota
+  gratuita, o que volta é o bucket em memória: o frame sai do mesmo jeito, com
+  zero créditos e nenhum lançamento no ledger.
 
 Nenhum evento carrega chave de API, segredo, corpo de requisição ou dado
 pessoal: só ids gerados pelo gateway, a decisão, custos e status.
