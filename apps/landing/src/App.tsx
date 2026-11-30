@@ -71,10 +71,16 @@ const PRESETS: Record<"clean" | "retry" | "scraper", SignalInputs> = {
   scraper: { burst: 1, identical: 1, errors: 1, cache: 1 },
 };
 
-function BrandWordmark({ onClick }: { onClick?: () => void }) {
+function BrandWordmark({
+  onClick,
+  className = "brand",
+}: {
+  onClick?: () => void;
+  className?: string;
+}) {
   return (
     <a
-      className="brand"
+      className={className}
       href="#top"
       onClick={(event) => {
         if (!onClick) return;
@@ -419,77 +425,80 @@ export function App() {
   return (
     <div id="top">
       <Dust />
-      <header className="topbar">
-        <div className="wrap topbar-inner">
-          <BrandWordmark onClick={() => navigatePage("docs")} />
-          <div className="nav-actions">
-            <div className="lang-switch" role="group" aria-label="Language">
-              <button type="button" aria-pressed={lang === "pt"} onClick={() => setLang("pt")}>
-                PT
-              </button>
-              <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-                EN
-              </button>
-            </div>
-            <a className="btn sm quiet" href={REPO_URL} target="_blank" rel="noreferrer">
-              {t.nav.github}
-            </a>
-            <a className="btn sm" href="/landing">
-              {t.nav.home}
-            </a>
-          </div>
-        </div>
-      </header>
-
-      <main>
-        <div className="docs-shell">
-          <aside className="docs-side">
-            <h2 className="docs-side-title">{t.nav.menuTitle}</h2>
-            <p className="docs-side-desc">{t.nav.menuDesc}</p>
-            <nav className="docs-nav" aria-label={t.nav.menuTitle}>
-              {docsSections.map((section) => (
-                <a
-                  key={section.id}
-                  href={`#${section.id}`}
-                  className="docs-nav-link"
-                  aria-current={
-                    page === "docs" && activeSection === section.id ? "location" : undefined
-                  }
-                  onClick={(event) => {
-                    if (page === "docs") setActiveSection(section.id);
-                    handleSectionNav(event, `#${section.id}`);
-                  }}
-                >
-                  <DocsNavIcon id={section.id} />
-                  <span>{section.label}</span>
-                </a>
-              ))}
+      <div className="docs-shell">
+        <aside className="docs-side">
+          <BrandWordmark className="console-brand" onClick={() => navigatePage("docs")} />
+          <p className="docs-side-desc">{t.nav.menuDesc}</p>
+          <nav className="docs-nav" aria-label={t.nav.menuTitle}>
+            {docsSections.map((section) => (
               <a
-                href="?page=wallet-tutorial"
-                className="docs-nav-link docs-nav-page"
-                aria-current={page === "wallet-tutorial" ? "page" : undefined}
+                key={section.id}
+                href={`#${section.id}`}
+                className="docs-nav-link"
+                aria-current={
+                  page === "docs" && activeSection === section.id ? "location" : undefined
+                }
                 onClick={(event) => {
-                  event.preventDefault();
-                  navigatePage("wallet-tutorial");
+                  if (page === "docs") setActiveSection(section.id);
+                  handleSectionNav(event, `#${section.id}`);
                 }}
               >
-                <DocsNavIcon id="wallet-tutorial" />
-                <span>{t.nav.walletTutorial}</span>
+                <DocsNavIcon id={section.id} />
+                <span>{section.label}</span>
               </a>
-            </nav>
-            <div className="docs-side-foot" aria-hidden="true">
-              <div>
-                <span><i className="live-dot ok" />EXACT</span>
-                <span>STELLAR</span>
-              </div>
-              <div>
-                <span><i className="live-dot ok" />PIX</span>
-                <span>ABACATEPAY</span>
-              </div>
+            ))}
+            <a
+              href="?page=wallet-tutorial"
+              className="docs-nav-link docs-nav-page"
+              aria-current={page === "wallet-tutorial" ? "page" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                navigatePage("wallet-tutorial");
+              }}
+            >
+              <DocsNavIcon id="wallet-tutorial" />
+              <span>{t.nav.walletTutorial}</span>
+            </a>
+          </nav>
+          <div className="docs-side-foot" aria-hidden="true">
+            <div>
+              <span><i className="live-dot stellar" />STELLAR TESTNET</span>
+              <span>USDC / XLM</span>
             </div>
-          </aside>
+            <div>
+              <span><i className="live-dot pix" />PIX RAIL</span>
+              <span>ABACATEPAY</span>
+            </div>
+          </div>
+        </aside>
 
-          <div className="docs-main">
+        <div className="docs-main">
+          <div className="docs-topbar">
+            <div className="console-topbar-left">
+              <span className="cp-pill accent">{t.nav.menuTitle}</span>
+              {page === "wallet-tutorial" && (
+                <span className="cp-pill">{t.nav.walletTutorial}</span>
+              )}
+            </div>
+            <div className="nav-actions">
+              <div className="lang-switch" role="group" aria-label="Language">
+                <button type="button" aria-pressed={lang === "pt"} onClick={() => setLang("pt")}>
+                  PT
+                </button>
+                <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
+                  EN
+                </button>
+              </div>
+              <a className="btn sm quiet" href={REPO_URL} target="_blank" rel="noreferrer">
+                {t.nav.github}
+              </a>
+              <a className="btn sm" href="/landing">
+                {t.nav.home}
+              </a>
+            </div>
+          </div>
+
+          <main>
         {page === "wallet-tutorial" ? (
           <WalletTutorial copy={t} onBackToDocs={() => navigatePage("docs")} />
         ) : (
@@ -1070,11 +1079,9 @@ export function App() {
         </RevealSection>
           </>
         )}
-          </div>
-        </div>
-      </main>
+          </main>
 
-      <footer className="footer">
+          <footer className="footer">
         <div className="wrap footer-grid">
           <div>
             <BrandWordmark onClick={() => navigatePage("docs")} />
@@ -1117,7 +1124,9 @@ export function App() {
             </ul>
           </div>
         </div>
-      </footer>
+          </footer>
+        </div>
+      </div>
     </div>
   );
 }

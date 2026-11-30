@@ -89,15 +89,19 @@ navegador esteja em inglês), servido sob `/documentacao/`. Em produção, o bui
 do console roda `pnpm --filter @awall/landing build:embed`, que grava o
 resultado em `dist/documentacao`. Em desenvolvimento, o servidor do console
 (`:4179`) encaminha `/documentacao` para o dev server do app (`:4180`), então
-as duas páginas ficam na mesma origem. O botão "Página inicial" da documentação
-volta para `/landing`. O fundo é o mesmo campo de poeira da landing
+as duas páginas ficam na mesma origem. O fundo é o mesmo campo de poeira da landing
 (`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
-de todo o conteúdo. A navegação entre seções fica num menu lateral à
-esquerda, no mesmo desenho da barra lateral da prévia do console
-(`docs-side`/`docs-nav`), com a seção ativa destacada conforme a rolagem; no
-mobile, o menu vira uma faixa horizontal fixa sob a barra de cima. A página do
-tutorial de carteira usa o mesmo menu lateral e mantém o sumário próprio
-(`.tutorial-toc`) dentro do conteúdo. O texto dela ainda diz "Stellar" onde
+de todo o conteúdo. A página usa o mesmo shell do console: barra lateral com o
+bloco de marca, navegação por ícones com a seção ativa destacada conforme a
+rolagem e os selos dos trilhos no rodapé (`docs-side`/`docs-nav`, no desenho de
+`.console-side`/`.console-nav`). O conteúdo fica na coluna principal sob uma
+faixa de topbar no padrão do console (`docs-topbar`, igual a
+`.console-topbar`), que segura o seletor de idioma e os links externos — o
+botão "Página inicial" volta para `/landing` e o GitHub para o repositório. No
+mobile a barra lateral colapsa numa faixa horizontal fixa sem marca, descrição
+ou selos, e a topbar rola junto com o conteúdo. A página do tutorial de
+carteira usa o mesmo shell e mantém o sumário próprio (`.tutorial-toc`) dentro
+do conteúdo. O texto dela ainda diz "Stellar" onde
 descreve a implementação, e não passou pela troca para "redes cripto".
 
 **Publicação da landing.** Ela pode ir sozinha para a Vercel, sem gateway.
