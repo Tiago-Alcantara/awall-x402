@@ -131,7 +131,13 @@ services:
       VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
 
   caddy:
-    image: caddy:2
+    # The config is baked in, not bind-mounted: Coolify resolves relative
+    # mounts against the application's storage directory, not the repo
+    # checkout, so the files would never be found there.
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: caddy
     # No ports: the Coolify proxy is the public edge and routes the domain to
     # this service on the compose network, port 80.
     environment:
@@ -150,8 +156,6 @@ services:
       # Same reason for the explicit default as above.
       AWALL_EDGE_READ_BODY_TIMEOUT: ${AWALL_EDGE_READ_BODY_TIMEOUT:-15s}
     volumes:
-      - ./Caddyfile.coolify:/etc/caddy/Caddyfile:ro
-      - ./site.caddy:/etc/caddy/site.caddy:ro
       - console-dist:/srv/console:ro
     depends_on:
       gateway:

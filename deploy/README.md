@@ -102,6 +102,16 @@ on every clean exit, rebuilds forever, and `caddy`'s
 `depends_on: service_completed_successfully` is never satisfied. Any new
 one-shot service added to this file needs the same pin.
 
+A second Coolify behavior: relative bind mounts do not reach the repository.
+Compose resolves a `./file` source against the application's storage
+directory (`/data/coolify/applications/<uuid>/`), not the checkout, so a
+repo file mounted that way arrives as an empty directory and the container
+fails on it. The `caddy` service therefore builds the `caddy` target of
+`Dockerfile`, which `COPY`s `Caddyfile.coolify` and `site.caddy` into the
+image. Any new config file the edge needs must be `COPY`ed in that target —
+never mounted. This does not affect `docker-compose.yml`, where the mounts
+resolve against the checkout normally.
+
 ### Creating the resource
 
 1. In the project and environment, **+ New**, pick the git repository.

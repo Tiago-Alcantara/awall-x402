@@ -12,3 +12,10 @@ RUN pnpm install --frozen-lockfile
 ENV AWALL_PORT=8402
 EXPOSE 8402
 CMD ["pnpm", "--filter", "@awall/gateway", "start"]
+
+# Coolify cannot bind-mount repo files (relative mounts resolve to
+# /data/coolify/applications/<uuid>/, not the checkout), so the edge
+# config is baked into a caddy image for the Coolify compose only.
+FROM caddy:2 AS caddy
+COPY deploy/Caddyfile.coolify /etc/caddy/Caddyfile
+COPY deploy/site.caddy /etc/caddy/site.caddy
