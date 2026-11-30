@@ -11,7 +11,7 @@ mais a documentação técnica (outro app, servido pelo mesmo build):
 | Área | Rota | Autenticação | Para quem |
 | --- | --- | --- | --- |
 | Console | `/console/` em dev e as abas (`/live`, `/requests`, …) no build | sessão (usuário e senha) | quem opera a API protegida |
-| Checkout | `/pay/:offerId` | nenhuma | a pessoa que vai pagar por Pix ou cripto, vinda do `extra.checkoutUrl` do 402 |
+| Checkout | `/pay/:offerId` | nenhuma | a pessoa que vai pagar por Pix ou na Stellar, vinda do `extra.checkoutUrl` do 402 |
 | Landing | `/` em dev, na Vercel e no Docker, e `/landing` | nenhuma | quem chega ao projeto e ainda não sabe o que ele faz |
 | Documentação técnica | `/documentacao/` | nenhuma | quem quer o detalhe de trilhos, arquitetura, preço e como rodar |
 
@@ -23,7 +23,7 @@ creditar.
 
 O checkout mostra o QR Code do Pix desenhado a partir do próprio BR Code — nunca
 de uma imagem do provedor, que poderia divergir do código impresso logo abaixo —,
-um botão de copia-e-cola para esse código e um botão que copia os termos cripto
+um botão de copia-e-cola para esse código e um botão que copia os termos Stellar
 da offer para a carteira. O botão de copiar usa `navigator.clipboard` quando o
 contexto é seguro e cai num `textarea` escondido com `execCommand` quando não é,
 porque um checkout aberto por HTTP no celular não tem contexto seguro.
@@ -31,7 +31,7 @@ porque um checkout aberto por HTTP no celular não tem contexto seguro.
 A landing é uma segunda entrada do mesmo build (`landing.html`), em TypeScript
 sem React, com CSS próprio (`src/landing/landing.css`). Ela reproduz o protótipo
 técnico v35. O scroll é livre e a página tem: o hero, com uma simulação que o
-visitante comanda (enviar requisição, estourar a cota, pagar por rede cripto ou Pix,
+visitante comanda (enviar requisição, estourar a cota, pagar na Stellar ou por Pix,
 ou rodar no automático); o manifesto; uma história de cena fixa, com quatro
 passos (dentro da cota, 402, dois trilhos, origin cega) e um indicador que
 acompanha o passo na tela; o protocolo, com o 402 linha por linha e abas por
@@ -57,7 +57,7 @@ EXEMPLO, e a cena da história é ilustrativa. O que é número de produto tem
 fonte: o preço da seção de abuso usa as mesmas fórmulas do gateway
 (`abuseMultiplier` e `applyMultiplier`, em `src/landing/sim.ts`), com dinheiro em
 `bigint`. Os valores da política padrão (cota de 100 créditos por minuto, pacote
-de 10.000 créditos a 0,50 USDC, o equivalente em moeda nativa ou R$ 2,90) estão copiados nesse
+de 10.000 créditos a 0,50 USDC, o equivalente em XLM ou R$ 2,90) estão copiados nesse
 arquivo e nos textos da página, e precisam acompanhar o `awall.yaml` à mão. A
 landing não chama o gateway. O único dado de execução real é a liquidação
 linkada no fechamento (`1193d51b…`, na testnet).
@@ -77,10 +77,10 @@ idênticos, e as duas áreas compartilham a linguagem visual da landing
 (`src/landing/landing.css`): fundo quase preto, bordas em fio de cabelo
 branco, superfícies de vidro translúcido, botões pílula com rótulo mono e
 eyebrows em maiúsculas com ponto luminoso. Cada cor
-tem um significado só: verde é cota gratuita, azul é redes cripto e verde-água
+tem um significado só: verde é cota gratuita, azul é Stellar e verde-água
 (teal) é Pix, nas colunas de receita, nos selos de trilho e nos painéis do
 checkout — a mesma atribuição que a landing faz nos botões `.st`/`.px`. A cena
-de partículas desenha só o trilho cripto. Verde, âmbar e vermelho nos selos de
+de partículas desenha só o trilho Stellar. Verde, âmbar e vermelho nos selos de
 status (`allow_free`, `waiting`, `refunded`) indicam só estado.
 
 A landing **não** importa o `theme.css`: tem o CSS próprio do protótipo v35, e
@@ -111,7 +111,7 @@ uma vez quando entram na tela, pela mesma utilidade da landing
 (`src/typing.ts`), e aparecem prontos com `prefers-reduced-motion`. A página do tutorial de
 carteira usa o mesmo shell e mantém o sumário próprio (`.tutorial-toc`) dentro
 do conteúdo. O texto dela ainda diz "Stellar" onde
-descreve a implementação, e não passou pela troca para "redes cripto". A prévia
+descreve a implementação, e não passou pela troca para "Stellar". A prévia
 do console (`src/ConsolePreview.tsx`) repete o que o console real mostra: a aba
 Ao vivo embute a mesma cena de partículas `CLIENTE → AWALL → ORIGIN`
 (`src/liveflow.ts`, cópia mantida em sincronia com a do console porque os dois
@@ -188,7 +188,7 @@ tráfego simulado: chamada atendida atravessa a parede em verde — cota livre o
 débito de saldo, a mesma cor do selo da decisão —,
 `payment_required`/`payment_refused` volta vermelha com o flash do 402,
 `refunded` atravessa e pulsa a origin, e cada evento `payment` sobe pelo único
-trilho que a cena desenha, o cripto (`exact`), em arco azul; um `payment` que
+trilho que a cena desenha, o Stellar (`exact`), em arco azul; um `payment` que
 informe outro trilho ainda é desenhado nesse arco. Ao abrir a aba, os eventos
 que chegaram em outra aba restauram o
 estado sem reanimar: a cena só ganha partículas dos eventos que chegam depois
@@ -249,9 +249,9 @@ está consumindo o quê".
 
 - Requisições recuperadas: quantas teriam sido `429` e foram atendidas após
   pagamento. É a métrica central do projeto.
-- Receita por ativo: total em USDC, em moeda nativa (ambos no trilho `exact`) e em BRL
+- Receita por ativo: total em USDC e em XLM (ambos no trilho `exact`) e em BRL
   (Pix), com a contagem de liquidações. Cada ativo tem seu próprio total; somar
-  unidades atômicas de USDC com as da moeda nativa daria um número sem significado, mesmo
+  unidades atômicas de USDC com as de XLM daria um número sem significado, mesmo
   tendo os dois 7 decimais. `GET /awall/stats/summary` devolve `rail`, `asset` e
   o `code` legível (`USDC`, `XLM`, `BRL`) por linha.
 - Custo de infraestrutura coberto: estimativa de custo por crédito consumido

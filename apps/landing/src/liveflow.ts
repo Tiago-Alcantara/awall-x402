@@ -276,7 +276,7 @@ export class LiveFlowScene {
     ctx.textAlign = "center";
     const a = this.railPoint(0.5);
     ctx.fillStyle = rgba(COLOR.blueLight, 0.85);
-    ctx.fillText("exact · redes cripto", a.x, a.y - 10);
+    ctx.fillText("exact · stellar", a.x, a.y - 10);
 
     for (const dot of this.dots) {
       const nx = Math.sin(t * 0.8 + dot.phase) * 1.2;

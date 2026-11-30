@@ -9,7 +9,7 @@ O endereço público oficial é `https://awall.yield2pay.com`; nos comandos ele 
 a variável `BASE`. Há
 três caminhos, independentes: o primeiro não instala nada
 (curl + navegador, trilho Pix assistido), o segundo roda o agente autônomo na
-sua máquina (trilho cripto em XLM de testnet) e o terceiro é um prompt pronto
+sua máquina (trilho exact na stellar:testnet, em XLM) e o terceiro é um prompt pronto
 para colar no agente que você já usa.
 
 ## O que o playground é
@@ -144,7 +144,7 @@ limite de infraestrutura, não o `402` da cota.
 
 Abra o `extra.checkoutUrl` no navegador (`$BASE/pay/$OFFER`). A página
 mostra o **QR Code do Pix** desenhado do próprio BR Code, o copia-e-cola, o
-valor e os termos cripto da mesma offer, e consulta o status sozinha a cada
+valor e os termos Stellar da mesma offer, e consulta o status sozinha a cada
 2 segundos.
 
 **QR e termos, sozinhos, não são pagamento.** Em Modo Teste nenhum Pix de
@@ -467,7 +467,7 @@ Depois, por aba:
   com saldo do pacote e, se a origin falhar com 5xx, o lançamento de estorno
   (`refund`) — o saldo é a soma do extrato.
 - **Pagamentos**: a tabela de offers — ID, status, o preço de cada trilho
-  (USDC, moeda nativa e BRL) e o tamanho do pacote. Confirme que a sua offer
+  (USDC, XLM e BRL) e o tamanho do pacote. Confirme que a sua offer
   saiu de `pending` para `paid`. O trilho pago e a chave de idempotência não
   aparecem nesta tabela: é o evento `payment` que os mostra, na trilha da
   offer no Fluxo (hash clicável no `exact`, `pix:<chargeId>` no Pix) e como
