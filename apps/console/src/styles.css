@@ -201,7 +201,6 @@ code,
   font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
   color: var(--text-secondary);
   transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
   white-space: nowrap;
@@ -209,8 +208,6 @@ code,
 }
 
 .btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.3);
   color: var(--text);
 }
 
@@ -258,7 +255,6 @@ code,
   padding: 10px 16px;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
   font-family: var(--mono);
   font-size: 12px;
   letter-spacing: 0.04em;
@@ -269,8 +265,6 @@ code,
 }
 
 .copy:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .copy:disabled {
@@ -313,7 +307,6 @@ code,
   height: 100vh;
   overflow-y: auto;
   border-right: 1px solid var(--border);
-  background: rgba(5, 5, 5, 0.65);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   padding: 20px 14px 16px;
@@ -343,7 +336,6 @@ button.console-brand {
   height: 26px;
   border-radius: 8px;
   border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.05);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -484,7 +476,6 @@ button.console-brand {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgba(12, 12, 14, 0.7);
   backdrop-filter: blur(10px);
   color: var(--text-secondary);
   cursor: pointer;
@@ -640,13 +631,9 @@ button.console-brand {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: 999px;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
-  border: 1px solid var(--border);
-  background: var(--surface);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -666,14 +653,10 @@ button.console-brand {
 .cp-pill.paid,
 .cp-pill.settled {
   color: var(--ok);
-  border-color: rgba(74, 222, 128, 0.35);
-  background: rgba(74, 222, 128, 0.08);
 }
 
 .cp-pill.accent {
   color: var(--accent);
-  border-color: rgba(96, 165, 250, 0.35);
-  background: rgba(96, 165, 250, 0.08);
 }
 
 .cp-pill.warn,
@@ -682,8 +665,6 @@ button.console-brand {
 .cp-pill.waiting,
 .cp-pill.created {
   color: var(--warn);
-  border-color: rgba(252, 211, 77, 0.35);
-  background: rgba(252, 211, 77, 0.08);
 }
 
 .cp-pill.err,
@@ -693,20 +674,14 @@ button.console-brand {
 .cp-pill.expired,
 .cp-pill.failed {
   color: var(--err);
-  border-color: rgba(248, 113, 113, 0.35);
-  background: rgba(248, 113, 113, 0.08);
 }
 
 .cp-pill.stellar {
   color: var(--stellar);
-  border-color: rgba(96, 165, 250, 0.4);
-  background: rgba(96, 165, 250, 0.08);
 }
 
 .cp-pill.pix {
   color: var(--pix);
-  border-color: rgba(45, 212, 191, 0.4);
-  background: rgba(45, 212, 191, 0.08);
 }
 
 .status-paid,
@@ -840,7 +815,6 @@ h1 {
 }
 
 .banner.bad {
-  background: rgba(248, 113, 113, 0.08);
   border-color: var(--bad-border);
   color: var(--err);
 }
@@ -874,7 +848,6 @@ h1 {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-muted);
-  background: rgba(255, 255, 255, 0.02);
   white-space: nowrap;
 }
 
@@ -980,7 +953,6 @@ h1 {
   gap: 10px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.02);
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-muted);
@@ -1193,8 +1165,6 @@ h1 {
 
 .wallet-secret-panel {
   margin-top: 16px;
-  border-color: rgba(252, 211, 77, 0.4);
-  background: rgba(252, 211, 77, 0.06);
 }
 
 .wallet-secret-header {
@@ -1423,8 +1393,7 @@ h1 {
     max-height: 85vh;
     border-right: 0;
     border-bottom: 1px solid var(--border);
-    background: rgba(5, 5, 5, 0.97);
-    transform: translateY(-100%);
+      transform: translateY(-100%);
     visibility: hidden;
     transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
@@ -1442,8 +1411,7 @@ h1 {
     z-index: 55;
     border: 0;
     padding: 0;
-    background: rgba(0, 0, 0, 0.55);
-  }
+    }
 
   .cp-diff {
     grid-template-columns: 1fr;
