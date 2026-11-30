@@ -488,9 +488,8 @@ protocolo x402 — onde uma API comum devolveria "429 Too Many Requests".
 Execute as chamadas HTTP de verdade e relate apenas o que observar.
 
 ANTES DE COMEÇAR:
-- Peça ao usuário a BASE: a URL pública do playground, no formato
-  https://<fqdn>. Substitua o placeholder nos comandos e não invente o
-  domínio.
+- BASE é https://awall.yield2pay.com, a URL pública oficial do playground:
+  use-a em todo comando abaixo.
 - Crie KEY, uma x-api-key qualquer (ex.: "avaliacao-<seu-nome>"), e envie o
   MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
   (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
@@ -564,9 +563,8 @@ a common API would answer "429 Too Many Requests". Make the HTTP calls for
 real and report only what you observe.
 
 BEFORE YOU START:
-- Ask the user for BASE: the playground's public URL, in the form
-  https://<fqdn>. Substitute the placeholder in the commands below and do
-  not invent the domain.
+- BASE is https://awall.yield2pay.com, the playground's official public
+  URL: use it in every command below.
 - Create KEY, any x-api-key value (e.g. "review-<your-name>"), and send
   the SAME value on every /v1/* request — the gateway derives the identity
   (x-awall-identity header, idt_k_…) from the key's hash; switching keys
@@ -983,11 +981,11 @@ export const COPY: Record<Lang, Copy> = {
           { step: "04", title: "Liquida + debita", detail: "O facilitator confirma a transação (taxa patrocinada), o pacote cai uma vez sob a chave tx_hash e as chamadas seguintes debitam o saldo até ele acabar." },
         ],
         snippetTitle: "Apontar o agente ao playground",
-        snippet: "export STELLAR_SECRET=\"S...\"      # a secreta exibida uma vez na aba Carteira\nexport STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+        snippet: "export STELLAR_SECRET=\"S...\"      # a secreta exibida uma vez na aba Carteira\nexport STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM\nexport AWALL_GATEWAY_URL=\"https://awall.yield2pay.com\"\npnpm --filter @awall/agent-m2m start",
       },
       agentPrompt: {
         title: "Caminho 3 — dê este prompt a um agente seu",
-        body: "Cole o bloco em qualquer agente com acesso à rede (Claude, ChatGPT, Codex ou o agente do seu editor), substitua a BASE pela URL pública e deixe ele percorrer a matriz inteira: cota gratuita, 402, offer, matriz de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele devolve um relatório do que observou — e do que não conseguiu exercitar. É o mesmo prompt do Caminho 3 em docs/09-guia-avaliador.md.",
+        body: "Cole o bloco em qualquer agente com acesso à rede (Claude, ChatGPT, Codex ou o agente do seu editor), e deixe ele percorrer a matriz inteira: cota gratuita, 402, offer, matriz de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele devolve um relatório do que observou — e do que não conseguiu exercitar. É o mesmo prompt do Caminho 3 em docs/09-guia-avaliador.md.",
         snippetTitle: "Prompt pronto para colar (pt-BR)",
         snippet: SNIPPET_AGENT_PROMPT_PT,
       },
@@ -1583,11 +1581,11 @@ export const COPY: Record<Lang, Copy> = {
           { step: "04", title: "Settles + debits", detail: "The facilitator confirms the transaction (sponsored fee), the pack lands once under the tx_hash key, and follow-up calls debit the balance until it runs out." },
         ],
         snippetTitle: "Point the agent at the playground",
-        snippet: "export STELLAR_SECRET=\"S...\"      # the one-time secret from the Wallet tab\nexport STELLAR_PAY_ASSET=xlm      # the playground 402 advertises XLM only\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+        snippet: "export STELLAR_SECRET=\"S...\"      # the one-time secret from the Wallet tab\nexport STELLAR_PAY_ASSET=xlm      # the playground 402 advertises XLM only\nexport AWALL_GATEWAY_URL=\"https://awall.yield2pay.com\"\npnpm --filter @awall/agent-m2m start",
       },
       agentPrompt: {
         title: "Path 3 — hand this prompt to your own agent",
-        body: "Paste the block into any network-capable agent (Claude, ChatGPT, Codex or your editor's agent), replace BASE with the public URL and let it walk the whole matrix: free quota, 402, offer, route costs, policy-denied 404, payment and refund. It reports back what it observed — and what it could not exercise. This is the English twin of the Caminho 3 prompt in docs/09-guia-avaliador.md.",
+        body: "Paste the block into any network-capable agent (Claude, ChatGPT, Codex or your editor's agent), and let it walk the whole matrix: free quota, 402, offer, route costs, policy-denied 404, payment and refund. It reports back what it observed — and what it could not exercise. This is the English twin of the Caminho 3 prompt in docs/09-guia-avaliador.md.",
         snippetTitle: "Ready-to-paste prompt (en)",
         snippet: SNIPPET_AGENT_PROMPT_EN,
       },

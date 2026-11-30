@@ -5,8 +5,8 @@ você vê o ciclo inteiro: requisição dentro da cota gratuita, `402 Payment
 Required` com os termos do x402, pagamento por um dos dois trilhos e a
 requisição atendida de novo — no lugar do `429` que uma API comum devolveria.
 
-O endereço público aparece aqui como `https://<fqdn>`, um placeholder que será
-preenchido quando o deploy existir; nos comandos ele é a variável `BASE`. Há
+O endereço público oficial é `https://awall.yield2pay.com`; nos comandos ele é
+a variável `BASE`. Há
 três caminhos, independentes: o primeiro não instala nada
 (curl + navegador, trilho Pix assistido), o segundo roda o agente autônomo na
 sua máquina (trilho cripto em XLM de testnet) e o terceiro é um prompt pronto
@@ -74,7 +74,7 @@ dos termos.
 ### 1. Requisição dentro da cota → 200
 
 ```bash
-BASE="https://<fqdn>"
+BASE="https://awall.yield2pay.com"
 KEY="avaliacao-<seu-nome>"
 curl -i -H "x-api-key: $KEY" "$BASE/v1/search?q=camera"
 ```
@@ -240,7 +240,7 @@ sessão do console; a aba é o caminho mais simples.)
 ```bash
 export STELLAR_SECRET="S..."      # a secreta copiada no passo 2
 export STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM
-export AWALL_GATEWAY_URL="https://<fqdn>"
+export AWALL_GATEWAY_URL="https://awall.yield2pay.com"
 pnpm --filter @awall/agent-m2m start
 ```
 
@@ -278,8 +278,7 @@ filtro só para você ver quem enviou a transação.
 ## Caminho 3 — dê este prompt a um agente seu
 
 Cole o bloco abaixo em qualquer agente com acesso à rede (Claude, ChatGPT,
-Codex ou o agente do seu editor), substitua a `BASE` pelo endereço público e
-deixe o agente percorrer a matriz inteira — cota gratuita, 402, offer, matriz
+Codex ou o agente do seu editor) e deixe-o percorrer a matriz inteira — cota gratuita, 402, offer, matriz
 de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele
 devolve um relatório do que observou e do que não conseguiu exercitar. O
 prompt é autossuficiente: o agente não precisa conhecer o AWall.
@@ -291,9 +290,8 @@ protocolo x402 — onde uma API comum devolveria "429 Too Many Requests".
 Execute as chamadas HTTP de verdade e relate apenas o que observar.
 
 ANTES DE COMEÇAR:
-- Peça ao usuário a BASE: a URL pública do playground, no formato
-  https://<fqdn>. Substitua o placeholder nos comandos e não invente o
-  domínio.
+- BASE é https://awall.yield2pay.com, a URL pública oficial do playground:
+  use-a em todo comando abaixo.
 - Crie KEY, uma x-api-key qualquer (ex.: "avaliacao-<seu-nome>"), e envie o
   MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
   (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
@@ -370,7 +368,7 @@ prova o fluxo local; `scripts/playground.sh` prova o mesmo fluxo contra a URL
 publicada, com duas identidades novas, uma por trilho:
 
 ```bash
-AWALL_BASE_URL="https://<fqdn>" \
+AWALL_BASE_URL="https://awall.yield2pay.com" \
 AWALL_ADMIN_TOKEN="<token-de-admin>" \
 STELLAR_SECRET="S..." \
 ./scripts/playground.sh

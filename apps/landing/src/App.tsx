@@ -1059,7 +1059,14 @@ export function App() {
               <div className="code-frame scrollable">
                 <div className="code-bar">
                   <span>{t.playground.agentPrompt.snippetTitle}</span>
-                  <span>prompt</span>
+                  <span className="code-bar-side">
+                    <span>prompt</span>
+                    <CopyButton
+                      text={t.playground.agentPrompt.snippet}
+                      copyLabel={t.quickstart.copyLabel}
+                      copiedLabel={t.quickstart.copiedLabel}
+                    />
+                  </span>
                 </div>
                 <CodeBlock code={t.playground.agentPrompt.snippet} lang="text" />
               </div>

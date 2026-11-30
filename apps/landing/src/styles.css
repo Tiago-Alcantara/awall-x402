@@ -1039,6 +1039,12 @@ pre,
   color: var(--text-muted);
 }
 
+.code-bar-side {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .code-pre {
   margin: 0;
   padding: 16px;
