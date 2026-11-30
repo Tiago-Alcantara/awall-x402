@@ -286,6 +286,9 @@ de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele
 devolve um relatório do que observou e do que não conseguiu exercitar. O
 prompt é autossuficiente: o agente não precisa conhecer o AWall.
 
+O prompt é uma sugestão, não um roteiro obrigatório: use-o como base, adapte
+ao que quer testar ou escreva um próprio.
+
 ```text
 Você vai avaliar o AWall, um gateway reverse proxy que responde
 "402 Payment Required" — com termos de pagamento legíveis por máquina do

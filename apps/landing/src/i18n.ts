@@ -706,7 +706,7 @@ export const COPY: Record<Lang, Copy> = {
       },
       agentPrompt: {
         title: "Caminho 3 — dê este prompt a um agente seu",
-        body: "Cole o bloco em qualquer agente com acesso à rede (Claude, ChatGPT, Codex ou o agente do seu editor), e deixe ele percorrer a matriz inteira: cota gratuita, 402, offer, matriz de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele devolve um relatório do que observou — e do que não conseguiu exercitar. É o mesmo prompt do Caminho 3 em docs/09-guia-avaliador.md.",
+        body: "Cole o bloco em qualquer agente com acesso à rede (Claude, ChatGPT, Codex ou o agente do seu editor), e deixe ele percorrer a matriz inteira: cota gratuita, 402, offer, matriz de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele devolve um relatório do que observou — e do que não conseguiu exercitar. O prompt é uma sugestão: use como base, adapte ao que quer testar ou escreva um próprio. É o mesmo prompt do Caminho 3 em docs/09-guia-avaliador.md.",
         snippetTitle: "Prompt pronto para colar (pt-BR)",
         snippet: SNIPPET_AGENT_PROMPT_PT,
       },
@@ -1099,7 +1099,7 @@ export const COPY: Record<Lang, Copy> = {
       },
       agentPrompt: {
         title: "Path 3 — hand this prompt to your own agent",
-        body: "Paste the block into any network-capable agent (Claude, ChatGPT, Codex or your editor's agent), and let it walk the whole matrix: free quota, 402, offer, route costs, policy-denied 404, payment and refund. It reports back what it observed — and what it could not exercise. This is the English twin of the Caminho 3 prompt in docs/09-guia-avaliador.md.",
+        body: "Paste the block into any network-capable agent (Claude, ChatGPT, Codex or your editor's agent), and let it walk the whole matrix: free quota, 402, offer, route costs, policy-denied 404, payment and refund. It reports back what it observed — and what it could not exercise. The prompt is a suggestion: use it as a starting point, adapt it to what you want to test, or write your own. This is the English twin of the Caminho 3 prompt in docs/09-guia-avaliador.md.",
         snippetTitle: "Ready-to-paste prompt (en)",
         snippet: SNIPPET_AGENT_PROMPT_EN,
       },
