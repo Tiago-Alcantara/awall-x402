@@ -436,7 +436,7 @@ export function App() {
             ))}
             <a
               href="?page=wallet-tutorial"
-              className="docs-nav-link docs-nav-page"
+              className="docs-nav-link"
               aria-current={page === "wallet-tutorial" ? "page" : undefined}
               onClick={(event) => {
                 event.preventDefault();
@@ -445,6 +445,9 @@ export function App() {
             >
               <DocsNavIcon id="wallet-tutorial" />
               <span>{t.nav.walletTutorial}</span>
+            </a>
+            <a className="btn sm primary docs-side-cta" href="/landing">
+              {t.nav.playgroundCta}
             </a>
           </nav>
           <div className="docs-side-foot" aria-hidden="true">

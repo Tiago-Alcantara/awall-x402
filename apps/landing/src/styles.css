@@ -728,17 +728,8 @@ pre,
   color: var(--accent);
 }
 
-.docs-nav-link.docs-nav-page {
+.docs-side-cta {
   margin-top: 8px;
-  border-color: rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.08);
-  color: var(--accent);
-}
-
-.docs-nav-link.docs-nav-page:hover {
-  border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.16);
-  color: var(--text);
 }
 
 .docs-side-foot {
@@ -2090,7 +2081,7 @@ pre,
     gap: 6px;
   }
 
-  .docs-nav-link.docs-nav-page {
+  .docs-side-cta {
     margin-top: 0;
   }
 

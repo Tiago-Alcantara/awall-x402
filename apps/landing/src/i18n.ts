@@ -74,6 +74,7 @@ export type Copy = {
     consolePreview: string;
     playground: string;
     walletTutorial: string;
+    playgroundCta: string;
     backToDocs: string;
     home: string;
     github: string;
@@ -487,6 +488,7 @@ export const COPY: Record<Lang, Copy> = {
       consolePreview: "Prévia Console",
       playground: "Playground",
       walletTutorial: "Carteira no agente",
+      playgroundCta: "Ir ao playground",
       backToDocs: "Voltar à documentação",
       home: "Página inicial",
       github: "GitHub",
@@ -1082,6 +1084,7 @@ export const COPY: Record<Lang, Copy> = {
       consolePreview: "Console Preview",
       playground: "Playground",
       walletTutorial: "Agent wallet",
+      playgroundCta: "Go to playground",
       backToDocs: "Back to docs",
       home: "Home",
       github: "GitHub",
