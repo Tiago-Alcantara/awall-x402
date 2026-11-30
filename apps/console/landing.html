@@ -83,7 +83,7 @@
       </div>
       <div class="step" data-mode="pass"><div data-i18n="s1.n" class="n"><b>01</b> — DENTRO DA COTA</div><h2 data-i18n="s1.h">A requisição passa.</h2><p data-i18n="s1.p">Cada chave tem uma cota gratuita de 100 créditos por minuto. Dentro dela, o AWall encaminha direto para a origin: <code>200 OK</code> da sua API.</p></div>
       <div class="step" data-mode="block"><div data-i18n="s2.n" class="n"><b>02</b> — ACIMA DA COTA</div><h2 data-i18n="s2.h">Em vez de recusar, um 402.</h2><p data-i18n="s2.p">A cota acabou e o agente não recebe uma porta fechada: recebe <code>402 Payment Required</code> com termos legíveis por máquina, paga e repete a mesma requisição.</p></div>
-      <div class="step" data-mode="rails"><div data-i18n="s3.n" class="n"><b>03</b> — DOIS TRILHOS NO MESMO 402</div><h2 data-i18n="s3.h">Stellar ou Pix. O mesmo pacote.</h2><p data-i18n="s3.p"><span class="b">●</span> Um agente com carteira paga sozinho na Stellar, com a taxa patrocinada pelo facilitator. <span class="t">●</span> Uma pessoa paga o mesmo pacote por Pix ou cripto, no checkout. O crédito cai na mesma identidade.</p></div>
+      <div class="step" data-mode="rails"><div data-i18n="s3.n" class="n"><b>03</b> — DOIS TRILHOS NO MESMO 402</div><h2 data-i18n="s3.h">Stellar ou Pix. O mesmo pacote.</h2><p data-i18n="s3.p"><span class="b">●</span> Um agente com carteira paga sozinho na Stellar. <span class="t">●</span> Uma pessoa paga o mesmo pacote por Pix ou cripto, no checkout. O crédito cai na mesma identidade.</p></div>
       <div class="step" data-mode="blind"><div data-i18n="s4.n" class="n"><b>04</b> — ORIGIN CEGA</div><h2 data-i18n="s4.h">A origin não sabe que o pagamento existe.</h2><p data-i18n="s4.p">Cota, cobrança, liquidação e ledger vivem no gateway. Sua API continua recebendo requisições normais, sem SDK de pagamento e sem mudança de código.</p></div>
     </div>
   </div>
@@ -200,7 +200,7 @@ X-AWall-Credits-Remaining: 9999 <span class="caret"></span></pre>
     <!-- secundário: dois trilhos -->
     <article class="tile mini-feat rv">
       <div><div data-i18n="f3.n" class="feat-n">03 · DOIS TRILHOS NO MESMO 402</div>
-        <p data-i18n="f3.p">Um agente com carteira paga sozinho na Stellar, com a taxa patrocinada pelo facilitator. Uma pessoa paga o mesmo pacote por Pix ou cripto, no checkout. O crédito cai na mesma identidade.</p></div>
+        <p data-i18n="f3.p">Um agente com carteira paga sozinho na Stellar. Uma pessoa paga o mesmo pacote por Pix ou cripto, no checkout. O crédito cai na mesma identidade.</p></div>
 <pre class="mini">accepts: [
 <span class="dot st"></span>exact  stellar:testnet  USDC   5000000
 <span class="dot st"></span>exact  stellar:testnet  XLM   50000000

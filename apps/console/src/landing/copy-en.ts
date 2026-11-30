@@ -44,7 +44,7 @@ export const EN: Record<string, string> = {
   "s2.p": "The quota ran out and the agent does not get a closed door: it gets <code>402 Payment Required</code> with machine-readable terms, pays and retries the same request.",
   "s3.n": "<b>03</b> — TWO RAILS IN THE SAME 402",
   "s3.h": "Stellar or Pix. The same pack.",
-  "s3.p": "<span class=\"b\">●</span> An agent with a wallet pays on its own on Stellar, with the fee sponsored by the facilitator. <span class=\"t\">●</span> A person pays for the same pack by Pix or crypto at the checkout. The credit lands on the same identity.",
+  "s3.p": "<span class=\"b\">●</span> An agent with a wallet pays on its own on Stellar. <span class=\"t\">●</span> A person pays for the same pack by Pix or crypto at the checkout. The credit lands on the same identity.",
   "s4.n": "<b>04</b> — BLIND ORIGIN",
   "s4.h": "The origin does not know the payment exists.",
   "s4.p": "Quota, billing, settlement and ledger live in the gateway. Your API keeps receiving normal requests, with no payment SDK and no code change.",
@@ -89,7 +89,7 @@ export const EN: Record<string, string> = {
   "f2.card": "ledger · GET /v1/items/42 · 2 credits",
   "f2.bal": "balance",
   "f3.n": "03 · TWO RAILS IN THE SAME 402",
-  "f3.p": "An agent with a wallet pays on its own on Stellar, with the fee sponsored by the facilitator. A person pays for the same pack by Pix or crypto at the checkout. The credit lands on the same identity.",
+  "f3.p": "An agent with a wallet pays on its own on Stellar. A person pays for the same pack by Pix or crypto at the checkout. The credit lands on the same identity.",
   "close.h2": "Put a price on your API without touching it.",
   "close.fine": "AWall is open source, under the MIT license. Everything here runs on stellar:testnet: no amount on this page is real money."
 };

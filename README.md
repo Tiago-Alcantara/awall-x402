@@ -15,7 +15,7 @@ O gateway atende dois perfis de cliente com a mesma resposta 402:
 
 - **Agente autônomo (M2M)**: paga sozinho, em **USDC ou moeda nativa** em redes cripto,
   assinando a autorização x402 e repetindo a requisição. A taxa da transação é
-  patrocinada pelo facilitator, então o agente não precisa manter token de gas.
+  patrocinada pelo facilitator no playground; fora dele, o agente paga a própria taxa de rede.
   Nenhum humano envolvido.
 - **Agente assistido**: há uma pessoa no circuito, e ela escolhe como pagar. O
   mesmo 402 abre uma página de checkout com os dois trilhos: **Pix**, com QR Code,

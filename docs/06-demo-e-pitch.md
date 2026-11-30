@@ -23,8 +23,8 @@ Mesmo agente, agora atrás do AWall. Ele toma `402`. Mostrar o header
 escolhe o item em USDC, assina as auth entries da invocação Soroban e repete a
 requisição. Mostrar o `200` com o header `PAYMENT-RESPONSE` e o hash da transação
 aberto no stellar.expert. Falar o tempo decorrido e um detalhe que júri técnico
-pega: a carteira do agente não tem XLM nenhum — a taxa é patrocinada pelo
-facilitator, o agente só carrega stablecoin. Nenhum humano tocou em nada.
+pega: no playground a taxa é patrocinada pelo facilitator, então a carteira do
+agente só carrega stablecoin. Nenhum humano tocou em nada.
 
 **1:10–2:00 — Agente assistido paga por Pix.**
 Segundo agente, com pessoa no circuito. Toma o mesmo `402`. A interface mostra as
@@ -59,7 +59,8 @@ capacidade de API como mercado, não como muro.
 > agente de IA excede a cota gratuita de uma API, em vez de ser bloqueado, ele
 > recebe os termos de pagamento do protocolo x402 e segue trabalhando depois de
 > pagar. Agentes autônomos pagam sozinhos em stablecoin; agentes com humano no
-> circuito pagam por Pix, na mesma resposta 402. A liquidação roda na Stellar, com USDC e taxa patrocinada, então o agente não precisa de token de gas.
+> circuito pagam por Pix, na mesma resposta 402. A liquidação roda na Stellar; no
+> playground a taxa é patrocinada pelo facilitator.
 > O preço reage ao comportamento:
 > tráfego abusivo paga mais. O resultado é que o excedente de tráfego, que hoje é
 > só custo de infraestrutura descartado, passa a ser receita atribuível.
@@ -82,11 +83,11 @@ idempotência. O erro `settlement_pending` do x402 é tratado como não-terminal
 gateway reconcilia pelo hash da transação em vez de assumir falha.
 
 **"Por que Stellar e não uma EVM?"**
-Três razões de engenharia. A taxa é patrocinada pelo facilitator, então o agente
-não precisa manter saldo de token de gas, só de stablecoin. A finalidade é de
-poucos segundos a custo quase nulo, o que cabe dentro de um 402 sincrono. E o
-cliente assina apenas as auth entries da invocação Soroban, sem gastar sequence
-number, o que permite muitas liquidações do mesmo agente por ledger.
+Três razões de engenharia. A taxa de rede é de frações de centavo — e no
+playground o facilitator a patrocina —, a finalidade é de poucos segundos, o que
+cabe dentro de um 402 síncrono, e o cliente assina apenas as auth entries da
+invocação Soroban, sem gastar sequence number, o que permite muitas liquidações
+do mesmo agente por ledger.
 
 **"Dá para escalar?"**
 Nesta versão, não horizontalmente: o token bucket está em memória e o gateway é

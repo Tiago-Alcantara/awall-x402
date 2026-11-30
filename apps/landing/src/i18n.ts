@@ -407,14 +407,14 @@ export const COPY: Record<Lang, Copy> = {
     hero: {
       title: "402 Payment Required no lugar do 429.",
       subtitle:
-        "AWall é um gateway reverse proxy que preserva a cota gratuita da sua API e cobra apenas o excedente via protocolo x402. Agentes autônomos liquidam em USDC ou XLM na Stellar com taxa patrocinada; pessoas no circuito pagam por Pix ou cripto, no checkout — tudo na mesma resposta HTTP.",
+        "AWall é um gateway reverse proxy que preserva a cota gratuita da sua API e cobra apenas o excedente via protocolo x402. Agentes autônomos liquidam em USDC ou XLM na Stellar; pessoas no circuito pagam por Pix ou cripto, no checkout — tudo na mesma resposta HTTP.",
       ctaPrimary: "Explorar fluxo 402",
       ctaSecondary: "Rodar localmente",
       ctaConsole: "Abrir Console",
       meta: [
         { label: "Protocolo", value: "x402 · HTTP" },
-        { label: "Trilho M2M", value: "Stellar USDC & XLM (7 dec)" },
-        { label: "Trilho Assistido", value: "scheme pix · AbacatePay" },
+        { label: "Trilho M2M", value: "Stellar USDC & XLM" },
+        { label: "Trilho Assistido", value: "pix · AbacatePay + cripto na Stellar" },
         { label: "Contabilização", value: "Pacotes de créditos + Postgres" },
       ],
       terminal: {
@@ -456,7 +456,7 @@ export const COPY: Record<Lang, Copy> = {
       tabPix: "Agente assistido · Pix",
       tabFull: "Payload 402 completo",
       m2m: {
-        title: "Liquidação exact na Stellar sem token de gas",
+        title: "Liquidação exact na Stellar",
         summary:
           "O agente lê o header PAYMENT-REQUIRED, assina apenas as auth entries da invocação Soroban (SEP-41) e repete a requisição com PAYMENT-SIGNATURE.",
         steps: [
@@ -473,7 +473,7 @@ export const COPY: Record<Lang, Copy> = {
           {
             step: "03",
             title: "Revalidação + /verify + /settle",
-            detail: "O gateway revalida accepted contra a offer gravada no banco (nunca confia no cliente) e aciona o facilitator x402, que patrocina a taxa.",
+            detail: "O gateway revalida accepted contra a offer gravada no banco (nunca confia no cliente) e aciona o facilitator x402 para verificar e liquidar.",
           },
           {
             step: "04",
@@ -731,7 +731,7 @@ export const COPY: Record<Lang, Copy> = {
           { step: "01", title: "200 dentro da cota", detail: "A primeira chamada responde 200 e esgota o crédito gratuito da identidade." },
           { step: "02", title: "402 + PAYMENT-REQUIRED", detail: "O gateway grava a offer no Postgres e devolve os termos em base64: exact em XLM e pix na mesma resposta." },
           { step: "03", title: "Assina e repete", detail: "O agente escolhe o rail exact com assetCode XLM, assina as auth entries Soroban e reenvia com PAYMENT-SIGNATURE." },
-          { step: "04", title: "Liquida + debita", detail: "O facilitator confirma a transação (taxa patrocinada), o pacote cai uma vez sob a chave tx_hash e as chamadas seguintes debitam o saldo até ele acabar." },
+          { step: "04", title: "Liquida + debita", detail: "O facilitator confirma a transação, o pacote cai uma vez sob a chave tx_hash e as chamadas seguintes debitam o saldo até ele acabar." },
         ],
         snippetTitle: "Apontar o agente ao playground",
         snippet: "# a carteira de testnet é uma chamada pública — o secret S… só volta nela:\ncurl -s -X POST https://awall.yield2pay.com/awall/playground/wallet\nexport STELLAR_SECRET=\"S...\"      # o secret da resposta acima\nexport STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM\nexport AWALL_GATEWAY_URL=\"https://awall.yield2pay.com\"\npnpm --filter @awall/agent-m2m start",
@@ -803,14 +803,14 @@ export const COPY: Record<Lang, Copy> = {
     hero: {
       title: "402 Payment Required instead of 429.",
       subtitle:
-        "AWall is a reverse proxy gateway that preserves your API's free tier and turns overage traffic into attributable revenue via x402. Autonomous agents settle in Stellar USDC or XLM with sponsored fees; humans in the loop pay via Pix or crypto at the checkout — both inside the same HTTP 402.",
+        "AWall is a reverse proxy gateway that preserves your API's free tier and turns overage traffic into attributable revenue via x402. Autonomous agents settle in Stellar USDC or XLM; humans in the loop pay via Pix or crypto at the checkout — both inside the same HTTP 402.",
       ctaPrimary: "Explore 402 flow",
       ctaSecondary: "Run locally",
       ctaConsole: "Open Console",
       meta: [
         { label: "Protocol", value: "x402 · HTTP" },
-        { label: "M2M Rail", value: "Stellar USDC & XLM (7 dec)" },
-        { label: "Assisted Rail", value: "scheme pix · AbacatePay" },
+        { label: "M2M Rail", value: "Stellar USDC & XLM" },
+        { label: "Assisted Rail", value: "pix · AbacatePay + crypto on Stellar" },
         { label: "Accounting", value: "Credit packs + Postgres" },
       ],
       terminal: {
@@ -852,7 +852,7 @@ export const COPY: Record<Lang, Copy> = {
       tabPix: "Assisted agent · Pix",
       tabFull: "Full 402 payload",
       m2m: {
-        title: "Stellar exact settlement with zero gas tokens",
+        title: "Stellar exact settlement",
         summary:
           "The agent reads PAYMENT-REQUIRED, signs only the Soroban SEP-41 auth entries, and retries with PAYMENT-SIGNATURE.",
         steps: [
@@ -869,7 +869,7 @@ export const COPY: Record<Lang, Copy> = {
           {
             step: "03",
             title: "Revalidate + /verify + /settle",
-            detail: "Gateway checks accepted against the stored offer (never trusting client amounts) and calls the x402 facilitator, which sponsors network fees.",
+            detail: "Gateway checks accepted against the stored offer (never trusting client amounts) and calls the x402 facilitator to verify and settle.",
           },
           {
             step: "04",
@@ -1127,7 +1127,7 @@ export const COPY: Record<Lang, Copy> = {
           { step: "01", title: "200 inside the quota", detail: "The first call answers 200 and spends the identity's free credit." },
           { step: "02", title: "402 + PAYMENT-REQUIRED", detail: "The gateway records the offer in Postgres and returns base64 terms: exact XLM and pix in the same response." },
           { step: "03", title: "Signs and retries", detail: "The agent picks the exact rail with assetCode XLM, signs the Soroban auth entries, and resends with PAYMENT-SIGNATURE." },
-          { step: "04", title: "Settles + debits", detail: "The facilitator confirms the transaction (sponsored fee), the pack lands once under the tx_hash key, and follow-up calls debit the balance until it runs out." },
+          { step: "04", title: "Settles + debits", detail: "The facilitator confirms the transaction, the pack lands once under the tx_hash key, and follow-up calls debit the balance until it runs out." },
         ],
         snippetTitle: "Point the agent at the playground",
         snippet: "# the testnet wallet is one public call — the S… secret only returns there:\ncurl -s -X POST https://awall.yield2pay.com/awall/playground/wallet\nexport STELLAR_SECRET=\"S...\"      # the secret from the response above\nexport STELLAR_PAY_ASSET=xlm      # the playground 402 advertises XLM only\nexport AWALL_GATEWAY_URL=\"https://awall.yield2pay.com\"\npnpm --filter @awall/agent-m2m start",
