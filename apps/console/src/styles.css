@@ -453,9 +453,9 @@ button.console-brand {
   height: 30px;
   flex-shrink: 0;
   padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  backdrop-filter: blur(10px);
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -525,11 +525,11 @@ button.console-brand {
   }
 
   .console-frame.side-collapsed {
-    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-columns: 76px minmax(0, 1fr);
   }
 
   .console-frame.side-collapsed .side-toggle {
-    left: 17px;
+    left: 38px;
   }
 
   /* Icon-only rail: the column never disappears, labels and icon-less
@@ -547,12 +547,18 @@ button.console-brand {
   }
 
   .console-frame.side-collapsed .console-brand {
-    justify-content: center;
+    justify-content: flex-start;
   }
 
   .console-frame.side-collapsed .console-nav button {
     justify-content: center;
     padding: 8px;
+  }
+
+  .console-frame.side-collapsed .cp-nav-icon {
+    width: 18px;
+    height: 18px;
+    opacity: 1;
   }
 }
 
