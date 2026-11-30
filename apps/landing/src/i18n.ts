@@ -1241,7 +1241,11 @@ routes:
 export function initialLang(): Lang {
   if (typeof window === "undefined") return "pt";
   try {
-    const saved = window.localStorage.getItem("awall_landing_lang");
+    // `awall_lang` is shared with the console; `awall_landing_lang` is the key
+    // this app wrote before the rename, read once as fallback.
+    const saved =
+      window.localStorage.getItem("awall_lang") ??
+      window.localStorage.getItem("awall_landing_lang");
     if (saved === "pt" || saved === "en") return saved;
   } catch {
     // Ignore storage access failures in restricted browsing contexts.

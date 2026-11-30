@@ -29,6 +29,7 @@ import {
 } from "./wallet";
 import { Flow } from "./FlowView";
 import { LiveFlow, type LiveFlowHandle } from "./LiveFlow";
+import { COPY, STORAGE_KEY, initialLang, type Copy, type Lang } from "./i18n";
 import {
   applyLiveEvent,
   defaultAssetDirectory,
@@ -43,18 +44,20 @@ import {
 } from "./flow";
 
 const TABS = [
-  ["live", "Ao vivo"],
-  ["flow", "Fluxo"],
-  ["requests", "Requisições"],
-  ["revenue", "Receita"],
-  ["identities", "Identidades"],
-  ["payments", "Pagamentos"],
-  ["policy", "Política"],
-  ["wallet", "Carteira"],
-  ["health", "Saúde"],
+  "live",
+  "flow",
+  "requests",
+  "revenue",
+  "identities",
+  "payments",
+  "policy",
+  "wallet",
+  "health",
 ] as const;
 
-type Tab = (typeof TABS)[number][0] | "identity" | "pay" | "login";
+type TabId = (typeof TABS)[number];
+
+type Tab = TabId | "identity" | "pay" | "login";
 
 type Location = { tab: Tab; offerId?: string; identityId?: string };
 
@@ -73,7 +76,7 @@ function readLocation(): Location {
   const identity = /^\/identities\/([^/]+)$/.exec(path);
   if (identity?.[1]) return { tab: "identity", identityId: decodeURIComponent(identity[1]) };
   const name = path.slice(1);
-  const known = TABS.some(([id]) => id === name);
+  const known = TABS.some((id) => id === name);
   return { tab: known ? (name as Tab) : "live" };
 }
 
@@ -83,6 +86,7 @@ function go(path: string): void {
 }
 
 export function App() {
+  const [lang, setLang] = useState<Lang>(initialLang);
   const [location, setLocation] = useState<Location>(readLocation);
   /** `undefined` while the session is still being checked. */
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
@@ -97,8 +101,21 @@ export function App() {
     return () => window.removeEventListener("popstate", sync);
   }, []);
 
+  const t = COPY[lang];
   const checkout = location.tab === "pay" && location.offerId !== undefined;
-  const stream = useLiveStream(!checkout && user !== null && user !== undefined && location.tab !== "login");
+  const stream = useLiveStream(
+    !checkout && user !== null && user !== undefined && location.tab !== "login",
+    t,
+  );
+
+  useEffect(() => {
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+    try {
+      window.localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // Ignore storage errors.
+    }
+  }, [lang]);
 
   useEffect(() => {
     // The checkout is public and has no session to ask about.
@@ -153,35 +170,35 @@ export function App() {
   }, [checkout, user, location.tab]);
 
   if (location.tab === "pay" && location.offerId) {
-    return <Checkout offerId={location.offerId} />;
+    return <Checkout offerId={location.offerId} t={t} lang={lang} onLangChange={setLang} />;
   }
 
   if (user === undefined) {
-    return <p className="empty">Carregando…</p>;
+    return <p className="empty">{t.common.loading}</p>;
   }
 
   // No session: the login screen, whatever the URL still says.
   if (user === null) {
-    return <Login onSignedIn={handleSignedIn} />;
+    return <Login onSignedIn={handleSignedIn} t={t} lang={lang} onLangChange={setLang} />;
   }
 
   // Signed in and on `/login`: the effect above is already moving away.
   if (location.tab === "login") {
-    return <p className="empty">Carregando…</p>;
+    return <p className="empty">{t.common.loading}</p>;
   }
 
   return (
     <div className="console-frame">
       <aside className="console-side">
-        <button type="button" className="console-brand" onClick={() => go("/live")} aria-label="AWall, ao vivo">
+        <button type="button" className="console-brand" onClick={() => go("/live")} aria-label={t.shell.brandAria}>
           <BrandMark />
           <span>AWall</span>
           <span className="brand-tag">x402</span>
         </button>
-        <p className="console-side-desc">Gateway autônomo: 402 Payment Required substituindo o 429.</p>
+        <p className="console-side-desc">{t.shell.sideDesc}</p>
 
-        <nav className="console-nav" aria-label="Seções do console">
-          {TABS.map(([id, label]) => (
+        <nav className="console-nav" aria-label={t.shell.navAria}>
+          {TABS.map((id) => (
             <button
               key={id}
               type="button"
@@ -189,21 +206,21 @@ export function App() {
               onClick={() => go(`/${id}`)}
             >
               <NavIcon name={id} />
-              <span>{label}</span>
+              <span>{t.tabs[id]}</span>
             </button>
           ))}
         </nav>
 
-        <div className="console-side-foot" aria-label="Trilhos de pagamento">
+        <div className="console-side-foot" aria-label={t.shell.railsAria}>
           <div>
-            <span><i className="live-dot stellar" aria-hidden="true" />REDES CRIPTO</span>
+            <span><i className="live-dot stellar" aria-hidden="true" />{t.shell.stellarRail}</span>
             <span>TESTNET</span>
           </div>
           <div>
-            <span><i className="live-dot pix" aria-hidden="true" />PIX RAIL</span>
+            <span><i className="live-dot pix" aria-hidden="true" />{t.shell.pixRail}</span>
             <span>ABACATEPAY</span>
           </div>
-          <SessionBar user={user} />
+          <SessionBar user={user} t={t} />
         </div>
       </aside>
 
@@ -211,19 +228,22 @@ export function App() {
         <div className="console-topbar">
           <div className="console-topbar-left">
             {stream.error ? (
-              <span className="cp-pill err"><i className="live-dot err" />SSE RECONECTANDO</span>
+              <span className="cp-pill err"><i className="live-dot err" />{t.shell.sseReconnecting}</span>
             ) : (
-              <span className="cp-pill ok"><i className="live-dot ok" />SSE AO VIVO</span>
+              <span className="cp-pill ok"><i className="live-dot ok" />{t.shell.sseLive}</span>
             )}
             {readOnlyControl === true && (
-              <span className="cp-pill warn">CONTROLE SOMENTE LEITURA</span>
+              <span className="cp-pill warn">{t.shell.readOnly}</span>
             )}
-            <span className="console-session">Sessão de {user.username}</span>
+            <span className="console-session">{t.shell.sessionOf(user.username)}</span>
+          </div>
+          <div className="nav-actions">
+            <LangSwitch lang={lang} onChange={setLang} ariaLabel={t.common.langAria} />
           </div>
         </div>
 
         <div key={`${location.tab}:${location.identityId ?? ""}`} className="panel-animate">
-          {location.tab === "live" && <Live rows={stream.rows} error={stream.error} />}
+          {location.tab === "live" && <Live rows={stream.rows} error={stream.error} t={t} />}
           {location.tab === "flow" && (
             <Flow
               trails={stream.trails}
@@ -231,20 +251,42 @@ export function App() {
               assets={stream.assets}
               onClear={stream.clearTrails}
               onNavigateIdentity={(identityId) => go(`/identities/${encodeURIComponent(identityId)}`)}
+              t={t}
             />
           )}
-          {location.tab === "requests" && <Requests />}
-          {location.tab === "revenue" && <Revenue />}
-          {location.tab === "identities" && <Identities />}
-          {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
-          {location.tab === "payments" && <Payments />}
-          {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
+          {location.tab === "requests" && <Requests t={t} />}
+          {location.tab === "revenue" && <Revenue t={t} />}
+          {location.tab === "identities" && <Identities t={t} />}
+          {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} t={t} />}
+          {location.tab === "payments" && <Payments t={t} />}
+          {location.tab === "policy" && <Policy readOnly={readOnlyControl} t={t} />}
           {location.tab === "wallet" && (
-            <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} />
+            <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} t={t} />
           )}
-          {location.tab === "health" && <Health />}
+          {location.tab === "health" && <Health t={t} />}
         </div>
       </div>
+    </div>
+  );
+}
+
+function LangSwitch({
+  lang,
+  onChange,
+  ariaLabel,
+}: {
+  lang: Lang;
+  onChange: (lang: Lang) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <div className="lang-switch" role="group" aria-label={ariaLabel}>
+      <button type="button" aria-pressed={lang === "pt"} onClick={() => onChange("pt")}>
+        PT
+      </button>
+      <button type="button" aria-pressed={lang === "en"} onClick={() => onChange("en")}>
+        EN
+      </button>
     </div>
   );
 }
@@ -257,7 +299,7 @@ function BrandMark() {
   );
 }
 
-function NavIcon({ name }: { name: (typeof TABS)[number][0] }) {
+function NavIcon({ name }: { name: TabId }) {
   switch (name) {
     case "live":
       return (
@@ -325,7 +367,17 @@ function NavIcon({ name }: { name: (typeof TABS)[number][0] }) {
   }
 }
 
-function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void> }) {
+function Login({
+  onSignedIn,
+  t,
+  lang,
+  onLangChange,
+}: {
+  onSignedIn: (user: ConsoleUser) => Promise<void>;
+  t: Copy;
+  lang: Lang;
+  onLangChange: (lang: Lang) => void;
+}) {
   const demo = demoCredentials();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -343,17 +395,13 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
       if (!result.ok) {
         // The gateway answers the same for an unknown user and a wrong password,
         // and so does this screen.
-        setError(
-          result.status === 401
-            ? "Usuário ou senha incorretos."
-            : "Não consegui falar com o gateway. Confira se ele está no ar.",
-        );
+        setError(result.status === 401 ? t.login.badCredentials : t.common.gatewayDown);
         return;
       }
       await onSignedIn(result.user);
     } catch {
       setPassword("");
-      setError("Não consegui falar com o gateway. Confira se ele está no ar.");
+      setError(t.common.gatewayDown);
     } finally {
       setBusy(false);
     }
@@ -364,18 +412,25 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
     await signInWith(username, password);
   }
 
+  const langSwitch = (
+    <div className="lang-float">
+      <LangSwitch lang={lang} onChange={onLangChange} ariaLabel={t.common.langAria} />
+    </div>
+  );
+
   // A demo build knows the credentials, so a form would only decorate the
   // screen: brand, one line and one button.
   if (demo) {
     return (
       <div className="login">
+        {langSwitch}
         <div className="panel">
           <div className="console-brand">
             <BrandMark />
             <span>AWall</span>
             <span className="brand-tag">x402</span>
           </div>
-          <p className="lede">Demonstração pública. Um clique e você está dentro.</p>
+          <p className="lede">{t.login.demoLede}</p>
           {error && <p className="banner bad">{error}</p>}
           <button
             type="button"
@@ -386,7 +441,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
               <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
             </svg>
-            {busy ? "Entrando…" : "Entrar na demonstração"}
+            {busy ? t.login.busy : t.login.demoButton}
           </button>
         </div>
       </div>
@@ -395,14 +450,15 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
 
   return (
     <div className="login">
+      {langSwitch}
       <form className="panel" onSubmit={(event) => void submit(event)}>
         <div className="console-brand">
           <BrandMark />
           <span>AWall</span>
           <span className="brand-tag">x402</span>
         </div>
-        <p className="lede">Console do operador. Entre com usuário e senha.</p>
-        <label htmlFor="username">Usuário</label>
+        <p className="lede">{t.login.operatorLede}</p>
+        <label htmlFor="username">{t.login.username}</label>
         <input
           id="username"
           value={username}
@@ -410,7 +466,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
           autoComplete="username"
           autoFocus
         />
-        <label htmlFor="password">Senha</label>
+        <label htmlFor="password">{t.login.password}</label>
         <input
           id="password"
           type="password"
@@ -424,14 +480,14 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
-          {busy ? "Entrando…" : "Entrar"}
+          {busy ? t.login.busy : t.login.submit}
         </button>
       </form>
     </div>
   );
 }
 
-function SessionBar({ user }: { user: ConsoleUser }) {
+function SessionBar({ user, t }: { user: ConsoleUser; t: Copy }) {
   return (
     <div className="console-foot-session">
       <span className="console-foot-user" title={user.username}>
@@ -448,13 +504,13 @@ function SessionBar({ user }: { user: ConsoleUser }) {
           void signOut().then(() => window.location.assign("/documentacao/"));
         }}
       >
-        Sair
+        {t.shell.signOut}
       </button>
     </div>
   );
 }
 
-function useAdmin<T>(path: string) {
+function useAdmin<T>(path: string, fallback: string) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -472,7 +528,7 @@ function useAdmin<T>(path: string) {
         if (!cancelled) setData(body);
       })
       .catch((reason: unknown) => {
-        if (!cancelled) setError(reason instanceof Error ? reason.message : "falha");
+        if (!cancelled) setError(reason instanceof Error ? reason.message : fallback);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -480,7 +536,7 @@ function useAdmin<T>(path: string) {
     return () => {
       cancelled = true;
     };
-  }, [path]);
+  }, [path, fallback]);
 
   return { data, error, loading };
 }
@@ -495,7 +551,7 @@ function StatusPill({ value }: { value: string }) {
   );
 }
 
-function useLiveStream(enabled: boolean) {
+function useLiveStream(enabled: boolean, t: Copy) {
   const [rows, setRows] = useState<LiveEvent[]>([]);
   const [trails, setTrails] = useState<FlowTrail[]>([]);
   const [assets, setAssets] = useState<AssetDirectory>(defaultAssetDirectory);
@@ -565,12 +621,12 @@ function useLiveStream(enabled: boolean) {
         opened.onerror = () => {
           opened.close();
           if (stopped) return;
-          setError("A conexão ao vivo caiu. Reconectando…");
+          setError(t.live.streamDropped);
           retry = window.setTimeout(() => void open(), 2000);
         };
       } catch {
         if (stopped) return;
-        setError("Não consegui abrir o fluxo. Confira se o gateway está no ar.");
+        setError(t.live.streamOpenFailed);
         retry = window.setTimeout(() => void open(), 5000);
       }
     };
@@ -581,7 +637,7 @@ function useLiveStream(enabled: boolean) {
       window.clearTimeout(retry);
       source?.close();
     };
-  }, [enabled]);
+  }, [enabled, t]);
 
   const clearTrails = useCallback(() => setTrails([]), []);
 
@@ -590,7 +646,7 @@ function useLiveStream(enabled: boolean) {
 
 const LIVE_PAGE_SIZE = 10;
 
-function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
+function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy }) {
   const [decision, setDecision] = useState("");
   const [identity, setIdentity] = useState("");
   const [page, setPage] = useState(1);
@@ -656,23 +712,23 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
 
   return (
     <section>
-      <h1>Ao vivo</h1>
-      <p className="lede">Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.</p>
+      <h1>{t.live.title}</h1>
+      <p className="lede">{t.live.lede}</p>
       {error && <p className="banner bad">{error}</p>}
-      <LiveFlow ref={flowRef} />
+      <LiveFlow ref={flowRef} labels={t.scene} />
       <div className="console-filters">
         <input
           value={identity}
           onChange={(event) => setIdentity(event.target.value)}
-          placeholder="Filtrar por identidade…"
-          aria-label="Filtrar identidade"
+          placeholder={t.common.filterIdentityPlaceholder}
+          aria-label={t.common.filterIdentityAria}
         />
         <select
           value={decision}
           onChange={(event) => setDecision(event.target.value)}
-          aria-label="Filtrar decisão"
+          aria-label={t.live.filterDecisionAria}
         >
-          <option value="">Todas as decisões</option>
+          <option value="">{t.live.allDecisions}</option>
           <option value="allow_free">allow_free</option>
           <option value="allow_credit">allow_credit</option>
           <option value="payment_required">payment_required</option>
@@ -681,7 +737,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
       </div>
       {visible.length === 0 ? (
         <div className="panel empty">
-          Nenhuma requisição recebida ainda. Faça uma chamada no gateway e a linha aparece aqui quando a partícula pousa na parede.
+          {t.live.empty}
         </div>
       ) : (
         <>
@@ -689,13 +745,13 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Quando</th>
-                  <th>Identidade</th>
-                  <th>Rota</th>
-                  <th>Decisão</th>
-                  <th>Créditos</th>
-                  <th>Status</th>
-                  <th>Latência</th>
+                  <th>{t.live.colWhen}</th>
+                  <th>{t.live.colIdentity}</th>
+                  <th>{t.live.colRoute}</th>
+                  <th>{t.live.colDecision}</th>
+                  <th>{t.live.colCredits}</th>
+                  <th>{t.live.colStatus}</th>
+                  <th>{t.live.colLatency}</th>
                 </tr>
               </thead>
               <tbody>
@@ -703,7 +759,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
                   <tr key={`${row.at}-${index}`}>
                     <td className="mono">{row.at.length >= 19 ? row.at.slice(11, 19) : "—"}</td>
                     <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId || "—"}</td>
-                    <td>{row.type === "payment" ? <span className="cp-pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
+                    <td>{row.type === "payment" ? <span className="cp-pill allow_credit">{t.live.paymentPill(row.rail ?? "")}</span> : (row.route ?? "—")}</td>
                     <td>
                       {row.decision ? <StatusPill value={row.decision} /> : <StatusPill value={row.rail ?? "payment"} />}
                     </td>
@@ -722,10 +778,10 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
               disabled={currentPage <= 1}
               onClick={() => setPage(currentPage - 1)}
             >
-              Anteriores
+              {t.common.previous}
             </button>
             <span className="mono pager-status">
-              Página {currentPage} de {totalPages}
+              {t.live.pageOf(currentPage, totalPages)}
             </span>
             <button
               className="btn sm quiet"
@@ -733,7 +789,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
               disabled={currentPage >= totalPages}
               onClick={() => setPage(currentPage + 1)}
             >
-              Próximas
+              {t.common.next}
             </button>
           </div>
         </>
@@ -742,27 +798,30 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   );
 }
 
-function Requests() {
-  const { data, error, loading } = useAdmin<{ rollups: Record<string, unknown>[] }>("/awall/usage/rollups");
+function Requests({ t }: { t: Copy }) {
+  const { data, error, loading } = useAdmin<{ rollups: Record<string, unknown>[] }>(
+    "/awall/usage/rollups",
+    t.common.requestFailed,
+  );
   const rollups = data?.rollups ?? [];
   return (
     <section>
-      <h1>Requisições</h1>
-      <p className="lede">Agregado histórico por identidade, rota e hora. Métricas de consumo do gateway.</p>
-      {loading && <p className="empty">Carregando telemetria…</p>}
+      <h1>{t.requests.title}</h1>
+      <p className="lede">{t.requests.lede}</p>
+      {loading && <p className="empty">{t.requests.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
-      {!loading && !error && rollups.length === 0 && <p className="empty">Nenhum agregado nesta janela.</p>}
+      {!loading && !error && rollups.length === 0 && <p className="empty">{t.requests.empty}</p>}
       {rollups.length > 0 && (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Hora</th>
-                <th>Identidade</th>
-                <th>Rota</th>
-                <th>Pedidos</th>
-                <th>Créditos</th>
-                <th>Pagos</th>
+                <th>{t.requests.colHour}</th>
+                <th>{t.requests.colIdentity}</th>
+                <th>{t.requests.colRoute}</th>
+                <th>{t.requests.colRequests}</th>
+                <th>{t.requests.colCredits}</th>
+                <th>{t.requests.colPaid}</th>
               </tr>
             </thead>
             <tbody>
@@ -784,49 +843,52 @@ function Requests() {
   );
 }
 
-function Revenue() {
-  const { data, error, loading } = useAdmin<Summary>("/awall/stats/summary?window=24h");
+function Revenue({ t }: { t: Copy }) {
+  const { data, error, loading } = useAdmin<Summary>(
+    "/awall/stats/summary?window=24h",
+    t.common.requestFailed,
+  );
   return (
     <section>
-      <h1>Receita & Telemetria</h1>
-      <p className="lede">Últimas 24 horas. Requisição recuperada é a que teria sido 429 e foi atendida após liquidação x402.</p>
-      {loading && <p className="empty">Calculando métricas financeiras…</p>}
+      <h1>{t.revenue.title}</h1>
+      <p className="lede">{t.revenue.lede}</p>
+      {loading && <p className="empty">{t.revenue.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
         <div className="cp-cards">
           <article className="cp-card">
-            <span>Requisições Recuperadas</span>
+            <span>{t.revenue.cardRecovered}</span>
             <strong style={{ color: "var(--accent)" }}>{data.recoveredRequests}</strong>
           </article>
           <article className="cp-card">
-            <span>Volume Total</span>
+            <span>{t.revenue.cardVolume}</span>
             <strong>{data.requests}</strong>
           </article>
           <article className="cp-card">
-            <span>Créditos Consumidos</span>
+            <span>{t.revenue.cardCredits}</span>
             <strong>{data.credits}</strong>
           </article>
           <article className="cp-card">
-            <span>USDC liquidado (redes cripto)</span>
+            <span>{t.revenue.cardUsdc}</span>
             <strong style={{ color: "var(--stellar)" }}>{atomic(codeAmount(data.revenue, "USDC"))}</strong>
           </article>
           <article className="cp-card">
-            <span>Moeda nativa liquidada (redes cripto)</span>
+            <span>{t.revenue.cardNative}</span>
             <strong style={{ color: "var(--stellar)" }}>{atomic(codeAmount(data.revenue, "XLM"))}</strong>
           </article>
           <article className="cp-card">
-            <span>Pix Liquidado (BRL)</span>
+            <span>{t.revenue.cardPix}</span>
             <strong style={{ color: "var(--pix)" }}>R$ {(Number(codeAmount(data.revenue, "BRL")) / 100).toFixed(2)}</strong>
           </article>
           <article className="cp-card">
-            <span>Infraestrutura Estimada</span>
+            <span>{t.revenue.cardInfra}</span>
             <strong>${data.infra.estimatedUsd.toFixed(4)}</strong>
           </article>
         </div>
       )}
       {data && (
         <div className="panel" style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <span style={{ color: "var(--text-2)", fontSize: 13 }}>Multiplicador médio de abuso de tráfego:</span>
+          <span style={{ color: "var(--text-2)", fontSize: 13 }}>{t.revenue.abuseAvg}</span>
           <span className="cp-pill wait"><span className="pill-dot" />{data.abuse.avgMultiplier.toFixed(2)}×</span>
         </div>
       )}
@@ -863,31 +925,32 @@ function atomic(value: string): string {
 
 const PAGE_LIMIT = 50;
 
-function Identities() {
+function Identities({ t }: { t: Copy }) {
   const [offset, setOffset] = useState(0);
   const { data, error, loading } = useAdmin<{ identities: Identity[]; page: PageInfo }>(
     `/awall/identities?limit=${PAGE_LIMIT}&offset=${offset}`,
+    t.common.requestFailed,
   );
   const rows = data?.identities ?? [];
   const page = data?.page;
   return (
     <section>
-      <h1>Identidades</h1>
-      <p className="lede">Saldos de créditos, índices de abuso e multiplicador de preço por cliente.</p>
-      {loading && <p className="empty">Consultando identidades…</p>}
+      <h1>{t.identities.title}</h1>
+      <p className="lede">{t.identities.lede}</p>
+      {loading && <p className="empty">{t.identities.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
-      {!loading && !error && rows.length === 0 && offset === 0 && <p className="empty">Ninguém passou pelo gateway ainda.</p>}
+      {!loading && !error && rows.length === 0 && offset === 0 && <p className="empty">{t.identities.empty}</p>}
       {rows.length > 0 && (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Id</th>
-                <th>Tipo</th>
-                <th>Saldo de Créditos</th>
-                <th>Escore de Abuso</th>
-                <th>Multiplicador</th>
-                <th>Visto em</th>
+                <th>{t.identities.colId}</th>
+                <th>{t.identities.colKind}</th>
+                <th>{t.identities.colBalance}</th>
+                <th>{t.identities.colAbuse}</th>
+                <th>{t.identities.colMultiplier}</th>
+                <th>{t.identities.colSeen}</th>
               </tr>
             </thead>
             <tbody>
@@ -920,13 +983,13 @@ function Identities() {
       {page && (offset > 0 || page.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
-            Anteriores
+            {t.common.previous}
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
-            Linhas {offset + 1}–{offset + rows.length}
+            {t.identities.rowsRange(offset + 1, offset + rows.length)}
           </span>
           <button className="btn primary" type="button" disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset ?? offset)}>
-            Próximas
+            {t.common.next}
           </button>
         </div>
       )}
@@ -943,48 +1006,48 @@ type Identity = {
   lastSeenAt: string;
 };
 
-function IdentityDetail({ id }: { id: string }) {
+function IdentityDetail({ id, t }: { id: string; t: Copy }) {
   const [offset, setOffset] = useState(0);
   const { data, error, loading } = useAdmin<{
     identity: Identity;
     ledger: Record<string, unknown>[];
     ledgerPage: PageInfo;
     payments: Record<string, unknown>[];
-  }>(`/awall/identities/${id}?limit=${PAGE_LIMIT}&offset=${offset}`);
+  }>(`/awall/identities/${id}?limit=${PAGE_LIMIT}&offset=${offset}`, t.common.requestFailed);
   const ledgerPage = data?.ledgerPage;
   return (
     <section>
       <button className="cp-link" style={{ marginBottom: 16 }} onClick={() => go("/identities")}>
-        ← Voltar para lista de identidades
+        {t.identityDetail.back}
       </button>
-      <h1>Identidade: <span className="mono" style={{ color: "var(--accent)" }}>{id}</span></h1>
-      {loading && <p className="empty">Carregando detalhes do cliente…</p>}
+      <h1>{t.identityDetail.titlePrefix} <span className="mono" style={{ color: "var(--accent)" }}>{id}</span></h1>
+      {loading && <p className="empty">{t.identityDetail.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
         <div className="cp-cards" style={{ margin: "20px 0" }}>
           <div className="cp-card">
-            <span>Saldo Atual</span>
-            <strong style={{ color: "var(--good)" }}>{data.identity.creditBalance} créditos</strong>
+            <span>{t.identityDetail.cardBalance}</span>
+            <strong style={{ color: "var(--good)" }}>{data.identity.creditBalance} {t.identityDetail.creditsUnit}</strong>
           </div>
           <div className="cp-card">
-            <span>Multiplicador de Abuso</span>
+            <span>{t.identityDetail.cardMultiplier}</span>
             <strong>{data.identity.multiplier.toFixed(2)}×</strong>
           </div>
           <div className="cp-card">
-            <span>Tipo de Credencial</span>
+            <span>{t.identityDetail.cardKind}</span>
             <strong>{data.identity.kind}</strong>
           </div>
         </div>
       )}
-      {data && data.ledger.length === 0 && offset === 0 && <p className="empty">Extrato do ledger vazio.</p>}
+      {data && data.ledger.length === 0 && offset === 0 && <p className="empty">{t.identityDetail.ledgerEmpty}</p>}
       {data && data.ledger.length > 0 && (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Quando</th>
-                <th>Motivo do Lançamento</th>
-                <th>Delta de Créditos</th>
+                <th>{t.identityDetail.colWhen}</th>
+                <th>{t.identityDetail.colReason}</th>
+                <th>{t.identityDetail.colDelta}</th>
               </tr>
             </thead>
             <tbody>
@@ -1007,13 +1070,13 @@ function IdentityDetail({ id }: { id: string }) {
       {ledgerPage && (offset > 0 || ledgerPage.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
-            Anteriores
+            {t.common.previous}
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
-            Lançamentos {offset + 1}–{offset + (data?.ledger.length ?? 0)}
+            {t.identityDetail.entriesRange(offset + 1, offset + (data?.ledger.length ?? 0))}
           </span>
           <button className="btn primary" type="button" disabled={ledgerPage.nextOffset === null} onClick={() => setOffset(ledgerPage.nextOffset ?? offset)}>
-            Próximos
+            {t.identityDetail.next}
           </button>
         </div>
       )}
@@ -1021,28 +1084,31 @@ function IdentityDetail({ id }: { id: string }) {
   );
 }
 
-function Payments() {
-  const { data, error, loading } = useAdmin<{ payments: Record<string, unknown>[]; offers: Record<string, unknown>[] }>("/awall/payments");
+function Payments({ t }: { t: Copy }) {
+  const { data, error, loading } = useAdmin<{ payments: Record<string, unknown>[]; offers: Record<string, unknown>[] }>(
+    "/awall/payments",
+    t.common.requestFailed,
+  );
   const payments = data?.payments ?? [];
   const offers = data?.offers ?? [];
   return (
     <section>
-      <h1>Pagamentos & Offers</h1>
-      <p className="lede">Todo crédito concedido no gateway possui liquidação e idempotência auditável.</p>
-      {loading && <p className="empty">Consultando liquidações…</p>}
+      <h1>{t.payments.title}</h1>
+      <p className="lede">{t.payments.lede}</p>
+      {loading && <p className="empty">{t.payments.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
-      {!loading && !error && payments.length === 0 && offers.length === 0 && <p className="empty">Nenhuma offer emitida ainda.</p>}
+      {!loading && !error && payments.length === 0 && offers.length === 0 && <p className="empty">{t.payments.empty}</p>}
       {offers.length > 0 && (
         <div className="table-wrap">
           <table className="data-table">
             <thead>
               <tr>
-                <th>Offer ID</th>
-                <th>Status</th>
-                <th>USDC (redes cripto)</th>
-                <th>Moeda nativa (redes cripto)</th>
-                <th>Pix (BRL)</th>
-                <th>Pacote de Créditos</th>
+                <th>{t.payments.colOfferId}</th>
+                <th>{t.payments.colStatus}</th>
+                <th>{t.payments.colUsdc}</th>
+                <th>{t.payments.colNative}</th>
+                <th>{t.payments.colPix}</th>
+                <th>{t.payments.colPack}</th>
               </tr>
             </thead>
             <tbody>
@@ -1064,8 +1130,11 @@ function Payments() {
   );
 }
 
-function Policy({ readOnly }: { readOnly: boolean | undefined }) {
-  const { data, error, loading } = useAdmin<{ source: string; policy: unknown; versions: { id: string; appliedBy: string; createdAt: string }[] }>("/awall/policy");
+function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
+  const { data, error, loading } = useAdmin<{ source: string; policy: unknown; versions: { id: string; appliedBy: string; createdAt: string }[] }>(
+    "/awall/policy",
+    t.common.requestFailed,
+  );
   const original = useMemo(() => (data ? JSON.stringify(data.policy, null, 2) : ""), [data]);
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -1083,18 +1152,18 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
-      setMessage(`Recusado (${response.status}). O schema da política não aceitou a configuração JSON.`);
+      setMessage(t.policy.rejected(response.status));
       return;
     }
     setConfirming(false);
-    setMessage(`Política aplicada com sucesso. Versão ${String((body as { version?: { id?: string } }).version?.id ?? "")}.`);
+    setMessage(t.policy.applied(String((body as { version?: { id?: string } }).version?.id ?? "")));
   }
 
   return (
     <section>
-      <h1>Política do Gateway</h1>
-      <p className="lede">Origem atual: <span className="mono" style={{ color: "var(--accent)" }}>{data?.source ?? "…"}</span>. As alterações são dinâmicas sem reinicialização.</p>
-      {loading && <p className="empty">Carregando política…</p>}
+      <h1>{t.policy.title}</h1>
+      <p className="lede">{t.policy.ledePre}<span className="mono" style={{ color: "var(--accent)" }}>{data?.source ?? "…"}</span>{t.policy.ledePost}</p>
+      {loading && <p className="empty">{t.policy.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
         <>
@@ -1102,58 +1171,58 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
             className="cp-textarea"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
-            aria-label="Política em JSON"
+            aria-label={t.policy.editorAria}
             spellCheck={false}
             readOnly={!canEdit}
           />
           {readOnly === true && (
             <p className="banner" style={{ marginTop: 12 }}>
-              Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL). Aplicar política devolveria 403, então o botão não aparece.
+              {t.policy.readOnlyBanner}
             </p>
           )}
           {canEdit && (
             <div style={{ marginTop: 12 }}>
               <button className="btn primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
-                Revisar Alteração
+                {t.policy.review}
               </button>
             </div>
           )}
           {canEdit && confirming && (
             <div className="panel" style={{ marginTop: 16 }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Comparativo de Alterações (Diff)</h3>
-              <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>Confira a política anterior à esquerda e a nova proposta à direita antes de cometer.</p>
+              <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>{t.policy.diffTitle}</h3>
+              <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>{t.policy.diffHint}</p>
               <div className="cp-diff">
                 <div>
-                  <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>POLÍTICA ATUAL</span>
+                  <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>{t.policy.diffCurrent}</span>
                   <pre>{original}</pre>
                 </div>
                 <div>
-                  <span className="mono" style={{ fontSize: 11, color: "var(--accent)" }}>NOVA VERSÃO</span>
+                  <span className="mono" style={{ fontSize: 11, color: "var(--accent)" }}>{t.policy.diffNew}</span>
                   <pre>{draft}</pre>
                 </div>
               </div>
               <div style={{ display: "flex", gap: 10 }}>
                 <button className="btn primary" type="button" onClick={() => void apply()}>
-                  Confirmar e Aplicar
+                  {t.policy.confirm}
                 </button>
                 <button className="cp-link" type="button" onClick={() => setConfirming(false)}>
-                  Cancelar
+                  {t.policy.cancel}
                 </button>
               </div>
             </div>
           )}
           {message && <p className="banner" style={{ marginTop: 16 }}>{message}</p>}
-          <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>Histórico de Versões</h2>
+          <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{t.policy.historyTitle}</h2>
           {data.versions.length === 0 ? (
-            <p className="empty">Nenhuma versão gravada. O arquivo YAML inicial ainda é a fonte ativa.</p>
+            <p className="empty">{t.policy.historyEmpty}</p>
           ) : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Versão</th>
-                    <th>Aplicado por</th>
-                    <th>Data</th>
+                    <th>{t.policy.colVersion}</th>
+                    <th>{t.policy.colAppliedBy}</th>
+                    <th>{t.policy.colDate}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1174,10 +1243,10 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
   );
 }
 
-function formatDateTime(iso: string): string {
+function formatDateTime(iso: string, locale: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("pt-BR", {
+  return date.toLocaleString(locale, {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -1189,9 +1258,11 @@ function formatDateTime(iso: string): string {
 function Wallet({
   notTestnet,
   onNotTestnet,
+  t,
 }: {
   notTestnet: boolean;
   onNotTestnet: () => void;
+  t: Copy;
 }) {
   const [wallet, setWallet] = useState<StoredPublicWallet | null>(() =>
     loadPublicWallet(browserLocalStorage()),
@@ -1213,7 +1284,7 @@ function Wallet({
     (target: StoredPublicWallet, result: Awaited<ReturnType<typeof fetchTestnetXlmBalance>>): void => {
       if (!result.ok) {
         setBalanceStatus("error");
-        setBalanceError(balanceLookupErrorMessage(result));
+        setBalanceError(balanceLookupErrorMessage(result, t.lang));
         return;
       }
       const updated: StoredPublicWallet = {
@@ -1227,7 +1298,7 @@ function Wallet({
       setLastCheckedAt(result.checkedAt);
       setBalanceStatus("confirmed");
     },
-    [],
+    [t.lang],
   );
 
   const refreshBalance = useCallback(
@@ -1268,7 +1339,7 @@ function Wallet({
 
     if (!result.ok) {
       if (result.kind === "not_testnet") onNotTestnet();
-      setCreateError(walletGenerationErrorMessage(result));
+      setCreateError(walletGenerationErrorMessage(result, t.lang));
       return;
     }
 
@@ -1302,28 +1373,27 @@ function Wallet({
   }
 
   const visibleCreateError = notTestnet
-    ? walletGenerationErrorMessage({ ok: false, kind: "not_testnet" })
+    ? walletGenerationErrorMessage({ ok: false, kind: "not_testnet" }, t.lang)
     : createError;
 
   return (
     <section>
       <h1>
-        Carteira de testnet
+        {t.wallet.title}
         {notTestnet ? (
           <span className="cp-pill bad">
             <span className="pill-dot" />
-            FORA DA TESTNET
+            {t.wallet.pillOffTestnet}
           </span>
         ) : (
           <span className="cp-pill stellar">
             <span className="pill-dot" />
-            STELLAR TESTNET · XLM
+            {t.wallet.pillTestnet}
           </span>
         )}
       </h1>
       <p className="lede">
-        Gere uma carteira Stellar de testnet já financiada pelo Friendbot para testar pagamentos em
-        XLM no agente M2M contra o playground.
+        {t.wallet.lede}
       </p>
 
       {!notTestnet && (
@@ -1335,10 +1405,10 @@ function Wallet({
             onClick={() => void generateWallet()}
           >
             {creating
-              ? "Gerando e financiando na testnet…"
+              ? t.wallet.generating
               : wallet
-                ? "Gerar nova carteira de testnet"
-                : "Gerar carteira de testnet"}
+                ? t.wallet.generateNew
+                : t.wallet.generate}
           </button>
         </div>
       )}
@@ -1346,7 +1416,7 @@ function Wallet({
       {visibleCreateError && (
         <div className="banner bad" role="alert" style={{ marginTop: 16 }}>
           <div>
-            <strong>Não foi possível gerar a carteira.</strong>
+            <strong>{t.wallet.createFailed}</strong>
             <div style={{ marginTop: 4 }}>{visibleCreateError}</div>
           </div>
         </div>
@@ -1356,37 +1426,36 @@ function Wallet({
         <div
           className="panel wallet-secret-panel"
           role="region"
-          aria-label="Chave secreta exibida uma única vez"
+          aria-label={t.wallet.secretAria}
         >
           <div className="wallet-secret-header">
             <span className="cp-pill wait">
               <span className="pill-dot" />
-              EXIBIDA UMA ÚNICA VEZ · SOMENTE TESTNET
+              {t.wallet.secretPill}
             </span>
             <button type="button" className="cp-link" onClick={() => setSecret(null)}>
-              Ocultar chave
+              {t.wallet.hideSecret}
             </button>
           </div>
           <p className="wallet-secret-warning">
-            Copie e guarde esta chave secreta agora. Ela <strong>não será mostrada novamente</strong>{" "}
-            depois que você sair ou recarregar esta página, e serve <strong>apenas para a testnet Stellar</strong>{" "}
-            (nunca envie fundos reais).
+            {t.wallet.warnPre}<strong>{t.wallet.warnStrong1}</strong>
+            {t.wallet.warnMid}<strong>{t.wallet.warnStrong2}</strong>
+            {t.wallet.warnPost}
           </p>
           <div className="wallet-code-box mono">{secret}</div>
           <div className="wallet-secret-actions">
-            <CopyButton text={secret} label="Copiar chave secreta" />
+            <CopyButton text={secret} label={t.wallet.copySecret} t={t} />
           </div>
           <p className="hint" style={{ marginTop: 12 }}>
-            Use o valor copiado em <span className="mono">STELLAR_SECRET</span> ao executar o{" "}
-            <span className="mono">@awall/agent-m2m</span> para liquidar pagamentos em XLM na testnet.
+            {t.wallet.hintPre}<span className="mono">STELLAR_SECRET</span>{t.wallet.hintMid}
+            <span className="mono">@awall/agent-m2m</span>{t.wallet.hintPost}
           </p>
         </div>
       )}
 
       {wallet && secret === null && (
         <p className="banner" style={{ marginTop: 18 }}>
-          Endereço público recuperado neste navegador. A chave secreta é exibida apenas uma vez na
-          criação e não reaparece após recarregar.
+          {t.wallet.recovered}
         </p>
       )}
 
@@ -1396,35 +1465,35 @@ function Wallet({
             <article className="cp-card">
               {balanceStatus === "confirmed" && confirmedXlm !== null ? (
                 <>
-                  <span>Saldo XLM confirmado</span>
+                  <span>{t.wallet.balanceConfirmed}</span>
                   <strong style={{ color: "var(--good)" }}>{confirmedXlm} XLM</strong>
                   <p className="hint">
-                    Confirmado na rede · {formatDateTime(lastCheckedAt || wallet.lastCheckedAt)}
+                    {t.wallet.confirmedAt(formatDateTime(lastCheckedAt || wallet.lastCheckedAt, t.locale))}
                   </p>
                 </>
               ) : (
                 <>
-                  <span>Saldo XLM · Última leitura</span>
+                  <span>{t.wallet.balanceLastRead}</span>
                   <strong>{wallet.lastKnownXlm} XLM</strong>
                   <p className="hint">
                     {balanceStatus === "loading"
-                      ? "Consultando saldo atual no Horizon da testnet…"
-                      : `Última leitura salva em ${formatDateTime(wallet.lastCheckedAt)}`}
+                      ? t.wallet.balanceLoading
+                      : t.wallet.balanceSavedAt(formatDateTime(wallet.lastCheckedAt, t.locale))}
                   </p>
                 </>
               )}
             </article>
             <article className="cp-card">
-              <span>Rede</span>
+              <span>{t.wallet.networkCard}</span>
               <strong style={{ color: "var(--stellar)", fontSize: 24 }}>{wallet.network}</strong>
-              <p className="hint">Conta pronta para pagar em XLM no playground.</p>
+              <p className="hint">{t.wallet.networkHint}</p>
             </article>
           </div>
 
           {balanceStatus === "error" && balanceError && (
             <div className="banner bad" role="alert">
               <div style={{ flex: 1 }}>
-                <strong>Falha ao consultar saldo no Horizon</strong>
+                <strong>{t.wallet.balanceErrorTitle}</strong>
                 <div style={{ marginTop: 4 }}>{balanceError}</div>
               </div>
               <button
@@ -1432,23 +1501,23 @@ function Wallet({
                 className="btn sm quiet"
                 onClick={() => void refreshBalance(wallet)}
               >
-                Consultar saldo novamente
+                {t.wallet.checkAgain}
               </button>
             </div>
           )}
 
           <div className="panel">
-            <div className="wallet-field-label">Endereço público da carteira</div>
+            <div className="wallet-field-label">{t.wallet.addressLabel}</div>
             <div className="wallet-code-box mono">{wallet.address}</div>
             <div className="wallet-actions">
-              <CopyButton text={wallet.address} label="Copiar endereço público" />
+              <CopyButton text={wallet.address} label={t.wallet.copyAddress} t={t} />
               <button
                 type="button"
                 className="btn sm quiet"
                 disabled={balanceStatus === "loading"}
                 onClick={() => void refreshBalance(wallet)}
               >
-                {balanceStatus === "loading" ? "Consultando saldo…" : "Consultar saldo novamente"}
+                {balanceStatus === "loading" ? t.wallet.checking : t.wallet.checkAgain}
               </button>
               <a
                 className="btn sm quiet wallet-link"
@@ -1456,10 +1525,10 @@ function Wallet({
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                Ver conta no stellar.expert ↗
+                {t.wallet.expertLink}
               </a>
               <button type="button" className="cp-link" onClick={forgetWallet}>
-                Limpar endereço salvo
+                {t.wallet.forget}
               </button>
             </div>
           </div>
@@ -1468,21 +1537,25 @@ function Wallet({
 
       {!wallet && !notTestnet && !visibleCreateError && (
         <div className="panel empty" style={{ marginTop: 18 }}>
-          Nenhuma carteira gerada neste navegador ainda. Clique em{" "}
-          <strong>Gerar carteira de testnet</strong> para criar e financiar uma conta XLM.
+          {t.wallet.emptyPre}
+          <strong>{t.wallet.emptyStrong}</strong>
+          {t.wallet.emptyPost}
         </div>
       )}
     </section>
   );
 }
 
-function Health() {
-  const { data, error, loading } = useAdmin<Record<string, unknown>>("/awall/health/checks");
+function Health({ t }: { t: Copy }) {
+  const { data, error, loading } = useAdmin<Record<string, unknown>>(
+    "/awall/health/checks",
+    t.common.requestFailed,
+  );
   return (
     <section>
-      <h1>Diagnóstico de Saúde</h1>
-      <p className="lede">Facilitator x402, provedores Pix e conectividade de recebimento em tempo real.</p>
-      {loading && <p className="empty">Executando verificações no gateway…</p>}
+      <h1>{t.health.title}</h1>
+      <p className="lede">{t.health.lede}</p>
+      {loading && <p className="empty">{t.health.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
         <div className="code-frame">
@@ -1497,9 +1570,9 @@ function Health() {
   );
 }
 
-function stellarRow(value: unknown) {
+function stellarRow(value: unknown, t: Copy) {
   if (!value || typeof value !== "object") {
-    return <p className="muted">Termos cripto ainda não sincronizados.</p>;
+    return <p className="muted">{t.checkout.stellarPending}</p>;
   }
   const stellar = value as {
     network?: string;
@@ -1515,7 +1588,7 @@ function stellarRow(value: unknown) {
       <div className="table-wrap" style={{ margin: 0 }}>
         <table className="data-table">
           <thead>
-            <tr><th>Ativo</th><th>Valor</th><th>Contrato</th></tr>
+            <tr><th>{t.checkout.colAsset}</th><th>{t.checkout.colAmount}</th><th>{t.checkout.colContract}</th></tr>
           </thead>
           <tbody>
             {[stellar.usdc, stellar.xlm].filter(Boolean).map((row) => (
@@ -1544,7 +1617,7 @@ function formatStellarAmount(atomic: string | undefined): string {
   }
 }
 
-function CopyButton({ text, label }: { text: string; label: string }) {
+function CopyButton({ text, label, t }: { text: string; label: string; t: Copy }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
 
   const copy = useCallback(async () => {
@@ -1560,10 +1633,10 @@ function CopyButton({ text, label }: { text: string; label: string }) {
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--good)" }}>
             <polyline points="20 6 9 17 4 12" />
           </svg>
-          Copiado!
+          {t.common.copied}
         </>
       ) : state === "failed" ? (
-        "Copie à mão"
+        t.common.copyManually
       ) : (
         <>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -1602,7 +1675,7 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function PixQr({ brCode }: { brCode: string }) {
+function PixQr({ brCode, t }: { brCode: string; t: Copy }) {
   const [src, setSrc] = useState("");
   const [failed, setFailed] = useState(false);
 
@@ -1620,12 +1693,12 @@ function PixQr({ brCode }: { brCode: string }) {
     };
   }, [brCode]);
 
-  if (failed) return <p className="muted">Não consegui desenhar o QR. Use o código Pix abaixo.</p>;
-  if (!src) return <p className="muted">Gerando QR Code Pix…</p>;
+  if (failed) return <p className="muted">{t.checkout.qrFailed}</p>;
+  if (!src) return <p className="muted">{t.checkout.qrGenerating}</p>;
   return (
     <div className="qr-container">
       <div className="qr-frame">
-        <img src={src} alt="QR Code do Pix" width={280} height={280} />
+        <img src={src} alt={t.checkout.qrAlt} width={280} height={280} />
       </div>
     </div>
   );
@@ -1635,7 +1708,7 @@ function walletTerms(offerId: string, stellar: unknown): string {
   return JSON.stringify({ offerId, stellar }, null, 2);
 }
 
-function WalletPayment({ offerId }: { offerId: string }) {
+function WalletPayment({ offerId, t }: { offerId: string; t: Copy }) {
   const [open, setOpen] = useState(false);
   const [payment, setPayment] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
@@ -1650,16 +1723,16 @@ function WalletPayment({ offerId }: { offerId: string }) {
         setState("done");
         return;
       }
-      setError(String(answer.body["error"] ?? `erro ${answer.status}`));
+      setError(String(answer.body["error"] ?? t.checkout.genericError(answer.status)));
       setState("idle");
     } catch {
-      setError("Não consegui falar com o gateway.");
+      setError(t.checkout.payError);
       setState("idle");
     }
   };
 
   if (state === "done") {
-    return <p className="status-paid" style={{ marginTop: 12 }}>✓ Pagamento aceito pelo gateway. Atualizando status…</p>;
+    return <p className="status-paid" style={{ marginTop: 12 }}>{t.checkout.accepted}</p>;
   }
 
   if (!open) {
@@ -1670,7 +1743,7 @@ function WalletPayment({ offerId }: { offerId: string }) {
           <path d="M4 6v12a2 2 0 0 0 2 2h14v-4" />
           <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z" />
         </svg>
-        Pagar com a Carteira
+        {t.checkout.payWithWallet}
       </button>
     );
   }
@@ -1678,8 +1751,9 @@ function WalletPayment({ offerId }: { offerId: string }) {
   return (
     <div className="wallet">
       <p className="muted" style={{ fontSize: 13, margin: "0 0 8px" }}>
-        Assine os termos acima na sua carteira cripto e cole aqui o header
-        <span className="mono" style={{ color: "var(--accent)" }}> PAYMENT-SIGNATURE</span>:
+        {t.checkout.signaturePre}
+        <span className="mono" style={{ color: "var(--accent)" }}> PAYMENT-SIGNATURE</span>
+        {t.checkout.signaturePost}
       </p>
       <textarea
         className="mono"
@@ -1695,13 +1769,23 @@ function WalletPayment({ offerId }: { offerId: string }) {
         disabled={state === "sending" || payment.trim().length === 0}
         onClick={() => void send()}
       >
-        {state === "sending" ? "Enviando assinatura…" : "Enviar Pagamento Assinado"}
+        {state === "sending" ? t.checkout.sending : t.checkout.sendSigned}
       </button>
     </div>
   );
 }
 
-function Checkout({ offerId }: { offerId: string }) {
+function Checkout({
+  offerId,
+  t,
+  lang,
+  onLangChange,
+}: {
+  offerId: string;
+  t: Copy;
+  lang: Lang;
+  onLangChange: (lang: Lang) => void;
+}) {
   const [body, setBody] = useState<Record<string, unknown> | null>(null);
   const [status, setStatus] = useState(0);
   const [error, setError] = useState("");
@@ -1720,7 +1804,7 @@ function Checkout({ offerId }: { offerId: string }) {
           if (response.status === 202) timer = window.setTimeout(() => void tick(), 2000);
         }
       } catch {
-        if (!stopped) setError("Não consegui estabelecer comunicação com o gateway.");
+        if (!stopped) setError(t.checkout.commFailed);
       }
     };
     void tick();
@@ -1728,7 +1812,7 @@ function Checkout({ offerId }: { offerId: string }) {
       stopped = true;
       window.clearTimeout(timer);
     };
-  }, [offerId]);
+  }, [offerId, t]);
 
   const paid = status === 200;
   const brCode = typeof body?.["brCode"] === "string" ? body["brCode"] : "";
@@ -1739,18 +1823,13 @@ function Checkout({ offerId }: { offerId: string }) {
   const assetCodes = [stellar?.usdc?.code, stellar?.xlm?.code].filter(
     (code): code is string => typeof code === "string",
   );
-  const assetLabel =
-    assetCodes.length === 0
-      ? "cripto"
-      : assetCodes.length === 1
-        ? assetCodes[0]
-        : `${assetCodes[0]} / ${assetCodes[1]}`;
+  const assetLabel = assetCodes.join(" / ");
   const assetHint =
     assetCodes.length > 1
-      ? `em um dos ${assetCodes.length} ativos`
+      ? t.checkout.hintOneOf(assetCodes.length)
       : assetCodes.length === 1
-        ? `em ${assetCodes[0]}`
-        : "com a carteira";
+        ? t.checkout.hintIn(assetCodes[0] ?? "")
+        : t.checkout.hintWallet;
 
   return (
     <div className="pay-layout">
@@ -1761,14 +1840,17 @@ function Checkout({ offerId }: { offerId: string }) {
             <span>AWall</span>
             <span className="brand-tag">CHECKOUT</span>
           </div>
-          <div className="offer-chip">
-            <span>OFFER</span>
-            <span style={{ color: "var(--accent)" }}>{offerId}</span>
+          <div className="nav-actions">
+            <div className="offer-chip">
+              <span>OFFER</span>
+              <span style={{ color: "var(--accent)" }}>{offerId}</span>
+            </div>
+            <LangSwitch lang={lang} onChange={onLangChange} ariaLabel={t.common.langAria} />
           </div>
         </div>
 
         {error && <p className="banner bad">{error}</p>}
-        {!body && !error && <p className="empty">Consultando liquidação no gateway…</p>}
+        {!body && !error && <p className="empty">{t.checkout.loading}</p>}
         {paid && (
           <div className="banner" style={{ background: "rgba(74, 222, 128, 0.1)", borderColor: "var(--good-border)", color: "var(--good)" }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1776,16 +1858,16 @@ function Checkout({ offerId }: { offerId: string }) {
               <polyline points="22 4 12 14.01 9 11.01" />
             </svg>
             <div>
-              <strong>Pagamento Confirmado!</strong>
+              <strong>{t.checkout.paidTitle}</strong>
               <div style={{ fontSize: 13, marginTop: 2 }}>
-                {String(body?.["creditedCredits"] ?? "")} créditos creditados com sucesso. O agente autônomo já pode retomar a requisição.
+                {t.checkout.paidDetail(String(body?.["creditedCredits"] ?? ""))}
               </div>
             </div>
           </div>
         )}
         {expired && (
           <div className="banner bad">
-            Essa cobrança expirou. Por favor, reenvie a chamada para obter uma nova oferta x402.
+            {t.checkout.expired}
           </div>
         )}
 
@@ -1795,21 +1877,22 @@ function Checkout({ offerId }: { offerId: string }) {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <span className="status-wait">
                   <span className="pulse-beacon" />
-                  Trilho cripto ({assetLabel})
+                  {t.checkout.stellarRail(assetLabel)}
                 </span>
-                <span className="cp-pill stellar">AUTÔNOMO</span>
+                <span className="cp-pill stellar">{t.checkout.autonomous}</span>
               </div>
               <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>
-                Pacote de <strong style={{ color: "var(--text-pure)" }}>{String(body?.["packCredits"] ?? "—")} créditos</strong>. Pague diretamente com a carteira {assetHint}.
+                {t.checkout.packPrefix}<strong style={{ color: "var(--text-pure)" }}>{String(body?.["packCredits"] ?? "—")} {t.checkout.creditsWord}</strong>{t.checkout.payPrefix}{assetHint}.
               </p>
-              {stellarRow(body?.["stellar"])}
+              {stellarRow(body?.["stellar"], t)}
               {body?.["stellar"] ? (
                 <div style={{ marginTop: 14 }}>
                   <CopyButton
                     text={walletTerms(offerId, body["stellar"])}
-                    label="Copiar termos cripto para carteira"
+                    label={t.checkout.copyTerms}
+                    t={t}
                   />
-                  <WalletPayment offerId={offerId} />
+                  <WalletPayment offerId={offerId} t={t} />
                 </div>
               ) : null}
             </section>
@@ -1818,30 +1901,30 @@ function Checkout({ offerId }: { offerId: string }) {
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                 <span className="status-wait">
                   <span className="pulse-beacon" />
-                  Pix Rail (Instantâneo BR)
+                  {t.checkout.pixRail}
                 </span>
-                <span className="cp-pill pix">HUMANO NO CIRCUITO</span>
+                <span className="cp-pill pix">{t.checkout.humanInLoop}</span>
               </div>
               {brCode ? (
                 <>
-                  <PixQr brCode={brCode} />
+                  <PixQr brCode={brCode} t={t} />
                   <div className="br-box">{brCode}</div>
-                  <CopyButton text={brCode} label="Copiar Código Pix (Copia e Cola)" />
+                  <CopyButton text={brCode} label={t.checkout.copyPix} t={t} />
                 </>
               ) : (
-                <p className="empty" style={{ padding: "16px 0" }}>O código Pix aparecerá aqui assim que gerado pelo provedor.</p>
+                <p className="empty" style={{ padding: "16px 0" }}>{t.checkout.pixPending}</p>
               )}
               <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-2)" }}>
-                <span>Valor:</span>
+                <span>{t.checkout.amountLabel}</span>
                 <strong style={{ color: "var(--text-pure)" }}>R$ {(Number(body?.["amountCents"] ?? 0) / 100).toFixed(2)}</strong>
               </div>
             </section>
           </div>
         )}
 
-        {status === 404 && <p className="banner bad">Offer desconhecida ou não encontrada.</p>}
+        {status === 404 && <p className="banner bad">{t.checkout.offerNotFound}</p>}
         <div style={{ textAlign: "center", marginTop: 24, fontSize: 12, color: "var(--text-3)", fontFamily: "var(--mono)" }}>
-          GATEWAY: {gatewayUrl()}
+          {t.checkout.gatewayLine(gatewayUrl())}
         </div>
       </div>
     </div>

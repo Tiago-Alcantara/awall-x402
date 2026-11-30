@@ -128,6 +128,13 @@ export class FeedQueue {
 
 type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client" | "wall" | "origin" | "dust" };
 
+/** User-visible labels the scene draws on the canvas; fed from the i18n copy table. */
+export type LiveFlowLabels = {
+  rail: string;
+  names: readonly [string, string, string];
+  subs: readonly [string, string, string];
+};
+
 export class LiveFlowScene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly observer: ResizeObserver;
@@ -148,6 +155,7 @@ export class LiveFlowScene {
     private readonly stage: HTMLElement,
     private readonly canvas: HTMLCanvasElement,
     ctx: CanvasRenderingContext2D,
+    private labels: LiveFlowLabels,
   ) {
     this.ctx = ctx;
     this.observer = new ResizeObserver(() => this.resize());
@@ -155,10 +163,19 @@ export class LiveFlowScene {
     this.resize();
   }
 
-  static create(stage: HTMLElement, canvas: HTMLCanvasElement): LiveFlowScene | null {
+  static create(
+    stage: HTMLElement,
+    canvas: HTMLCanvasElement,
+    labels: LiveFlowLabels,
+  ): LiveFlowScene | null {
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    return new LiveFlowScene(stage, canvas, ctx);
+    return new LiveFlowScene(stage, canvas, ctx, labels);
+  }
+
+  /** Swap the drawn labels without rebuilding the scene (language toggle). */
+  setLabels(labels: LiveFlowLabels): void {
+    this.labels = labels;
   }
 
   /**
@@ -256,7 +273,7 @@ export class LiveFlowScene {
     ctx.textAlign = "center";
     const a = this.railPoint(0.5);
     ctx.fillStyle = rgba(COLOR.blueLight, 0.85);
-    ctx.fillText("exact · redes cripto", a.x, a.y - 10);
+    ctx.fillText(this.labels.rail, a.x, a.y - 10);
 
     for (const dot of this.dots) {
       const nx = Math.sin(t * 0.8 + dot.phase) * 1.2;
@@ -342,17 +359,15 @@ export class LiveFlowScene {
       ctx.fillText("402", this.wall.x, this.wall.y - H * 0.34 + H * 0.08);
     }
 
-    const names = ["CLIENTE", "AWALL", "ORIGIN"];
-    const subs = ["agente / app", "gateway x402", "sua API"];
     const positions = [this.client, this.wall, this.origin];
     ctx.textAlign = "center";
     positions.forEach((at, index) => {
       ctx.font = "600 10px JetBrains Mono, monospace";
       ctx.fillStyle = "rgba(255,255,255,.9)";
-      ctx.fillText(names[index] ?? "", at.x, H - 30);
+      ctx.fillText(this.labels.names[index] ?? "", at.x, H - 30);
       ctx.font = "500 9.5px JetBrains Mono, monospace";
       ctx.fillStyle = "rgba(148,163,184,.75)";
-      ctx.fillText(subs[index] ?? "", at.x, H - 16);
+      ctx.fillText(this.labels.subs[index] ?? "", at.x, H - 16);
     });
 
     ctx.globalCompositeOperation = "source-over";

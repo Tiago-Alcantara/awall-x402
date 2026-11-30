@@ -1,4 +1,5 @@
 import type { CreatePlaygroundWalletResult } from "./api";
+import { COPY, type Lang } from "./i18n";
 
 /**
  * Browser storage key for the last generated playground public wallet.
@@ -212,39 +213,45 @@ function formatRetryWait(seconds: number): string {
 /** Actionable message for `POST /awall/playground/wallet` failures. */
 export function walletGenerationErrorMessage(
   result: Extract<CreatePlaygroundWalletResult, { ok: false }>,
+  lang: Lang = "pt",
 ): string {
+  const m = COPY[lang].wallet.errors;
   switch (result.kind) {
     case "not_testnet":
-      return "O gateway não está operando em stellar:testnet. A geração automática de carteira de playground fica desativada fora da testnet.";
+      return m.notTestnet;
     case "funding_unavailable":
-      return "O Friendbot da testnet Stellar não conseguiu financiar a carteira no momento (serviço indisponível ou sobrecarregado). Aguarde alguns segundos e clique em \"Gerar carteira de testnet\" para tentar novamente.";
+      return m.fundingUnavailable;
     case "funding_unconfirmed":
-      return "A conta foi enviada ao Friendbot, mas o saldo XLM ainda não foi confirmado na rede Stellar testnet. Aguarde alguns segundos e clique em \"Gerar carteira de testnet\" para tentar novamente.";
+      return m.fundingUnconfirmed;
     case "rate_limited":
-      return result.retryAfterSeconds !== undefined
-        ? `Limite de geração de carteiras do playground atingido. Aguarde ${formatRetryWait(result.retryAfterSeconds)} e tente novamente.`
-        : "Limite de geração de carteiras do playground atingido. Aguarde alguns minutos e tente novamente.";
+      return m.rateLimited(
+        result.retryAfterSeconds !== undefined
+          ? formatRetryWait(result.retryAfterSeconds)
+          : null,
+      );
     case "unauthorized":
-      return "Sua sessão no console expirou. Recarregue a página para entrar novamente e tente gerar a carteira.";
+      return m.unauthorized;
     case "network_error":
-      return "Não foi possível falar com o gateway para gerar a carteira. Confira se o gateway está no ar e tente novamente.";
+      return m.networkError;
     case "unexpected":
-      return `O gateway retornou uma resposta inesperada (HTTP ${result.status ?? "?"}) ao tentar financiar a carteira. Aguarde alguns instantes e tente novamente.`;
+      return m.unexpected(String(result.status ?? "?"));
   }
 }
 
 /** Actionable message for Horizon XLM balance lookup failures. */
 export function balanceLookupErrorMessage(
   result: Extract<BalanceLookupResult, { ok: false }>,
+  lang: Lang = "pt",
 ): string {
+  const m = COPY[lang].wallet.errors;
   switch (result.kind) {
     case "not_found":
-      return "Conta ainda não localizada no Horizon da testnet Stellar (404). Se ela acabou de ser criada ou a testnet foi reiniciada, aguarde alguns segundos e clique em \"Consultar saldo novamente\".";
+      return m.balanceNotFound;
     case "rate_limited":
-      return "O Horizon da testnet Stellar limitou temporariamente as consultas (429). Aguarde alguns segundos e clique em \"Consultar saldo novamente\".";
+      return m.balanceRateLimited;
     case "horizon_error":
-      return `O Horizon da testnet Stellar respondeu com erro (HTTP ${result.status ?? "?"}) ao consultar o saldo. Aguarde alguns segundos e clique em \"Consultar saldo novamente\".`;
+      return m.balanceHorizonError(String(result.status ?? "?"));
     case "network_error":
-      return "Não foi possível consultar o saldo atual no Horizon da testnet Stellar. Verifique a conexão e clique em \"Consultar saldo novamente\".";
+      return m.balanceNetworkError;
   }
 }

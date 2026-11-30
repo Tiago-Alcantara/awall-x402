@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import type { Copy } from "./i18n";
 import {
   deriveOfferStatus,
   describePayment,
@@ -19,15 +20,16 @@ type FlowProps = {
   assets: AssetDirectory;
   onClear: () => void;
   onNavigateIdentity: (identityId: string) => void;
+  t: Copy;
 };
 
-const OFFER_STATUS_META: Record<OfferTrailStatus, { label: string; tone: string }> = {
-  waiting_payment: { label: "402 · aguardando", tone: "payment_required" },
-  pending_settlement: { label: "settlement_pending", tone: "wait" },
-  refused: { label: "payment_refused", tone: "bad" },
-  paid: { label: "liquidado", tone: "paid" },
-  completed: { label: "atendido", tone: "allow_free" },
-  refunded: { label: "estornado", tone: "refunded" },
+const OFFER_STATUS_TONE: Record<OfferTrailStatus, string> = {
+  waiting_payment: "payment_required",
+  pending_settlement: "wait",
+  refused: "bad",
+  paid: "paid",
+  completed: "allow_free",
+  refunded: "refunded",
 };
 
 function formatClock(iso: string): string {
@@ -42,23 +44,31 @@ function StepArrow() {
   );
 }
 
-function originStatusLabel(originStatus: number | null | undefined, isRefunded: boolean): string {
+function originStatusLabel(
+  originStatus: number | null | undefined,
+  isRefunded: boolean,
+  unreachableLabel: string,
+): string {
   if (typeof originStatus === "number") return `HTTP ${originStatus}`;
-  if (originStatus === null && isRefunded) return "Origin inalcançável";
+  if (originStatus === null && isRefunded) return unreachableLabel;
   return "";
 }
 
-function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
+function RequestTrailTrack({ trail, t }: { trail: RequestFlowTrail; t: Copy }) {
   const isRefunded = trail.decision === "refunded";
   const isRefused = trail.decision === "payment_refused";
   const isCredit = trail.decision === "allow_credit";
-  const originLabel = originStatusLabel(trail.originStatus, isRefunded);
+  const originLabel = originStatusLabel(
+    trail.originStatus,
+    isRefunded,
+    t.flow.originUnreachable,
+  );
   const updatedClock = formatClock(trail.updatedAt);
 
   return (
     <div className="flow-track">
       <div className="flow-step">
-        <span className="flow-step-kicker">Tentativa</span>
+        <span className="flow-step-kicker">{t.flow.stepAttempt}</span>
         <strong className="mono" title={trail.requestId}>
           {shortId(trail.requestId)}
         </strong>
@@ -70,7 +80,7 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
 
       {isRefused ? (
         <div className="flow-step tone-bad">
-          <span className="flow-step-kicker">Pagamento recusado</span>
+          <span className="flow-step-kicker">{t.flow.stepRefused}</span>
           <strong>{trail.decision}</strong>
           {trail.errorReason && <span className="flow-meta mono">{trail.errorReason}</span>}
           {typeof trail.latencyMs === "number" && (
@@ -82,7 +92,7 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
           {(originLabel || typeof trail.latencyMs === "number") && (
             <>
               <div className="flow-step tone-bad">
-                <span className="flow-step-kicker">Origin</span>
+                <span className="flow-step-kicker">{t.flow.stepOrigin}</span>
                 {originLabel && <strong>{originLabel}</strong>}
                 {typeof trail.latencyMs === "number" && (
                   <span className="flow-meta mono">{trail.latencyMs}ms</span>
@@ -92,10 +102,10 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
             </>
           )}
           <div className="flow-step tone-bad">
-            <span className="flow-step-kicker">Estorno</span>
+            <span className="flow-step-kicker">{t.flow.stepRefund}</span>
             <strong>refunded</strong>
             {typeof trail.credits === "number" && (
-              <span className="flow-meta mono">{trail.credits} cr cobrados</span>
+              <span className="flow-meta mono">{t.flow.creditsCharged(trail.credits)}</span>
             )}
           </div>
         </>
@@ -103,19 +113,19 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
         <>
           <div className={`flow-step ${isCredit ? "tone-good" : "tone-free"}`}>
             <span className="flow-step-kicker">
-              {isCredit ? "Saldo da identidade" : "Cota livre"}
+              {isCredit ? t.flow.stepBalance : t.flow.stepFree}
             </span>
             <strong>{trail.decision}</strong>
-            {isCredit && <span className="flow-meta">Sem offer atribuída</span>}
+            {isCredit && <span className="flow-meta">{t.flow.noOffer}</span>}
             {typeof trail.credits === "number" && (
-              <span className="flow-meta mono">{trail.credits} cr</span>
+              <span className="flow-meta mono">{t.flow.creditsShort(trail.credits)}</span>
             )}
           </div>
           {(originLabel || typeof trail.latencyMs === "number") && (
             <>
               <StepArrow />
               <div className="flow-step tone-good">
-                <span className="flow-step-kicker">Origin</span>
+                <span className="flow-step-kicker">{t.flow.stepOrigin}</span>
                 {originLabel && <strong className="mono">{originLabel}</strong>}
                 {typeof trail.latencyMs === "number" && (
                   <span className="flow-meta mono">{trail.latencyMs}ms</span>
@@ -132,9 +142,11 @@ function RequestTrailTrack({ trail }: { trail: RequestFlowTrail }) {
 function OfferTrailTrack({
   trail,
   assets,
+  t,
 }: {
   trail: OfferFlowTrail;
   assets: AssetDirectory;
+  t: Copy;
 }) {
   const payment = trail.payment ? describePayment(trail.payment, assets) : undefined;
   const isPix = payment?.railLabel === "pix";
@@ -143,7 +155,7 @@ function OfferTrailTrack({
     <div className="flow-track">
       <div className="flow-step tone-wait">
         <span className="flow-step-kicker">
-          {trail.initialRequest ? "402 Offer criada" : "Offer referenciada"}
+          {trail.initialRequest ? t.flow.offerCreated : t.flow.offerReferenced}
         </span>
         <strong className="mono" title={trail.offerId}>
           {shortId(trail.offerId)}
@@ -165,8 +177,8 @@ function OfferTrailTrack({
         <>
           <StepArrow />
           <div className="flow-step tone-bad">
-            <span className="flow-step-kicker">Histórico limitado</span>
-            <strong className="mono">+{trail.omittedRefusals} anteriores</strong>
+            <span className="flow-step-kicker">{t.flow.historyLimited}</span>
+            <strong className="mono">{t.flow.omittedBefore(trail.omittedRefusals ?? 0)}</strong>
           </div>
         </>
       )}
@@ -178,7 +190,7 @@ function OfferTrailTrack({
             <StepArrow />
             <div className={`flow-step ${isPending ? "tone-wait" : "tone-bad"}`}>
               <span className="flow-step-kicker">
-                {isPending ? "Liquidação pendente" : "Pagamento recusado"}
+                {isPending ? t.flow.settlementPending : t.flow.stepRefused}
               </span>
               <strong className="mono">{refusal.errorReason ?? refusal.decision}</strong>
               {refusal.requestId && (
@@ -199,11 +211,12 @@ function OfferTrailTrack({
 
       {trail.payment && payment ? (
         <div className={`flow-step ${isPix ? "tone-pix" : "tone-stellar"}`}>
-          <span className="flow-step-kicker">Liquidação</span>
+          <span className="flow-step-kicker">{t.flow.settlement}</span>
           <div className="flow-rail-line">
             <span className={`cp-pill ${isPix ? "pix" : "stellar"}`}>
               <span className="pill-dot" />
-              {[payment.railLabel, payment.assetCode].filter(Boolean).join(" · ") || "pagamento"}
+              {[payment.railLabel, payment.assetCode].filter(Boolean).join(" · ") ||
+                t.flow.paymentFallback}
             </span>
           </div>
           {payment.formattedAmount && (
@@ -215,7 +228,7 @@ function OfferTrailTrack({
           )}
           {typeof trail.payment.creditedCredits === "number" && (
             <span className="flow-meta mono" style={{ color: "var(--good)" }}>
-              +{trail.payment.creditedCredits} créditos
+              {t.flow.creditsAdded(trail.payment.creditedCredits)}
             </span>
           )}
           {trail.payment.requestId && (
@@ -243,8 +256,8 @@ function OfferTrailTrack({
         </div>
       ) : (
         <div className="flow-step tone-dashed">
-          <span className="flow-step-kicker">Liquidação</span>
-          <strong className="muted">Aguardando pagamento</strong>
+          <span className="flow-step-kicker">{t.flow.settlement}</span>
+          <strong className="muted">{t.flow.waitingPayment}</strong>
           <span className="flow-meta mono" title={trail.offerId}>
             {shortId(trail.offerId)}
           </span>
@@ -255,21 +268,25 @@ function OfferTrailTrack({
         <>
           <StepArrow />
           <div className="flow-step tone-good">
-            <span className="flow-step-kicker">Histórico limitado</span>
-            <strong className="mono">+{trail.omittedServedRequests} anteriores</strong>
+            <span className="flow-step-kicker">{t.flow.historyLimited}</span>
+            <strong className="mono">{t.flow.omittedBefore(trail.omittedServedRequests ?? 0)}</strong>
           </div>
         </>
       )}
 
       {trail.servedRequests.map((req, index) => {
         const isRefunded = req.decision === "refunded";
-        const originLabel = originStatusLabel(req.originStatus, isRefunded);
+        const originLabel = originStatusLabel(
+          req.originStatus,
+          isRefunded,
+          t.flow.originUnreachable,
+        );
         return (
           <Fragment key={req.requestId || `served-${index}`}>
             <StepArrow />
             <div className={`flow-step ${isRefunded ? "tone-bad" : "tone-good"}`}>
               <span className="flow-step-kicker">
-                {isRefunded ? "Origin 5xx → Estorno" : "Retentativa atendida"}
+                {isRefunded ? t.flow.refundStep : t.flow.retryServed}
               </span>
               <strong>{req.decision}</strong>
               {req.requestId && (
@@ -280,7 +297,9 @@ function OfferTrailTrack({
               {originLabel && <span className="flow-meta mono">{originLabel}</span>}
               {typeof req.credits === "number" && (
                 <span className="flow-meta mono">
-                  {isRefunded ? `${req.credits} cr cobrados` : `${req.credits} cr`}
+                  {isRefunded
+                    ? t.flow.creditsCharged(req.credits)
+                    : t.flow.creditsShort(req.credits)}
                 </span>
               )}
               {typeof req.latencyMs === "number" && (
@@ -294,7 +313,7 @@ function OfferTrailTrack({
   );
 }
 
-export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: FlowProps) {
+export function Flow({ trails, error, assets, onClear, onNavigateIdentity, t }: FlowProps) {
   const [identity, setIdentity] = useState("");
   const [status, setStatus] = useState<FlowStatusCategory>("");
 
@@ -302,11 +321,13 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
 
   return (
     <section>
-      <h1>Fluxo</h1>
+      <h1>{t.flow.title}</h1>
       <p className="lede">
-        Ciclo de vida ao vivo de cada requisição: tentativa por{" "}
-        <span className="mono">requestId</span>, oferta e liquidação unidas por{" "}
-        <span className="mono">offerId</span>, e resposta final.
+        {t.flow.ledePre}
+        <span className="mono">requestId</span>
+        {t.flow.ledeMid}
+        <span className="mono">offerId</span>
+        {t.flow.ledePost}
       </p>
       {error && <p className="banner bad">{error}</p>}
 
@@ -314,21 +335,21 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
         <input
           value={identity}
           onChange={(event) => setIdentity(event.target.value)}
-          placeholder="Filtrar por identidade…"
-          aria-label="Filtrar identidade"
+          placeholder={t.common.filterIdentityPlaceholder}
+          aria-label={t.common.filterIdentityAria}
         />
         <select
           value={status}
           onChange={(event) => setStatus(event.target.value as FlowStatusCategory)}
-          aria-label="Filtrar estado do fluxo"
+          aria-label={t.flow.filterStatusAria}
         >
-          <option value="">Todos os fluxos</option>
-          <option value="waiting">402 aguardando pagamento</option>
-          <option value="paid">Liquidados / atendidos</option>
-          <option value="allow_free">Cota livre</option>
-          <option value="allow_credit">Saldo da identidade</option>
-          <option value="refused">Recusados / pendentes</option>
-          <option value="refunded">Estornados (5xx)</option>
+          <option value="">{t.flow.statusAll}</option>
+          <option value="waiting">{t.flow.statusWaiting}</option>
+          <option value="paid">{t.flow.statusPaid}</option>
+          <option value="allow_free">{t.flow.statusFree}</option>
+          <option value="allow_credit">{t.flow.statusCredit}</option>
+          <option value="refused">{t.flow.statusRefused}</option>
+          <option value="refunded">{t.flow.statusRefunded}</option>
         </select>
         <button
           type="button"
@@ -336,20 +357,23 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
           onClick={onClear}
           disabled={trails.length === 0}
         >
-          Limpar
+          {t.flow.clear}
         </button>
       </div>
 
       {visible.length === 0 ? (
         <div className="panel empty">
-          Nenhum fluxo observado ainda. Dispare requisições pelo gateway para acompanhar a trilha ao vivo.
+          {t.flow.empty}
         </div>
       ) : (
         <div className="flow-list">
           {visible.map((trail) => {
             const statusMeta =
               trail.kind === "offer"
-                ? OFFER_STATUS_META[deriveOfferStatus(trail)]
+                ? {
+                    label: t.flow.statusLabels[deriveOfferStatus(trail)],
+                    tone: OFFER_STATUS_TONE[deriveOfferStatus(trail)],
+                  }
                 : {
                     label: trail.decision || "request",
                     tone: trail.decision ? trail.decision.toLowerCase() : "neutral",
@@ -393,9 +417,9 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
                 </header>
 
                 {trail.kind === "offer" ? (
-                  <OfferTrailTrack trail={trail} assets={assets} />
+                  <OfferTrailTrack trail={trail} assets={assets} t={t} />
                 ) : (
-                  <RequestTrailTrack trail={trail} />
+                  <RequestTrailTrack trail={trail} t={t} />
                 )}
               </article>
             );

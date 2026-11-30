@@ -1,0 +1,971 @@
+export type Lang = "pt" | "en";
+
+/** Shared with apps/landing so one PT/EN choice holds across `/`, `/documentacao/` and the console. */
+export const STORAGE_KEY = "awall_lang";
+
+/** Key the landing page used before the shared `awall_lang`; read once as fallback. */
+const LEGACY_STORAGE_KEY = "awall_landing_lang";
+
+type OfferStatusKey =
+  | "waiting_payment"
+  | "pending_settlement"
+  | "refused"
+  | "paid"
+  | "completed"
+  | "refunded";
+
+export type Copy = {
+  lang: Lang;
+  locale: string;
+  common: {
+    loading: string;
+    previous: string;
+    next: string;
+    copied: string;
+    copyManually: string;
+    langAria: string;
+    requestFailed: string;
+    gatewayDown: string;
+    filterIdentityPlaceholder: string;
+    filterIdentityAria: string;
+  };
+  login: {
+    demoLede: string;
+    demoButton: string;
+    operatorLede: string;
+    username: string;
+    password: string;
+    submit: string;
+    busy: string;
+    badCredentials: string;
+  };
+  shell: {
+    brandAria: string;
+    sideDesc: string;
+    navAria: string;
+    railsAria: string;
+    stellarRail: string;
+    pixRail: string;
+    sseLive: string;
+    sseReconnecting: string;
+    readOnly: string;
+    sessionOf: (username: string) => string;
+    signOut: string;
+  };
+  tabs: Record<
+    | "live"
+    | "flow"
+    | "requests"
+    | "revenue"
+    | "identities"
+    | "payments"
+    | "policy"
+    | "wallet"
+    | "health",
+    string
+  >;
+  live: {
+    title: string;
+    lede: string;
+    filterDecisionAria: string;
+    allDecisions: string;
+    empty: string;
+    colWhen: string;
+    colIdentity: string;
+    colRoute: string;
+    colDecision: string;
+    colCredits: string;
+    colStatus: string;
+    colLatency: string;
+    paymentPill: (rail: string) => string;
+    pageOf: (page: number, total: number) => string;
+    streamDropped: string;
+    streamOpenFailed: string;
+  };
+  scene: {
+    rail: string;
+    names: [string, string, string];
+    subs: [string, string, string];
+  };
+  flow: {
+    title: string;
+    ledePre: string;
+    ledeMid: string;
+    ledePost: string;
+    filterStatusAria: string;
+    statusAll: string;
+    statusWaiting: string;
+    statusPaid: string;
+    statusFree: string;
+    statusCredit: string;
+    statusRefused: string;
+    statusRefunded: string;
+    clear: string;
+    empty: string;
+    statusLabels: Record<OfferStatusKey, string>;
+    stepAttempt: string;
+    stepRefused: string;
+    stepOrigin: string;
+    stepRefund: string;
+    stepBalance: string;
+    stepFree: string;
+    noOffer: string;
+    creditsCharged: (credits: number) => string;
+    creditsShort: (credits: number) => string;
+    originUnreachable: string;
+    offerCreated: string;
+    offerReferenced: string;
+    historyLimited: string;
+    omittedBefore: (count: number) => string;
+    settlementPending: string;
+    settlement: string;
+    waitingPayment: string;
+    creditsAdded: (credits: number) => string;
+    paymentFallback: string;
+    refundStep: string;
+    retryServed: string;
+  };
+  requests: {
+    title: string;
+    lede: string;
+    loading: string;
+    empty: string;
+    colHour: string;
+    colIdentity: string;
+    colRoute: string;
+    colRequests: string;
+    colCredits: string;
+    colPaid: string;
+  };
+  revenue: {
+    title: string;
+    lede: string;
+    loading: string;
+    cardRecovered: string;
+    cardVolume: string;
+    cardCredits: string;
+    cardUsdc: string;
+    cardNative: string;
+    cardPix: string;
+    cardInfra: string;
+    abuseAvg: string;
+  };
+  identities: {
+    title: string;
+    lede: string;
+    loading: string;
+    empty: string;
+    colId: string;
+    colKind: string;
+    colBalance: string;
+    colAbuse: string;
+    colMultiplier: string;
+    colSeen: string;
+    rowsRange: (from: number, to: number) => string;
+  };
+  identityDetail: {
+    back: string;
+    titlePrefix: string;
+    loading: string;
+    cardBalance: string;
+    creditsUnit: string;
+    cardMultiplier: string;
+    cardKind: string;
+    ledgerEmpty: string;
+    colWhen: string;
+    colReason: string;
+    colDelta: string;
+    entriesRange: (from: number, to: number) => string;
+    next: string;
+  };
+  payments: {
+    title: string;
+    lede: string;
+    loading: string;
+    empty: string;
+    colOfferId: string;
+    colStatus: string;
+    colUsdc: string;
+    colNative: string;
+    colPix: string;
+    colPack: string;
+  };
+  policy: {
+    title: string;
+    ledePre: string;
+    ledePost: string;
+    loading: string;
+    editorAria: string;
+    readOnlyBanner: string;
+    review: string;
+    diffTitle: string;
+    diffHint: string;
+    diffCurrent: string;
+    diffNew: string;
+    confirm: string;
+    cancel: string;
+    rejected: (status: number) => string;
+    applied: (version: string) => string;
+    historyTitle: string;
+    historyEmpty: string;
+    colVersion: string;
+    colAppliedBy: string;
+    colDate: string;
+  };
+  wallet: {
+    title: string;
+    pillOffTestnet: string;
+    pillTestnet: string;
+    lede: string;
+    generating: string;
+    generateNew: string;
+    generate: string;
+    createFailed: string;
+    secretAria: string;
+    secretPill: string;
+    hideSecret: string;
+    warnPre: string;
+    warnStrong1: string;
+    warnMid: string;
+    warnStrong2: string;
+    warnPost: string;
+    copySecret: string;
+    hintPre: string;
+    hintMid: string;
+    hintPost: string;
+    recovered: string;
+    balanceConfirmed: string;
+    confirmedAt: (when: string) => string;
+    balanceLastRead: string;
+    balanceLoading: string;
+    balanceSavedAt: (when: string) => string;
+    networkCard: string;
+    networkHint: string;
+    balanceErrorTitle: string;
+    checkAgain: string;
+    checking: string;
+    addressLabel: string;
+    copyAddress: string;
+    expertLink: string;
+    forget: string;
+    emptyPre: string;
+    emptyStrong: string;
+    emptyPost: string;
+    errors: {
+      notTestnet: string;
+      fundingUnavailable: string;
+      fundingUnconfirmed: string;
+      rateLimited: (wait: string | null) => string;
+      unauthorized: string;
+      networkError: string;
+      unexpected: (status: string) => string;
+      balanceNotFound: string;
+      balanceRateLimited: string;
+      balanceHorizonError: (status: string) => string;
+      balanceNetworkError: string;
+    };
+  };
+  health: {
+    title: string;
+    lede: string;
+    loading: string;
+  };
+  checkout: {
+    loading: string;
+    commFailed: string;
+    paidTitle: string;
+    paidDetail: (credits: string) => string;
+    expired: string;
+    stellarRail: (asset: string) => string;
+    autonomous: string;
+    packPrefix: string;
+    creditsWord: string;
+    payPrefix: string;
+    hintOneOf: (count: number) => string;
+    hintIn: (asset: string) => string;
+    hintWallet: string;
+    stellarPending: string;
+    colAsset: string;
+    colAmount: string;
+    colContract: string;
+    copyTerms: string;
+    payWithWallet: string;
+    signaturePre: string;
+    signaturePost: string;
+    sending: string;
+    sendSigned: string;
+    accepted: string;
+    payError: string;
+    genericError: (status: number) => string;
+    pixRail: string;
+    humanInLoop: string;
+    pixPending: string;
+    amountLabel: string;
+    offerNotFound: string;
+    gatewayLine: (url: string) => string;
+    qrFailed: string;
+    qrGenerating: string;
+    qrAlt: string;
+    copyPix: string;
+  };
+};
+
+export const COPY: Record<Lang, Copy> = {
+  pt: {
+    lang: "pt",
+    locale: "pt-BR",
+    common: {
+      loading: "Carregando…",
+      previous: "Anteriores",
+      next: "Próximas",
+      copied: "Copiado!",
+      copyManually: "Copie à mão",
+      langAria: "Idioma",
+      requestFailed: "falha",
+      gatewayDown: "Não consegui falar com o gateway. Confira se ele está no ar.",
+      filterIdentityPlaceholder: "Filtrar por identidade…",
+      filterIdentityAria: "Filtrar identidade",
+    },
+    login: {
+      demoLede: "Demonstração pública. Um clique e você está dentro.",
+      demoButton: "Entrar na demonstração",
+      operatorLede: "Console do operador. Entre com usuário e senha.",
+      username: "Usuário",
+      password: "Senha",
+      submit: "Entrar",
+      busy: "Entrando…",
+      badCredentials: "Usuário ou senha incorretos.",
+    },
+    shell: {
+      brandAria: "AWall, ao vivo",
+      sideDesc: "Gateway autônomo: 402 Payment Required substituindo o 429.",
+      navAria: "Seções do console",
+      railsAria: "Trilhos de pagamento",
+      stellarRail: "STELLAR",
+      pixRail: "PIX RAIL",
+      sseLive: "SSE AO VIVO",
+      sseReconnecting: "SSE RECONECTANDO",
+      readOnly: "CONTROLE SOMENTE LEITURA",
+      sessionOf: (username) => `Sessão de ${username}`,
+      signOut: "Sair",
+    },
+    tabs: {
+      live: "Ao vivo",
+      flow: "Fluxo",
+      requests: "Requisições",
+      revenue: "Receita",
+      identities: "Identidades",
+      payments: "Pagamentos",
+      policy: "Política",
+      wallet: "Carteira",
+      health: "Saúde",
+    },
+    live: {
+      title: "Ao vivo",
+      lede: "Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.",
+      filterDecisionAria: "Filtrar decisão",
+      allDecisions: "Todas as decisões",
+      empty:
+        "Nenhuma requisição recebida ainda. Faça uma chamada no gateway utilizando o seu agente.",
+      colWhen: "Quando",
+      colIdentity: "Identidade",
+      colRoute: "Rota",
+      colDecision: "Decisão",
+      colCredits: "Créditos",
+      colStatus: "Status",
+      colLatency: "Latência",
+      paymentPill: (rail) => `pagamento ${rail}`,
+      pageOf: (page, total) => `Página ${page} de ${total}`,
+      streamDropped: "A conexão ao vivo caiu. Reconectando…",
+      streamOpenFailed: "Não consegui abrir o fluxo. Confira se o gateway está no ar.",
+    },
+    scene: {
+      rail: "exact · Stellar",
+      names: ["CLIENTE", "AWALL", "ORIGIN"],
+      subs: ["agente / app", "gateway x402", "sua API"],
+    },
+    flow: {
+      title: "Fluxo",
+      ledePre: "Ciclo de vida ao vivo de cada requisição: tentativa por ",
+      ledeMid: ", oferta e liquidação unidas por ",
+      ledePost: ", e resposta final.",
+      filterStatusAria: "Filtrar estado do fluxo",
+      statusAll: "Todos os fluxos",
+      statusWaiting: "402 aguardando pagamento",
+      statusPaid: "Liquidados / atendidos",
+      statusFree: "Cota livre",
+      statusCredit: "Saldo da identidade",
+      statusRefused: "Recusados / pendentes",
+      statusRefunded: "Estornados (5xx)",
+      clear: "Limpar",
+      empty:
+        "Nenhum fluxo observado ainda. Dispare requisições pelo gateway para acompanhar a trilha ao vivo.",
+      statusLabels: {
+        waiting_payment: "402 · aguardando",
+        pending_settlement: "settlement_pending",
+        refused: "payment_refused",
+        paid: "liquidado",
+        completed: "atendido",
+        refunded: "estornado",
+      },
+      stepAttempt: "Tentativa",
+      stepRefused: "Pagamento recusado",
+      stepOrigin: "Origin",
+      stepRefund: "Estorno",
+      stepBalance: "Saldo da identidade",
+      stepFree: "Cota livre",
+      noOffer: "Sem offer atribuída",
+      creditsCharged: (credits) => `${credits} cr cobrados`,
+      creditsShort: (credits) => `${credits} cr`,
+      originUnreachable: "Origin inalcançável",
+      offerCreated: "402 Offer criada",
+      offerReferenced: "Offer referenciada",
+      historyLimited: "Histórico limitado",
+      omittedBefore: (count) => `+${count} anteriores`,
+      settlementPending: "Liquidação pendente",
+      settlement: "Liquidação",
+      waitingPayment: "Aguardando pagamento",
+      creditsAdded: (credits) => `+${credits} créditos`,
+      paymentFallback: "pagamento",
+      refundStep: "Origin 5xx → Estorno",
+      retryServed: "Retentativa atendida",
+    },
+    requests: {
+      title: "Requisições",
+      lede: "Agregado histórico por identidade, rota e hora. Métricas de consumo do gateway.",
+      loading: "Carregando telemetria…",
+      empty: "Nenhum agregado nesta janela.",
+      colHour: "Hora",
+      colIdentity: "Identidade",
+      colRoute: "Rota",
+      colRequests: "Pedidos",
+      colCredits: "Créditos",
+      colPaid: "Pagos",
+    },
+    revenue: {
+      title: "Receita & Telemetria",
+      lede: "Últimas 24 horas. Requisição recuperada é a que teria sido 429 e foi atendida após liquidação x402.",
+      loading: "Calculando métricas financeiras…",
+      cardRecovered: "Requisições Recuperadas",
+      cardVolume: "Volume Total",
+      cardCredits: "Créditos Consumidos",
+      cardUsdc: "USDC liquidado (Stellar)",
+      cardNative: "Moeda nativa liquidada (Stellar)",
+      cardPix: "Pix Liquidado (BRL)",
+      cardInfra: "Infraestrutura Estimada",
+      abuseAvg: "Multiplicador médio de abuso de tráfego:",
+    },
+    identities: {
+      title: "Identidades",
+      lede: "Saldos de créditos, índices de abuso e multiplicador de preço por cliente.",
+      loading: "Consultando identidades…",
+      empty: "Ninguém passou pelo gateway ainda.",
+      colId: "Id",
+      colKind: "Tipo",
+      colBalance: "Saldo de Créditos",
+      colAbuse: "Escore de Abuso",
+      colMultiplier: "Multiplicador",
+      colSeen: "Visto em",
+      rowsRange: (from, to) => `Linhas ${from}–${to}`,
+    },
+    identityDetail: {
+      back: "← Voltar para lista de identidades",
+      titlePrefix: "Identidade:",
+      loading: "Carregando detalhes do cliente…",
+      cardBalance: "Saldo Atual",
+      creditsUnit: "créditos",
+      cardMultiplier: "Multiplicador de Abuso",
+      cardKind: "Tipo de Credencial",
+      ledgerEmpty: "Extrato do ledger vazio.",
+      colWhen: "Quando",
+      colReason: "Motivo do Lançamento",
+      colDelta: "Delta de Créditos",
+      entriesRange: (from, to) => `Lançamentos ${from}–${to}`,
+      next: "Próximos",
+    },
+    payments: {
+      title: "Pagamentos & Offers",
+      lede: "Todo crédito concedido no gateway possui liquidação e idempotência auditável.",
+      loading: "Consultando liquidações…",
+      empty: "Nenhuma offer emitida ainda.",
+      colOfferId: "Offer ID",
+      colStatus: "Status",
+      colUsdc: "USDC (Stellar)",
+      colNative: "Moeda nativa (Stellar)",
+      colPix: "Pix (BRL)",
+      colPack: "Pacote de Créditos",
+    },
+    policy: {
+      title: "Política do Gateway",
+      ledePre: "Origem atual: ",
+      ledePost: ". As alterações são dinâmicas sem reinicialização.",
+      loading: "Carregando política…",
+      editorAria: "Política em JSON",
+      readOnlyBanner:
+        "Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL). Aplicar política devolveria 403, então o botão não aparece.",
+      review: "Revisar Alteração",
+      diffTitle: "Comparativo de Alterações (Diff)",
+      diffHint:
+        "Confira a política anterior à esquerda e a nova proposta à direita antes de cometer.",
+      diffCurrent: "POLÍTICA ATUAL",
+      diffNew: "NOVA VERSÃO",
+      confirm: "Confirmar e Aplicar",
+      cancel: "Cancelar",
+      rejected: (status) =>
+        `Recusado (${status}). O schema da política não aceitou a configuração JSON.`,
+      applied: (version) => `Política aplicada com sucesso. Versão ${version}.`,
+      historyTitle: "Histórico de Versões",
+      historyEmpty: "Nenhuma versão gravada. O arquivo YAML inicial ainda é a fonte ativa.",
+      colVersion: "Versão",
+      colAppliedBy: "Aplicado por",
+      colDate: "Data",
+    },
+    wallet: {
+      title: "Carteira de testnet",
+      pillOffTestnet: "FORA DA TESTNET",
+      pillTestnet: "STELLAR TESTNET · XLM",
+      lede: "Gere uma carteira Stellar de testnet já financiada pelo Friendbot para testar pagamentos em XLM no agente M2M contra o playground.",
+      generating: "Gerando e financiando na testnet…",
+      generateNew: "Gerar nova carteira de testnet",
+      generate: "Gerar carteira de testnet",
+      createFailed: "Não foi possível gerar a carteira.",
+      secretAria: "Chave secreta exibida uma única vez",
+      secretPill: "EXIBIDA UMA ÚNICA VEZ · SOMENTE TESTNET",
+      hideSecret: "Ocultar chave",
+      warnPre: "Copie e guarde esta chave secreta agora. Ela ",
+      warnStrong1: "não será mostrada novamente",
+      warnMid: " depois que você sair ou recarregar esta página, e serve ",
+      warnStrong2: "apenas para a testnet Stellar",
+      warnPost: " (nunca envie fundos reais).",
+      copySecret: "Copiar chave secreta",
+      hintPre: "Use o valor copiado em ",
+      hintMid: " ao executar o ",
+      hintPost: " para liquidar pagamentos em XLM na testnet.",
+      recovered:
+        "Endereço público recuperado neste navegador. A chave secreta é exibida apenas uma vez na criação e não reaparece após recarregar.",
+      balanceConfirmed: "Saldo XLM confirmado",
+      confirmedAt: (when) => `Confirmado na rede · ${when}`,
+      balanceLastRead: "Saldo XLM · Última leitura",
+      balanceLoading: "Consultando saldo atual no Horizon da testnet…",
+      balanceSavedAt: (when) => `Última leitura salva em ${when}`,
+      networkCard: "Rede",
+      networkHint: "Conta pronta para pagar em XLM no playground.",
+      balanceErrorTitle: "Falha ao consultar saldo no Horizon",
+      checkAgain: "Consultar saldo novamente",
+      checking: "Consultando saldo…",
+      addressLabel: "Endereço público da carteira",
+      copyAddress: "Copiar endereço público",
+      expertLink: "Ver conta no stellar.expert ↗",
+      forget: "Limpar endereço salvo",
+      emptyPre: "Nenhuma carteira gerada neste navegador ainda. Clique em ",
+      emptyStrong: "Gerar carteira de testnet",
+      emptyPost: " para criar e financiar uma conta XLM.",
+      errors: {
+        notTestnet:
+          "O gateway não está operando em stellar:testnet. A geração automática de carteira de playground fica desativada fora da testnet.",
+        fundingUnavailable:
+          "O Friendbot da testnet Stellar não conseguiu financiar a carteira no momento (serviço indisponível ou sobrecarregado). Aguarde alguns segundos e clique em \"Gerar carteira de testnet\" para tentar novamente.",
+        fundingUnconfirmed:
+          "A conta foi enviada ao Friendbot, mas o saldo XLM ainda não foi confirmado na rede Stellar testnet. Aguarde alguns segundos e clique em \"Gerar carteira de testnet\" para tentar novamente.",
+        rateLimited: (wait) =>
+          wait !== null
+            ? `Limite de geração de carteiras do playground atingido. Aguarde ${wait} e tente novamente.`
+            : "Limite de geração de carteiras do playground atingido. Aguarde alguns minutos e tente novamente.",
+        unauthorized:
+          "Sua sessão no console expirou. Recarregue a página para entrar novamente e tente gerar a carteira.",
+        networkError:
+          "Não foi possível falar com o gateway para gerar a carteira. Confira se o gateway está no ar e tente novamente.",
+        unexpected: (status) =>
+          `O gateway retornou uma resposta inesperada (HTTP ${status}) ao tentar financiar a carteira. Aguarde alguns instantes e tente novamente.`,
+        balanceNotFound:
+          "Conta ainda não localizada no Horizon da testnet Stellar (404). Se ela acabou de ser criada ou a testnet foi reiniciada, aguarde alguns segundos e clique em \"Consultar saldo novamente\".",
+        balanceRateLimited:
+          "O Horizon da testnet Stellar limitou temporariamente as consultas (429). Aguarde alguns segundos e clique em \"Consultar saldo novamente\".",
+        balanceHorizonError: (status) =>
+          `O Horizon da testnet Stellar respondeu com erro (HTTP ${status}) ao consultar o saldo. Aguarde alguns segundos e clique em "Consultar saldo novamente".`,
+        balanceNetworkError:
+          "Não foi possível consultar o saldo atual no Horizon da testnet Stellar. Verifique a conexão e clique em \"Consultar saldo novamente\".",
+      },
+    },
+    health: {
+      title: "Diagnóstico de Saúde",
+      lede: "Facilitator x402, provedores Pix e conectividade de recebimento em tempo real.",
+      loading: "Executando verificações no gateway…",
+    },
+    checkout: {
+      loading: "Consultando liquidação no gateway…",
+      commFailed: "Não consegui estabelecer comunicação com o gateway.",
+      paidTitle: "Pagamento Confirmado!",
+      paidDetail: (credits) =>
+        `${credits} créditos creditados com sucesso. O agente autônomo já pode retomar a requisição.`,
+      expired:
+        "Essa cobrança expirou. Por favor, reenvie a chamada para obter uma nova oferta x402.",
+      stellarRail: (asset) => (asset ? `Trilho Stellar (${asset})` : "Trilho Stellar"),
+      autonomous: "AUTÔNOMO",
+      packPrefix: "Pacote de ",
+      creditsWord: "créditos",
+      payPrefix: ". Pague diretamente com a carteira ",
+      hintOneOf: (count) => `em um dos ${count} ativos`,
+      hintIn: (asset) => `em ${asset}`,
+      hintWallet: "com a carteira",
+      stellarPending: "Termos Stellar ainda não sincronizados.",
+      colAsset: "Ativo",
+      colAmount: "Valor",
+      colContract: "Contrato",
+      copyTerms: "Copiar termos Stellar para carteira",
+      payWithWallet: "Pagar com a Carteira",
+      signaturePre: "Assine os termos acima na sua carteira Stellar e cole aqui o header",
+      signaturePost: ":",
+      sending: "Enviando assinatura…",
+      sendSigned: "Enviar Pagamento Assinado",
+      accepted: "✓ Pagamento aceito pelo gateway. Atualizando status…",
+      payError: "Não consegui falar com o gateway.",
+      genericError: (status) => `erro ${status}`,
+      pixRail: "Pix Rail (Instantâneo BR)",
+      humanInLoop: "HUMANO NO CIRCUITO",
+      pixPending: "O código Pix aparecerá aqui assim que gerado pelo provedor.",
+      amountLabel: "Valor:",
+      offerNotFound: "Offer desconhecida ou não encontrada.",
+      gatewayLine: (url) => `GATEWAY: ${url}`,
+      qrFailed: "Não consegui desenhar o QR. Use o código Pix abaixo.",
+      qrGenerating: "Gerando QR Code Pix…",
+      qrAlt: "QR Code do Pix",
+      copyPix: "Copiar Código Pix (Copia e Cola)",
+    },
+  },
+  en: {
+    lang: "en",
+    locale: "en-US",
+    common: {
+      loading: "Loading…",
+      previous: "Previous",
+      next: "Next",
+      copied: "Copied!",
+      copyManually: "Copy by hand",
+      langAria: "Language",
+      requestFailed: "request failed",
+      gatewayDown: "Could not reach the gateway. Check that it is up.",
+      filterIdentityPlaceholder: "Filter by identity…",
+      filterIdentityAria: "Filter identity",
+    },
+    login: {
+      demoLede: "Public demo. One click and you are in.",
+      demoButton: "Enter the demo",
+      operatorLede: "Operator console. Sign in with username and password.",
+      username: "Username",
+      password: "Password",
+      submit: "Sign in",
+      busy: "Signing in…",
+      badCredentials: "Incorrect username or password.",
+    },
+    shell: {
+      brandAria: "AWall, live",
+      sideDesc: "Autonomous gateway: 402 Payment Required replacing the 429.",
+      navAria: "Console sections",
+      railsAria: "Payment rails",
+      stellarRail: "STELLAR",
+      pixRail: "PIX RAIL",
+      sseLive: "SSE LIVE",
+      sseReconnecting: "SSE RECONNECTING",
+      readOnly: "READ-ONLY CONTROL",
+      sessionOf: (username) => `Signed in as ${username}`,
+      signOut: "Sign out",
+    },
+    tabs: {
+      live: "Live",
+      flow: "Flow",
+      requests: "Requests",
+      revenue: "Revenue",
+      identities: "Identities",
+      payments: "Payments",
+      policy: "Policy",
+      wallet: "Wallet",
+      health: "Health",
+    },
+    live: {
+      title: "Live",
+      lede: "Every request and every payment, as soon as the gateway decides in the x402 pipeline.",
+      filterDecisionAria: "Filter decision",
+      allDecisions: "All decisions",
+      empty:
+        "No requests received yet. Make a call to the gateway using your agent.",
+      colWhen: "When",
+      colIdentity: "Identity",
+      colRoute: "Route",
+      colDecision: "Decision",
+      colCredits: "Credits",
+      colStatus: "Status",
+      colLatency: "Latency",
+      paymentPill: (rail) => `payment ${rail}`,
+      pageOf: (page, total) => `Page ${page} of ${total}`,
+      streamDropped: "The live connection dropped. Reconnecting…",
+      streamOpenFailed: "Could not open the stream. Check that the gateway is up.",
+    },
+    scene: {
+      rail: "exact · Stellar",
+      names: ["CLIENT", "AWALL", "ORIGIN"],
+      subs: ["agent / app", "x402 gateway", "your API"],
+    },
+    flow: {
+      title: "Flow",
+      ledePre: "Live lifecycle of every request: attempt by ",
+      ledeMid: ", offer and settlement joined by ",
+      ledePost: ", and the final response.",
+      filterStatusAria: "Filter flow state",
+      statusAll: "All flows",
+      statusWaiting: "402 awaiting payment",
+      statusPaid: "Settled / served",
+      statusFree: "Free quota",
+      statusCredit: "Identity balance",
+      statusRefused: "Refused / pending",
+      statusRefunded: "Refunded (5xx)",
+      clear: "Clear",
+      empty:
+        "No flows observed yet. Send requests through the gateway to watch the live trail.",
+      statusLabels: {
+        waiting_payment: "402 · waiting",
+        pending_settlement: "settlement_pending",
+        refused: "payment_refused",
+        paid: "settled",
+        completed: "served",
+        refunded: "refunded",
+      },
+      stepAttempt: "Attempt",
+      stepRefused: "Payment refused",
+      stepOrigin: "Origin",
+      stepRefund: "Refund",
+      stepBalance: "Identity balance",
+      stepFree: "Free quota",
+      noOffer: "No offer assigned",
+      creditsCharged: (credits) => `${credits} cr charged`,
+      creditsShort: (credits) => `${credits} cr`,
+      originUnreachable: "Origin unreachable",
+      offerCreated: "402 offer created",
+      offerReferenced: "Offer referenced",
+      historyLimited: "History capped",
+      omittedBefore: (count) => `+${count} earlier`,
+      settlementPending: "Settlement pending",
+      settlement: "Settlement",
+      waitingPayment: "Waiting for payment",
+      creditsAdded: (credits) => `+${credits} credits`,
+      paymentFallback: "payment",
+      refundStep: "Origin 5xx → Refund",
+      retryServed: "Retry served",
+    },
+    requests: {
+      title: "Requests",
+      lede: "Historical rollup by identity, route and hour. Gateway consumption metrics.",
+      loading: "Loading telemetry…",
+      empty: "No rollups in this window.",
+      colHour: "Hour",
+      colIdentity: "Identity",
+      colRoute: "Route",
+      colRequests: "Requests",
+      colCredits: "Credits",
+      colPaid: "Paid",
+    },
+    revenue: {
+      title: "Revenue & Telemetry",
+      lede: "Last 24 hours. A recovered request is one that would have been a 429 and was served after x402 settlement.",
+      loading: "Crunching financial metrics…",
+      cardRecovered: "Recovered Requests",
+      cardVolume: "Total Volume",
+      cardCredits: "Credits Consumed",
+      cardUsdc: "USDC settled (Stellar)",
+      cardNative: "Native coin settled (Stellar)",
+      cardPix: "Pix Settled (BRL)",
+      cardInfra: "Estimated Infrastructure",
+      abuseAvg: "Average traffic-abuse multiplier:",
+    },
+    identities: {
+      title: "Identities",
+      lede: "Credit balances, abuse scores and price multiplier per client.",
+      loading: "Fetching identities…",
+      empty: "No one has come through the gateway yet.",
+      colId: "Id",
+      colKind: "Kind",
+      colBalance: "Credit Balance",
+      colAbuse: "Abuse Score",
+      colMultiplier: "Multiplier",
+      colSeen: "Last Seen",
+      rowsRange: (from, to) => `Rows ${from}–${to}`,
+    },
+    identityDetail: {
+      back: "← Back to identities list",
+      titlePrefix: "Identity:",
+      loading: "Loading client details…",
+      cardBalance: "Current Balance",
+      creditsUnit: "credits",
+      cardMultiplier: "Abuse Multiplier",
+      cardKind: "Credential Type",
+      ledgerEmpty: "Ledger statement empty.",
+      colWhen: "When",
+      colReason: "Entry Reason",
+      colDelta: "Credits Delta",
+      entriesRange: (from, to) => `Entries ${from}–${to}`,
+      next: "Next",
+    },
+    payments: {
+      title: "Payments & Offers",
+      lede: "Every credit granted by the gateway has auditable settlement and idempotency.",
+      loading: "Fetching settlements…",
+      empty: "No offers issued yet.",
+      colOfferId: "Offer ID",
+      colStatus: "Status",
+      colUsdc: "USDC (Stellar)",
+      colNative: "Native coin (Stellar)",
+      colPix: "Pix (BRL)",
+      colPack: "Credit Pack",
+    },
+    policy: {
+      title: "Gateway Policy",
+      ledePre: "Current source: ",
+      ledePost: ". Changes apply dynamically, no restart needed.",
+      loading: "Loading policy…",
+      editorAria: "Policy JSON",
+      readOnlyBanner:
+        "Control plane in read-only mode (AWALL_READONLY_CONTROL). Applying a policy would return 403, so the button is hidden.",
+      review: "Review Changes",
+      diffTitle: "Changes Diff",
+      diffHint:
+        "Check the previous policy on the left and the proposed one on the right before committing.",
+      diffCurrent: "CURRENT POLICY",
+      diffNew: "NEW VERSION",
+      confirm: "Confirm & Apply",
+      cancel: "Cancel",
+      rejected: (status) =>
+        `Rejected (${status}). The policy schema refused the JSON configuration.`,
+      applied: (version) => `Policy applied successfully. Version ${version}.`,
+      historyTitle: "Version History",
+      historyEmpty: "No version recorded. The initial YAML file is still the active source.",
+      colVersion: "Version",
+      colAppliedBy: "Applied by",
+      colDate: "Date",
+    },
+    wallet: {
+      title: "Testnet wallet",
+      pillOffTestnet: "OFF TESTNET",
+      pillTestnet: "STELLAR TESTNET · XLM",
+      lede: "Generate a Stellar testnet wallet already funded by Friendbot to try XLM payments with the M2M agent against the playground.",
+      generating: "Generating and funding on testnet…",
+      generateNew: "Generate a new testnet wallet",
+      generate: "Generate testnet wallet",
+      createFailed: "Could not generate the wallet.",
+      secretAria: "Secret key shown only once",
+      secretPill: "SHOWN ONLY ONCE · TESTNET ONLY",
+      hideSecret: "Hide key",
+      warnPre: "Copy and store this secret key now. It ",
+      warnStrong1: "will not be shown again",
+      warnMid: " once you leave or reload this page, and works ",
+      warnStrong2: "on the Stellar testnet only",
+      warnPost: " (never send real funds).",
+      copySecret: "Copy secret key",
+      hintPre: "Use the copied value as ",
+      hintMid: " when running ",
+      hintPost: " to settle XLM payments on testnet.",
+      recovered:
+        "Public address recovered in this browser. The secret key is shown only once at creation and never reappears after reload.",
+      balanceConfirmed: "Confirmed XLM balance",
+      confirmedAt: (when) => `Confirmed on-chain · ${when}`,
+      balanceLastRead: "XLM balance · Last reading",
+      balanceLoading: "Checking the current balance on testnet Horizon…",
+      balanceSavedAt: (when) => `Last reading saved at ${when}`,
+      networkCard: "Network",
+      networkHint: "Account ready to pay in XLM on the playground.",
+      balanceErrorTitle: "Failed to check balance on Horizon",
+      checkAgain: "Check balance again",
+      checking: "Checking balance…",
+      addressLabel: "Wallet public address",
+      copyAddress: "Copy public address",
+      expertLink: "View account on stellar.expert ↗",
+      forget: "Clear saved address",
+      emptyPre: "No wallet generated in this browser yet. Click ",
+      emptyStrong: "Generate testnet wallet",
+      emptyPost: " to create and fund an XLM account.",
+      errors: {
+        notTestnet:
+          "The gateway is not running on stellar:testnet. Automatic playground wallet generation is disabled outside testnet.",
+        fundingUnavailable:
+          "The Stellar testnet Friendbot could not fund the wallet right now (service unavailable or overloaded). Wait a few seconds and click \"Generate testnet wallet\" to try again.",
+        fundingUnconfirmed:
+          "The account was submitted to Friendbot, but the XLM balance is not yet confirmed on the Stellar testnet. Wait a few seconds and click \"Generate testnet wallet\" to try again.",
+        rateLimited: (wait) =>
+          wait !== null
+            ? `Playground wallet generation limit reached. Wait ${wait} and try again.`
+            : "Playground wallet generation limit reached. Wait a few minutes and try again.",
+        unauthorized:
+          "Your console session expired. Reload the page to sign in again, then retry generating the wallet.",
+        networkError:
+          "Could not reach the gateway to generate the wallet. Check that the gateway is up and try again.",
+        unexpected: (status) =>
+          `The gateway returned an unexpected response (HTTP ${status}) while funding the wallet. Wait a moment and try again.`,
+        balanceNotFound:
+          "Account not yet found on Stellar testnet Horizon (404). If it was just created or the testnet was reset, wait a few seconds and click \"Check balance again\".",
+        balanceRateLimited:
+          "Stellar testnet Horizon temporarily rate-limited lookups (429). Wait a few seconds and click \"Check balance again\".",
+        balanceHorizonError: (status) =>
+          `Stellar testnet Horizon answered with an error (HTTP ${status}) while checking the balance. Wait a few seconds and click "Check balance again".`,
+        balanceNetworkError:
+          "Could not check the current balance on Stellar testnet Horizon. Check the connection and click \"Check balance again\".",
+      },
+    },
+    health: {
+      title: "Health Diagnostics",
+      lede: "x402 facilitator, Pix providers and inbound connectivity in real time.",
+      loading: "Running checks on the gateway…",
+    },
+    checkout: {
+      loading: "Checking settlement on the gateway…",
+      commFailed: "Could not establish communication with the gateway.",
+      paidTitle: "Payment Confirmed!",
+      paidDetail: (credits) =>
+        `${credits} credits credited successfully. The autonomous agent can now resume the request.`,
+      expired:
+        "This charge expired. Please resend the call to get a new x402 offer.",
+      stellarRail: (asset) => (asset ? `Stellar rail (${asset})` : "Stellar rail"),
+      autonomous: "AUTONOMOUS",
+      packPrefix: "Pack of ",
+      creditsWord: "credits",
+      payPrefix: ". Pay directly ",
+      hintOneOf: (count) => `in one of ${count} assets`,
+      hintIn: (asset) => `in ${asset}`,
+      hintWallet: "with your wallet",
+      stellarPending: "Stellar terms not yet synced.",
+      colAsset: "Asset",
+      colAmount: "Amount",
+      colContract: "Contract",
+      copyTerms: "Copy Stellar terms for wallet",
+      payWithWallet: "Pay with Wallet",
+      signaturePre: "Sign the terms above in your Stellar wallet and paste the",
+      signaturePost: " header here:",
+      sending: "Sending signature…",
+      sendSigned: "Send Signed Payment",
+      accepted: "✓ Payment accepted by the gateway. Refreshing status…",
+      payError: "Could not reach the gateway.",
+      genericError: (status) => `error ${status}`,
+      pixRail: "Pix Rail (Instant BR)",
+      humanInLoop: "HUMAN IN THE LOOP",
+      pixPending: "The Pix code will appear here as soon as the provider generates it.",
+      amountLabel: "Amount:",
+      offerNotFound: "Unknown offer or not found.",
+      gatewayLine: (url) => `GATEWAY: ${url}`,
+      qrFailed: "Could not draw the QR. Use the Pix code below.",
+      qrGenerating: "Generating Pix QR Code…",
+      qrAlt: "Pix QR Code",
+      copyPix: "Copy Pix Code (Copia e Cola)",
+    },
+  },
+};
+
+export function initialLang(): Lang {
+  if (typeof window === "undefined") return "pt";
+  try {
+    const saved =
+      window.localStorage.getItem(STORAGE_KEY) ??
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (saved === "pt" || saved === "en") return saved;
+  } catch {
+    // Ignore storage access failures in restricted browsing contexts.
+  }
+  return navigator.language.toLowerCase().startsWith("en") ? "en" : "pt";
+}

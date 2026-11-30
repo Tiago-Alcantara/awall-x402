@@ -329,7 +329,7 @@ export function App() {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
     document.title = t.metaTitle;
     try {
-      window.localStorage.setItem("awall_landing_lang", lang);
+      window.localStorage.setItem("awall_lang", lang);
     } catch {
       // Ignore storage errors.
     }
