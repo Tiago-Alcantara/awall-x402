@@ -425,20 +425,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
           <aside className="console-side">
             <div className="console-brand">
               <span className="brand-mark" aria-hidden="true">
-                <svg
-                  width="13"
-                  height="13"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                  <polyline points="2 17 12 22 22 17" />
-                  <polyline points="2 12 12 17 22 12" />
-                </svg>
+                <img src={`${import.meta.env.BASE_URL}logo-icon.png`} alt="" width="18" height="18" />
               </span>
               <span>AWall</span>
               <span className="brand-tag">x402</span>

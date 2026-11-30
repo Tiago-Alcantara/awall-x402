@@ -305,6 +305,12 @@ button.console-brand {
   color: var(--accent);
 }
 
+.brand-mark img {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
 .brand-tag {
   font-family: var(--mono);
   font-size: 11px;

@@ -57,12 +57,13 @@ function trailingSlashRedirects(): Plugin {
  * and `vite preview` keep the console at the root, which is how the Docker
  * stack and Caddy serve it.
  *
- * Root-level files that public pages link to (the favicon) are mapped the
- * same way, because Vite serves `public/` only under `base` in development.
+ * Root-level files that public pages link to (the logo assets) are mapped
+ * the same way, because Vite serves `public/` only under `base` in
+ * development.
  */
 function landingAtRoot(): Plugin {
   const landing = new Set(["/", "/landing"]);
-  const rootFiles = new Set(["/favicon.svg"]);
+  const rootFiles = new Set(["/favicon.svg", "/logo-icon.png", "/logo.png"]);
   return {
     name: "landing-at-root",
     apply: "serve",

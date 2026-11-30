@@ -62,9 +62,9 @@
 		try_files {path} /index.html
 		file_server
 	}
-	# The console bundle asks for /assets/* and the favicons from the same
-	# origin.
-	@static path /assets/* /favicon*
+	# The console bundle asks for /assets/*, the favicons and the logo files
+	# from the same origin.
+	@static path /assets/* /favicon* /logo*.png
 	handle @static {
 		file_server
 	}
