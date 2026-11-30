@@ -108,7 +108,7 @@ const INITIAL_EVENTS: MockEvent[] = [
     at: "00:35:02",
     identityId: "idt_k_7b1102e9",
     type: "payment",
-    rail: "pix",
+    rail: "exact",
     credits: "+10000",
     originStatus: "settled",
     latencyMs: "8420ms",
@@ -152,7 +152,7 @@ const MOCK_IDENTITIES: MockIdentity[] = [
     ledger: [
       { createdAt: "2026-11-27 00:41:44", reason: "refund: origin 502 GET /v1/flaky", deltaCredits: 5 },
       { createdAt: "2026-11-27 00:41:44", reason: "debit: GET /v1/flaky", deltaCredits: -5 },
-      { createdAt: "2026-11-27 00:35:02", reason: "grant: pix (AbacatePay)", deltaCredits: 10000 },
+      { createdAt: "2026-11-27 00:35:02", reason: "grant: stellar exact (XLM)", deltaCredits: 10000 },
     ],
   },
 ];

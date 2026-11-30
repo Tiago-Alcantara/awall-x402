@@ -4,11 +4,12 @@
  *
  * Every `request` event becomes a packet that approaches the wall carrying the
  * decision the gateway actually took: served calls (`allow_free`,
- * `allow_credit`, `refunded`) pass through to the origin, refused calls
- * (`payment_required`, `payment_refused`) bounce back as red 402s, and every
- * `payment` event rides the rail it settled on — `exact`/crypto arcs up in
- * blue, `pix` arcs down in teal. No events, no packets: the scene never
- * invents traffic.
+ * `allow_credit`, `refunded`) pass through to the origin in green — the same
+ * hue as the decision pill — refused calls (`payment_required`,
+ * `payment_refused`) bounce back as red 402s, and every `payment` event arcs
+ * up the single crypto rail in blue. The scene draws no pix rail: a `payment`
+ * that reports another rail still rides the crypto arc. No events, no
+ * packets: the scene never invents traffic.
  */
 
 import type { LiveEvent } from "./api";
@@ -21,10 +22,8 @@ const COLOR = {
   white: [220, 230, 255],
   blue: [59, 130, 246],
   blueLight: [96, 165, 250],
-  teal: [45, 212, 191],
   red: [248, 113, 113],
   green: [74, 222, 128],
-  amber: [251, 191, 36],
   dust: [90, 95, 110],
 } as const satisfies Record<string, Rgb>;
 
@@ -51,7 +50,7 @@ const REQUEST_TONE: Record<string, Tone> = {
   payment_refused: "refused",
 };
 
-type PacketKind = "req" | "pass" | "r402" | "stellar" | "pix";
+type PacketKind = "req" | "pass" | "r402" | "stellar";
 type Packet = {
   kind: PacketKind;
   tone: Tone | null;
@@ -63,12 +62,6 @@ type Packet = {
   done: boolean;
 };
 type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client" | "wall" | "origin" | "dust" };
-
-const PASS_COLOR: Record<Exclude<Tone, "refused">, Rgb> = {
-  free: COLOR.green,
-  credit: COLOR.amber,
-  refund: COLOR.amber,
-};
 
 export class LiveFlowScene {
   private readonly ctx: CanvasRenderingContext2D;
@@ -142,7 +135,7 @@ export class LiveFlowScene {
         p.pulsed = true;
         this.refundPulse = 1;
       }
-      if ((p.kind === "stellar" || p.kind === "pix") && p.t >= 1 && !p.done) {
+      if (p.kind === "stellar" && p.t >= 1 && !p.done) {
         p.done = true;
         this.ring = 1;
       }
@@ -176,26 +169,21 @@ export class LiveFlowScene {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Both rails stay drawn: a payment can arrive at any moment.
-    for (const rail of ["stellar", "pix"] as const) {
-      ctx.strokeStyle = rgba(rail === "stellar" ? COLOR.blue : COLOR.teal, 0.4);
-      ctx.beginPath();
-      for (let i = 0; i <= 40; i += 1) {
-        const q = this.railPoint(rail, i / 40);
-        if (i === 0) ctx.moveTo(q.x, q.y);
-        else ctx.lineTo(q.x, q.y);
-      }
-      ctx.stroke();
+    // The crypto rail stays drawn: a payment can arrive at any moment.
+    ctx.strokeStyle = rgba(COLOR.blue, 0.4);
+    ctx.beginPath();
+    for (let i = 0; i <= 40; i += 1) {
+      const q = this.railPoint(i / 40);
+      if (i === 0) ctx.moveTo(q.x, q.y);
+      else ctx.lineTo(q.x, q.y);
     }
+    ctx.stroke();
 
     ctx.font = "500 10px JetBrains Mono, monospace";
     ctx.textAlign = "center";
-    const a = this.railPoint("stellar", 0.5);
-    const b = this.railPoint("pix", 0.5);
+    const a = this.railPoint(0.5);
     ctx.fillStyle = rgba(COLOR.blueLight, 0.85);
     ctx.fillText("exact · redes cripto", a.x, a.y - 10);
-    ctx.fillStyle = rgba(COLOR.teal, 0.85);
-    ctx.fillText("pix · pix:bcb", b.x, b.y + 18);
 
     for (const dot of this.dots) {
       const nx = Math.sin(t * 0.8 + dot.phase) * 1.2;
@@ -223,7 +211,7 @@ export class LiveFlowScene {
       const count = 160;
       for (let i = 0; i < count; i += 1) {
         const angle = (i / count) * 6.28 + t * 0.9;
-        ctx.fillStyle = rgba(i % 2 ? COLOR.blue : COLOR.teal, this.ring);
+        ctx.fillStyle = rgba(i % 2 ? COLOR.blue : COLOR.blueLight, this.ring);
         ctx.fillRect(this.wall.x + Math.cos(angle) * radius * 0.42, this.wall.y + Math.sin(angle) * radius, 1.6, 1.6);
       }
     }
@@ -242,7 +230,7 @@ export class LiveFlowScene {
               ? { x: this.client.x + (this.wall.x - this.client.x) * u, y: this.client.y + p.jitter * (1 - u) }
               : { x: this.wall.x + (this.origin.x - this.wall.x) * (u - 1), y: this.wall.y };
           if (p.kind === "pass" && tt > 1 && p.tone !== null && p.tone !== "refused") {
-            color = PASS_COLOR[p.tone];
+            color = COLOR.green;
           } else {
             color = COLOR.blueLight;
           }
@@ -253,8 +241,8 @@ export class LiveFlowScene {
           };
           color = COLOR.red;
         } else {
-          q = this.railPoint(p.kind, Math.min(tt, 1));
-          color = p.kind === "stellar" ? COLOR.blue : COLOR.teal;
+          q = this.railPoint(Math.min(tt, 1));
+          color = COLOR.blue;
         }
         trail.push(q);
       }
@@ -299,8 +287,10 @@ export class LiveFlowScene {
 
   private spawn(event: LiveEvent): void {
     if (event.type === "payment") {
+      // Every settled payment rides the single crypto rail; a `pix` rail is
+      // drawn on it too rather than crashing or dropping the event.
       this.packets.push({
-        kind: event.rail === "pix" ? "pix" : "stellar",
+        kind: "stellar",
         tone: null,
         t: 0,
         speed: 0.55,
@@ -385,13 +375,12 @@ export class LiveFlowScene {
     this.dots = dots;
   }
 
-  /** Position on a payment rail, client to wall. Stellar arcs up, Pix down. */
-  private railPoint(rail: "stellar" | "pix", t: number): Point {
-    const direction = rail === "stellar" ? -1 : 1;
+  /** Position on the crypto payment rail, arcing up from client to wall. */
+  private railPoint(t: number): Point {
     const from = this.client;
     const to = this.wall;
     const cx = (from.x + to.x) / 2;
-    const cy = from.y + direction * this.height * 0.36;
+    const cy = from.y - this.height * 0.36;
     const u = 1 - t;
     return {
       x: u * u * from.x + 2 * u * t * cx + t * t * to.x,

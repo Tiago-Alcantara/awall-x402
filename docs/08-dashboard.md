@@ -75,9 +75,9 @@ branco, superfícies de vidro translúcido, botões pílula com rótulo mono e
 eyebrows em maiúsculas com ponto luminoso. Cada cor
 tem um significado só: verde é cota gratuita, azul é redes cripto e verde-água
 (teal) é Pix, nas colunas de receita, nos selos de trilho e nos painéis do
-checkout — a mesma atribuição que a landing faz nos botões `.st`/`.px` e na
-cena de partículas. Verde, âmbar e vermelho nos selos de status
-(`allow_free`, `waiting`, `refunded`) indicam só estado.
+checkout — a mesma atribuição que a landing faz nos botões `.st`/`.px`. A cena
+de partículas desenha só o trilho cripto. Verde, âmbar e vermelho nos selos de
+status (`allow_free`, `waiting`, `refunded`) indicam só estado.
 
 A landing **não** importa o `theme.css`: tem o CSS próprio do protótipo v35, e
 é o `theme.css` que espelha os tokens dela — nunca o contrário.
@@ -173,11 +173,13 @@ pagamento que o liberou e à requisição que voltou 200.
 
 Acima da tabela, a mesma cena de partículas da landing mostra o pipeline
 `CLIENTE → AWALL → ORIGIN`, só que alimentada pelos eventos reais do SSE — sem
-tráfego simulado: chamada atendida atravessa a parede (verde na cota livre,
-âmbar em débito de saldo), `payment_required`/`payment_refused` volta vermelha
-com o flash do 402, `refunded` atravessa e pulsa a origin, e cada evento
-`payment` desce pelo trilho em que liquidou (`exact`/cripto em arco azul, `pix`
-em arco teal). Ao abrir a aba, os eventos que chegaram em outra aba restauram o
+tráfego simulado: chamada atendida atravessa a parede em verde — cota livre ou
+débito de saldo, a mesma cor do selo da decisão —,
+`payment_required`/`payment_refused` volta vermelha com o flash do 402,
+`refunded` atravessa e pulsa a origin, e cada evento `payment` sobe pelo único
+trilho que a cena desenha, o cripto (`exact`), em arco azul; um `payment` que
+informe outro trilho ainda é desenhado nesse arco. Ao abrir a aba, os eventos
+que chegaram em outra aba restauram o
 estado sem reanimar: a cena só ganha partículas dos eventos que chegam depois
 da montagem, um a um, na cadência da fila da cena.
 
