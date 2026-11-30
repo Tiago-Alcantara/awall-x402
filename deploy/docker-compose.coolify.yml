@@ -130,6 +130,27 @@ services:
       VITE_DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
       VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
 
+  # One-shot bootstrap: creates the demo user the console's published
+  # credential belongs to, then exits. Reads the same VITE_DEMO_* the bundle
+  # was built with so the two can never drift. Pinned restart for the same
+  # reason as console above; gateway first so its startup migration has
+  # already run when create-user runs its own.
+  seed:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: "no"
+    command: ["sh", "deploy/seed-demo-user.sh"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://${POSTGRES_USER:-awall}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required on a public deploy; see deploy/README.md}@db:5432/${POSTGRES_DB:-awall}}
+      DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
+      DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      gateway:
+        condition: service_started
+
   caddy:
     # The config is baked in, not bind-mounted: Coolify resolves relative
     # mounts against the application's storage directory, not the repo

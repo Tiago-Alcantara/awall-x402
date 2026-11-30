@@ -270,6 +270,13 @@ export VITE_DEMO_PASSWORD=...           # the one you just typed
 docker compose up -d --build console
 ```
 
+On the Coolify compose there is no shell to `exec` into, so a `seed` one-shot
+service does the same job: it runs `create-user` with the very
+`VITE_DEMO_USERNAME`/`VITE_DEMO_PASSWORD` the bundle was built with, which
+keeps the published credential and the stored user from ever drifting. It is
+idempotent — "username already taken" is success — and stays silent when the
+pair is unset, so a deployment without demo login needs no change.
+
 The login screen then shows a single "Entrar na demonstração" button that
 signs in with the embedded credentials in one click — no form. The values are
 compiled into the public bundle, so anyone with the URL can sign in and use
