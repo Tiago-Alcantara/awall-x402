@@ -352,6 +352,16 @@ export function App() {
       <Dust />
       <div className={`docs-shell${menu.collapsed ? " side-collapsed" : ""}${menu.open ? " side-open" : ""}`}>
         <aside className="docs-side" id="docs-side">
+        <button
+          type="button"
+          className="side-close"
+          aria-label={t.nav.menuClose}
+          onClick={menu.close}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
           <BrandWordmark className="console-brand" onClick={goTop} />
           <p className="docs-side-desc">{t.nav.menuDesc}</p>
           <nav className="docs-nav" aria-label={t.nav.menuTitle}>

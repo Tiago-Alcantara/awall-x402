@@ -500,21 +500,67 @@ button.console-brand {
   height: 16px;
 }
 
+.side-toggle {
+  transition: left 0.25s ease;
+}
+
+/* Only the mobile menu covers the page, so only there does the menu carry
+   its own close button; on desktop the hamburger stays reachable. */
+.side-close {
+  display: none;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.side-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.side-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 960px) {
+  .side-close {
+    display: inline-flex;
+  }
+}
+
 .side-backdrop {
   display: none;
 }
 
 @media (min-width: 961px) {
+  /* The column slides open and the page reflows beside it: the sidebar
+     never sits on top of the content. */
+  .console-frame {
+    transition: grid-template-columns 0.25s ease;
+  }
+
   .console-frame:not(.side-collapsed) .side-toggle {
     left: 246px;
   }
 
   .console-frame.side-collapsed {
-    grid-template-columns: 1fr;
+    grid-template-columns: 0 minmax(0, 1fr);
   }
 
   .console-frame.side-collapsed .console-side {
-    display: none;
+    visibility: hidden;
+    overflow-x: hidden;
   }
 }
 

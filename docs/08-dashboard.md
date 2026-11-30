@@ -109,9 +109,13 @@ menu hambúrguer flutuante no canto superior (`src/SideMenu.tsx` em cada app) �
 não há barra de topo: idioma, GitHub e página inicial (na documentação) e os
 pills de status, idioma e sessão (no console) ficam no fim da própria barra
 lateral, depois de uma linha horizontal sutil. No desktop o botão recolhe a
-coluna e a escolha fica em `localStorage.awall_side_collapsed`; abaixo de 960px
-a barra vira um painel fechado por padrão que desce do topo com os itens um
-embaixo do outro; fecha em `Esc`, no pano de fundo, ou ao escolher uma seção.
+coluna: o menu nunca cobre a página — o conteúdo se reajusta para conviver com
+a barra, e a abertura desliza a coluna — e a escolha fica em
+`localStorage.awall_side_collapsed`. Abaixo de 960px não há espaço para os
+dois: a barra vira um painel fechado por padrão que desce do topo por cima da
+página, com os itens um embaixo do outro, e por isso ganha um botão de fechar
+(`×`) no canto superior — também fecha em `Esc`, no pano de fundo, ou ao
+escolher uma seção.
  O fundo é o mesmo campo de poeira da landing
 (`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
 de todo o conteúdo. A página usa o mesmo shell do console: barra lateral com o

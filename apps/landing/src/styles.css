@@ -838,21 +838,67 @@ pre,
   height: 16px;
 }
 
+.side-toggle {
+  transition: left 0.25s ease;
+}
+
+/* Only the mobile menu covers the page, so only there does the menu carry
+   its own close button; on desktop the hamburger stays reachable. */
+.side-close {
+  display: none;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.side-close:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.side-close svg {
+  width: 16px;
+  height: 16px;
+}
+
+@media (max-width: 960px) {
+  .side-close {
+    display: inline-flex;
+  }
+}
+
 .side-backdrop {
   display: none;
 }
 
 @media (min-width: 961px) {
+  /* The column slides open and the page reflows beside it: the sidebar
+     never sits on top of the content. */
+  .docs-shell {
+    transition: grid-template-columns 0.25s ease;
+  }
+
   .docs-shell:not(.side-collapsed) .side-toggle {
     left: 246px;
   }
 
   .docs-shell.side-collapsed {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 0 minmax(0, 1fr);
   }
 
   .docs-shell.side-collapsed .docs-side {
-    display: none;
+    visibility: hidden;
+    overflow-x: hidden;
   }
 }
 
