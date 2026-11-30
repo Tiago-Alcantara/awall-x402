@@ -269,6 +269,9 @@ export function App() {
   const [signals, setSignals] = useState<SignalInputs>(PRESETS.retry);
   const [activeStage, setActiveStage] = useState<number>(0);
   const [activeSection, setActiveSection] = useState<string>("");
+  /** Section a nav click is smooth-scrolling to; `""` means the page top.
+      While set, the scroll-spy leaves `activeSection` alone. */
+  const scrollTarget = useRef<string | null>(null);
 
   const t = COPY[lang];
   const docsSections: { id: DocSectionId; label: string }[] = [
@@ -287,6 +290,7 @@ export function App() {
   useEffect(() => {
     const id = window.location.hash.slice(1);
     if ((DOC_SECTION_IDS as readonly string[]).includes(id)) {
+      scrollTarget.current = id;
       document.getElementById(id)?.scrollIntoView();
     }
     // Mount only: later hash changes are handled by the nav handlers.
@@ -300,6 +304,14 @@ export function App() {
       const probe = document.getElementById(DOC_SECTION_IDS[0]);
       const margin = probe ? parseFloat(getComputedStyle(probe).scrollMarginTop) : NaN;
       const offset = (Number.isFinite(margin) ? margin : 76) + SCROLLSPY_TOLERANCE;
+      const wanted = scrollTarget.current;
+      if (wanted !== null) {
+        // A nav click owns the highlight until its section reaches the
+        // activation line; a manual scroll gesture cancels the lock.
+        const targetTop = wanted === "" ? window.scrollY : document.getElementById(wanted)?.getBoundingClientRect().top ?? offset + 1;
+        if (targetTop <= offset) scrollTarget.current = null;
+        else return;
+      }
       let next = "";
       for (const id of DOC_SECTION_IDS) {
         const node = document.getElementById(id);
@@ -317,12 +329,21 @@ export function App() {
         update();
       });
     };
+    const cancelTarget = () => {
+      scrollTarget.current = null;
+    };
     update();
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
+    window.addEventListener("wheel", cancelTarget, { passive: true });
+    window.addEventListener("touchmove", cancelTarget, { passive: true });
+    window.addEventListener("keydown", cancelTarget);
     return () => {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
+      window.removeEventListener("wheel", cancelTarget);
+      window.removeEventListener("touchmove", cancelTarget);
+      window.removeEventListener("keydown", cancelTarget);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
   }, []);
@@ -372,8 +393,9 @@ export function App() {
               onClick={(event) => {
                 event.preventDefault();
                 setActiveSection("");
-                menu.close();
+                scrollTarget.current = "";
                 goTop();
+                menu.close();
               }}
             >
               <svg
@@ -397,8 +419,12 @@ export function App() {
                 href={`#${section.id}`}
                 className="docs-nav-link"
                 aria-current={activeSection === section.id ? "location" : undefined}
-                onClick={() => {
+                onClick={(event) => {
+                  event.preventDefault();
                   setActiveSection(section.id);
+                  scrollTarget.current = section.id;
+                  document.getElementById(section.id)?.scrollIntoView();
+                  window.history.pushState(null, "", `#${section.id}`);
                   menu.close();
                 }}
               >
