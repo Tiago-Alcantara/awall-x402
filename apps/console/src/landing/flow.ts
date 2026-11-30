@@ -44,7 +44,6 @@ type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client"
 const MODE_LABEL: Partial<Record<FlowMode, string>> = {
   pass: "COTA",
   block: "402",
-  rails: "REDES CRIPTO + PIX",
   blind: "ORIGIN CEGA",
 };
 
@@ -148,8 +147,7 @@ export class Flow {
     this.next = 0;
     this.updateMeter();
     const badge = this.stage.querySelector(".mode");
-    const label = MODE_LABEL[mode];
-    if (badge && label !== undefined) badge.textContent = label;
+    if (badge) badge.textContent = MODE_LABEL[mode] ?? "";
     this.draw();
   }
 

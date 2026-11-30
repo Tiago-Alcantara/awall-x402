@@ -82,7 +82,6 @@ export type Copy = {
     menuDesc: string;
   };
   hero: {
-    kicker: string;
     title: string;
     subtitle: string;
     ctaPrimary: string;
@@ -496,7 +495,6 @@ export const COPY: Record<Lang, Copy> = {
       menuDesc: "Seções do guia técnico e o tutorial da carteira do agente.",
     },
     hero: {
-      kicker: "Hack Brasil 2026 · Pagamentos e finanças · x402 v2",
       title: "402 Payment Required no lugar do 429.",
       subtitle:
         "AWall é um gateway reverse proxy que preserva a cota gratuita da sua API e cobra apenas o excedente via protocolo x402. Agentes autônomos liquidam em USDC ou XLM na Stellar com taxa patrocinada; agentes com humano no circuito pagam por Pix — tudo na mesma resposta HTTP.",
@@ -1092,7 +1090,6 @@ export const COPY: Record<Lang, Copy> = {
       menuDesc: "Technical guide sections and the agent wallet tutorial.",
     },
     hero: {
-      kicker: "Hack Brasil 2026 · Payments & Finance · x402 v2",
       title: "402 Payment Required instead of 429.",
       subtitle:
         "AWall is a reverse proxy gateway that preserves your API's free tier and turns overage traffic into attributable revenue via x402. Autonomous agents settle in Stellar USDC or XLM with sponsored fees; human-assisted agents pay via Pix — both inside the same HTTP 402.",

@@ -407,19 +407,6 @@ pre,
   align-items: start;
 }
 
-.hero-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--text-secondary);
-  padding: 4px 10px;
-  border-radius: 9999px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-}
-
 .kicker {
   font-family: var(--mono);
   font-size: 12px;

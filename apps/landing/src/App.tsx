@@ -497,10 +497,6 @@ export function App() {
           <div className="hero-glow" aria-hidden="true" />
           <div className="wrap hero-grid">
             <div className="hero-stagger">
-              <span className="hero-kicker">
-                <span className="live-dot ok" />
-                {t.hero.kicker}
-              </span>
               <h1>
                 <span className="hero-code-402">402 Payment Required</span>
                 {lang === "pt" ? " no lugar do " : " instead of "}
