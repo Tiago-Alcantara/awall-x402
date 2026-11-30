@@ -446,7 +446,7 @@ export function App() {
               <DocsNavIcon id="wallet-tutorial" />
               <span>{t.nav.walletTutorial}</span>
             </a>
-            <a className="btn sm primary docs-side-cta" href="/landing">
+            <a className="btn sm primary docs-side-cta" href="/live">
               {t.nav.playgroundCta}
             </a>
           </nav>
