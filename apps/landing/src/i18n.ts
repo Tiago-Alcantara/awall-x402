@@ -403,12 +403,12 @@ export const COPY: Record<Lang, Copy> = {
     hero: {
       title: "402 Payment Required no lugar do 429.",
       subtitle:
-        "AWall é um gateway reverse proxy que preserva a cota gratuita da sua API e cobra apenas o excedente via protocolo x402. Agentes autônomos liquidam em USDC ou XLM na Stellar com taxa patrocinada; agentes com humano no circuito pagam por Pix — tudo na mesma resposta HTTP.",
+        "AWall é um gateway reverse proxy que preserva a cota gratuita da sua API e cobra apenas o excedente via protocolo x402. Agentes autônomos liquidam em USDC ou XLM na Stellar com taxa patrocinada; pessoas no circuito pagam por Pix ou cripto, no checkout — tudo na mesma resposta HTTP.",
       ctaPrimary: "Explorar fluxo 402",
       ctaSecondary: "Rodar localmente",
       ctaConsole: "Abrir Console",
       meta: [
-        { label: "Protocolo", value: "x402 v2 · HTTP" },
+        { label: "Protocolo", value: "x402 · HTTP" },
         { label: "Trilho M2M", value: "Stellar USDC & XLM (7 dec)" },
         { label: "Trilho Assistido", value: "scheme pix · AbacatePay" },
         { label: "Contabilização", value: "Pacotes de créditos + Postgres" },
@@ -486,7 +486,7 @@ export const COPY: Record<Lang, Copy> = {
         snippetTitle: "Item exact no array accepts",
       },
       pix: {
-        title: "Scheme pix especificado para x402 v2",
+        title: "Scheme pix especificado para x402",
         summary:
           "Especificado em specs/scheme_pix.md no formato oficial do protocolo. O 402 expõe checkoutUrl e statusUrl para um humano pagar no app do banco.",
         steps: [
@@ -797,12 +797,12 @@ export const COPY: Record<Lang, Copy> = {
     hero: {
       title: "402 Payment Required instead of 429.",
       subtitle:
-        "AWall is a reverse proxy gateway that preserves your API's free tier and turns overage traffic into attributable revenue via x402. Autonomous agents settle in Stellar USDC or XLM with sponsored fees; human-assisted agents pay via Pix — both inside the same HTTP 402.",
+        "AWall is a reverse proxy gateway that preserves your API's free tier and turns overage traffic into attributable revenue via x402. Autonomous agents settle in Stellar USDC or XLM with sponsored fees; humans in the loop pay via Pix or crypto at the checkout — both inside the same HTTP 402.",
       ctaPrimary: "Explore 402 flow",
       ctaSecondary: "Run locally",
       ctaConsole: "Open Console",
       meta: [
-        { label: "Protocol", value: "x402 v2 · HTTP" },
+        { label: "Protocol", value: "x402 · HTTP" },
         { label: "M2M Rail", value: "Stellar USDC & XLM (7 dec)" },
         { label: "Assisted Rail", value: "scheme pix · AbacatePay" },
         { label: "Accounting", value: "Credit packs + Postgres" },
@@ -880,7 +880,7 @@ export const COPY: Record<Lang, Copy> = {
         snippetTitle: "exact entry inside accepts",
       },
       pix: {
-        title: "First-class pix scheme for x402 v2",
+        title: "First-class pix scheme for x402",
         summary:
           "Specified in specs/scheme_pix.md following the official protocol template. The 402 embeds checkoutUrl and statusUrl so a human can settle via banking app.",
         steps: [

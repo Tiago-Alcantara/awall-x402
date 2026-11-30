@@ -2,11 +2,15 @@ import { mountAbuse } from "./abuse";
 import { $, $$, trackVisible } from "./dom";
 import { mountDust } from "./dust";
 import { Flow } from "./flow";
+import { mountLang } from "./i18n";
 import { mountRefund } from "./refund";
 import { mountStars } from "./stars";
 import { typeOnScroll } from "./typing";
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+// Before anything reads the copy: the typing terminals capture their text on mount.
+mountLang();
 
 /* ------------------------------------------------------------------------ */
 /* Reveal on scroll                                                         */
@@ -78,52 +82,67 @@ if (hero) {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Story: the active step, and the step indicator                           */
+/* Story: the active step                                                   */
 /* ------------------------------------------------------------------------ */
 
 const storySection = $<HTMLElement>(".story3");
 const steps = $$<HTMLElement>(".story .step");
-const indicator = $<HTMLElement>("[data-storyprog]");
-const indicatorLinks = indicator ? $$<HTMLAnchorElement>("a", indicator) : [];
+const substep = $<HTMLElement>("[data-substep]");
 
 if (steps.length > 0) {
   const follow = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting || !(entry.target instanceof HTMLElement)) continue;
-        const index = steps.indexOf(entry.target);
         steps.forEach((step) => step.classList.remove("on"));
         entry.target.classList.add("on");
-        indicatorLinks.forEach((link, k) => link.classList.toggle("on", k === index));
+        if (substep) substep.textContent = `${steps.indexOf(entry.target) + 1}/${steps.length}`;
       }
     },
     { rootMargin: "-45% 0px -45% 0px" },
   );
   steps.forEach((step) => follow.observe(step));
-
-  indicatorLinks.forEach((link, index) => {
-    link.addEventListener("click", (event) => {
-      event.preventDefault();
-      steps[index]?.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "center" });
-    });
-  });
-
-  // The indicator only shows while the reader is inside the story.
-  const first = steps[0];
-  const lastStep = steps[steps.length - 1];
-  if (indicator && first && lastStep) {
-    addEventListener(
-      "scroll",
-      () => {
-        const a = first.getBoundingClientRect();
-        const b = lastStep.getBoundingClientRect();
-        const mid = innerHeight * 0.5;
-        indicator.classList.toggle("show", a.top < mid && b.bottom > mid * 0.9);
-      },
-      { passive: true },
-    );
-  }
 }
+
+/* ------------------------------------------------------------------------ */
+/* Page index: every section, in the header and in the fixed index          */
+/* ------------------------------------------------------------------------ */
+
+const pageIndex = $<HTMLElement>("[data-pageindex]");
+const indexLinks = [...(pageIndex ? $$<HTMLAnchorElement>("a", pageIndex) : []), ...$$<HTMLAnchorElement>("nav .links a")];
+const sections = [...new Set(indexLinks.map((link) => link.hash))]
+  .map((hash) => document.getElementById(hash.slice(1)))
+  .filter((section): section is HTMLElement => section !== null);
+
+/** The section that crosses the middle of the viewport, or the last one once the page bottoms out. */
+function currentSection(): HTMLElement | undefined {
+  const mid = innerHeight * 0.5;
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) return sections[sections.length - 1];
+  return [...sections].reverse().find((section) => section.getBoundingClientRect().top <= mid) ?? sections[0];
+}
+
+function syncIndex(): void {
+  const current = currentSection();
+  const hash = current ? `#${current.id}` : "";
+  indexLinks.forEach((link) => link.classList.toggle("on", link.hash === hash));
+  if (substep && current?.id !== "como") substep.textContent = "";
+  // The fixed index stays out of the way of the hero, which has its own CTA.
+  const hero = sections[0];
+  if (pageIndex && hero) pageIndex.classList.toggle("show", hero.getBoundingClientRect().bottom < innerHeight * 0.5);
+}
+
+for (const link of indexLinks) {
+  link.addEventListener("click", (event) => {
+    const target = document.getElementById(link.hash.slice(1));
+    if (!target) return;
+    event.preventDefault();
+    target.scrollIntoView({ behavior: reduced.matches ? "auto" : "smooth", block: "start" });
+    history.replaceState(null, "", link.hash);
+  });
+}
+addEventListener("scroll", syncIndex, { passive: true });
+addEventListener("resize", syncIndex);
+syncIndex();
 
 const starCanvas = $<HTMLCanvasElement>(".bg-particles");
 if (starCanvas && storySection) mountStars(starCanvas, storySection, reduced);

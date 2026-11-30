@@ -8,6 +8,7 @@
 
 import { $$, fitCanvas, must, trackVisible } from "./dom";
 import { POLICY, abuseMultiplier, applyMultiplier, formatBrl, formatStellar } from "./sim";
+import { lang, t } from "./i18n";
 
 type Scenario = "calmo" | "rajada" | "repetidas" | "erros";
 type Signals = { burst: number; repeats: number; errors: number };
@@ -31,7 +32,7 @@ function scoreOf(s: Signals): number {
 }
 
 function decimal(value: number): string {
-  return value.toFixed(2).replace(".", ",");
+  return lang() === "en" ? value.toFixed(2) : value.toFixed(2).replace(".", ",");
 }
 
 export function mountAbuse(root: HTMLElement, reduced: boolean): void {
@@ -200,7 +201,7 @@ export function mountAbuse(root: HTMLElement, reduced: boolean): void {
     ctx.fill();
     ctx.fillStyle = "#6b7280";
     ctx.textAlign = "left";
-    ctx.fillText("agente", agentX - 18, centerY + 38);
+    ctx.fillText(t("agente", "agent"), agentX - 18, centerY + 38);
     ctx.textAlign = "center";
     ctx.fillText("awall", wallX, centerY + height * 0.32 + 14);
 

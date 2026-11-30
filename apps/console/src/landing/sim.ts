@@ -1,3 +1,5 @@
+import { lang } from "./i18n";
+
 /**
  * The default policy in awall.yaml. The landing page is static and public, so
  * it cannot read the operator's live policy from `/awall/policy`; these values
@@ -28,10 +30,10 @@ export function applyMultiplier(base: bigint, multiplier: number): bigint {
   return (base * basisPoints + 5_000n) / 10_000n;
 }
 
-const integer = new Intl.NumberFormat("pt-BR");
+const integer = { pt: new Intl.NumberFormat("pt-BR"), en: new Intl.NumberFormat("en-US") };
 
 export function formatInt(value: number | bigint): string {
-  return integer.format(value);
+  return integer[lang()].format(value);
 }
 
 /** Atomic units of a 7-decimal Stellar asset, shown with two decimals. */
@@ -40,11 +42,11 @@ export function formatStellar(atomic: bigint): string {
   const abs = negative ? -atomic : atomic;
   const whole = abs / 10_000_000n;
   const cents = (abs % 10_000_000n) / 100_000n;
-  return `${negative ? "-" : ""}${integer.format(whole)},${cents.toString().padStart(2, "0")}`;
+  return `${negative ? "-" : ""}${formatInt(whole)}${lang() === "en" ? "." : ","}${cents.toString().padStart(2, "0")}`;
 }
 
 export function formatBrl(cents: bigint): string {
   const whole = cents / 100n;
   const rest = cents % 100n;
-  return `R$ ${integer.format(whole)},${rest.toString().padStart(2, "0")}`;
+  return `R$ ${formatInt(whole)}${lang() === "en" ? "." : ","}${rest.toString().padStart(2, "0")}`;
 }

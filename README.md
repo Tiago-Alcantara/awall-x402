@@ -8,15 +8,18 @@ pagando a infraestrutura do tráfego abusivo. AWall transforma esse excedente em
 receita. Em vez de bloquear, o gateway devolve um 402 com os termos de pagamento do
 protocolo x402, e o agente volta a ser atendido assim que paga.
 
+É um projeto **open source** ([MIT](LICENSE)): o gateway, o console, o scheme
+`pix` e o agente de demonstração estão todos neste repositório.
+
 O gateway atende dois perfis de cliente com a mesma resposta 402:
 
 - **Agente autônomo (M2M)**: paga sozinho, em **USDC ou moeda nativa** em redes cripto,
   assinando a autorização x402 e repetindo a requisição. A taxa da transação é
   patrocinada pelo facilitator, então o agente não precisa manter token de gas.
   Nenhum humano envolvido.
-- **Agente assistido**: há uma pessoa no circuito. O mesmo 402 oferece também um
-  trilho em Pix, exibido numa página de checkout com QR Code, além da opção em
-  cripto.
+- **Agente assistido**: há uma pessoa no circuito, e ela escolhe como pagar. O
+  mesmo 402 abre uma página de checkout com os dois trilhos: **Pix**, com QR Code,
+  ou **cripto**, pagando com a própria carteira na Stellar.
 
 ## Trilha
 
@@ -28,7 +31,7 @@ Hack Brasil 2026 — trilha *Pagamentos e finanças*.
 | --- | --- |
 | [docs/01-visao-produto.md](docs/01-visao-produto.md) | Problema, proposta, métricas de impacto |
 | [docs/02-arquitetura.md](docs/02-arquitetura.md) | Componentes, ciclo de vida da requisição, layout do repositório |
-| [docs/03-protocolo.md](docs/03-protocolo.md) | Uso concreto do x402 v2, headers, exemplos de payload |
+| [docs/03-protocolo.md](docs/03-protocolo.md) | Uso concreto do x402, headers, exemplos de payload |
 | [docs/04-modelo-dados.md](docs/04-modelo-dados.md) | Esquema do banco, ledger de crédito, idempotência |
 | [docs/05-roadmap.md](docs/05-roadmap.md) | Plano dia a dia até 30 de novembro e cortes de escopo |
 | [docs/06-demo-e-pitch.md](docs/06-demo-e-pitch.md) | Roteiro do vídeo de 3 minutos e checklist de submissão |
@@ -117,51 +120,8 @@ conferir em cada aba do console — está em
 [docs/09-guia-avaliador.md](docs/09-guia-avaliador.md). A URL pública entra no
 guia quando o deploy existir.
 
-## O que já rodou de verdade
-
-Todo número abaixo vem de execução neste repositório. Nada aqui é estimativa.
-
-**Uma liquidação confirmada na testnet Stellar**, pelo trilho de moeda nativa, sem humano no
-circuito depois do setup:
-
-- transação `1193d51bc83e0831e775b3f7fd13049f21f1868364008e905540be56375a048d`
-  ([stellar.expert](https://stellar.expert/explorer/testnet/tx/1193d51bc83e0831e775b3f7fd13049f21f1868364008e905540be56375a048d))
-- Horizon: `successful: true`, ledger `5928781`
-- 7.888 XLM na conta de recebimento, taxa paga pelo patrocinador do facilitator
-- o gateway creditou o pacote de 10000 créditos e o agente seguiu trabalhando na
-  mesma execução
-
-Rodar: `pnpm --filter @awall/agent-m2m setup:testnet` e depois
-`AGENT_LIVE=1 ./scripts/demo.sh`. Detalhes em
-[apps/agent-m2m/README.md](apps/agent-m2m/README.md).
-
-**Duas réplicas atrás de um balanceador aplicam uma cota só**
-(`./scripts/redis-replicas.sh`): 400 requisições em round robin passam 133 com
-`REDIS_URL` nas duas réplicas, para uma cota de 130 créditos, e 278 sem — a fase
-de controle existe para que a primeira medição não passe por acaso.
-
-**Modo decisão provado nas duas bordas**
-(`./scripts/traefik-proof.sh`, `./scripts/envoy-proof.sh`): Traefik v3.2 e Envoy
-v1.32 em Docker, com os arquivos de `deploy/`. Em cada um: requisição liberada
-chega na aplicação com os headers de decisão, o `402` chega íntegro ao cliente
-com `PAYMENT-REQUIRED` e os três itens de `accepts`, requisição com
-`PAYMENT-SIGNATURE` desvia do auth e é respondida pelo caminho de liquidação, e
-uma rota medida estimada em 50 créditos cobra os 17 tokens que a aplicação
-reporta — o segundo relatório da mesma reserva responde `404`.
-
-**Suíte**: 259 testes passando, 3 pulados (os 3 pulados exigem Redis ou rede);
-`pnpm typecheck` limpo; `./scripts/demo.sh` com exit 0.
-
-## O que falta
-
-- **Demo pública com HTTPS**: depende de domínio e conta de infraestrutura. O
-  stack está pronto e verificado localmente ([deploy/README.md](deploy/README.md)).
-- **Vídeo de três minutos**: roteiro em
-  [docs/06-demo-e-pitch.md](docs/06-demo-e-pitch.md).
-- **USDC de testnet**: o faucet da Circle pede reCAPTCHA, então nenhum saldo de
-  USDC foi obtido aqui. Não bloqueia nada: o trilho de moeda nativa liquida de verdade, e o
-  402 oferece os dois ativos.
-
 ## Licença
 
-MIT.
+AWall é open source, sob a licença [MIT](LICENSE): use, estude, modifique e
+contribua. Issues e pull requests são bem-vindos em
+[github.com/veetin/awall-x402](https://github.com/veetin/awall-x402).

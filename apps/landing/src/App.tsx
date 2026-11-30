@@ -589,7 +589,7 @@ export function App() {
                 <div className="code-frame">
                   <div className="code-bar">
                     <span>{t.rails.full.snippetTitle}</span>
-                    <span>x402 v2</span>
+                    <span>x402</span>
                   </div>
                   <CodeBlock code={SAMPLE_402_JSON} lang="json" />
                 </div>

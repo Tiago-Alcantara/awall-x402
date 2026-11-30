@@ -8,6 +8,7 @@
 
 import { fitCanvas, must, trackVisible } from "./dom";
 import { formatInt } from "./sim";
+import { t } from "./i18n";
 
 type Point = { x: number; y: number };
 
@@ -78,7 +79,7 @@ export function mountRefund(root: HTMLElement, reduced: boolean): void {
     if (next === 0) {
       statusEl.className = "rf-stat";
       setBalance(balance - COST, `−${COST}`, "#F87171");
-      log(`<span class="r">-${COST}</span>  consumo   GET /v1/items/42`);
+      log(`<span class="r">-${COST}</span>  ${t("consumo  ", "charge   ")} GET /v1/items/42`);
     }
     if (next === 2) {
       if (fails()) {
@@ -88,14 +89,14 @@ export function mountRefund(root: HTMLElement, reduced: boolean): void {
       } else {
         statusEl.textContent = "200";
         statusEl.className = "rf-stat show ok";
-        log(`    origin    <span class="g">200 OK</span>  <span class="c">cobrança mantida</span>`);
+        log(`    origin    <span class="g">200 OK</span>  <span class="c">${t("cobrança mantida", "charge kept")}</span>`);
       }
     }
-    if (next === 3 && fails()) log(`<span class="g">+${COST}</span>  estorno   a falha foi nossa`);
+    if (next === 3 && fails()) log(`<span class="g">+${COST}</span>  ${t("estorno   a falha foi nossa", "refund    the failure was ours")}`);
     if (next === 4) {
       if (fails()) {
         setBalance(balance + COST, `+${COST}`, "#4ade80");
-        log(`──  saldo     ${formatInt(balance - COST)} → <span class="w">${formatInt(balance)}</span>`);
+        log(`──  ${t("saldo  ", "balance")}   ${formatInt(balance - COST)} → <span class="w">${formatInt(balance)}</span>`);
       } else {
         deltaEl.className = "";
       }
@@ -190,11 +191,11 @@ export function mountRefund(root: HTMLElement, reduced: boolean): void {
     ctx.font = "500 10px JetBrains Mono, monospace";
     ctx.textAlign = "center";
     ctx.fillStyle = "#6b7280";
-    ctx.fillText("cliente", client.x, client.y + 40);
+    ctx.fillText(t("cliente", "client"), client.x, client.y + 40);
     ctx.fillText("awall · ledger", wall.x, wall.y - height * 0.2 - 10);
     ctx.fillText("origin", origin.x, origin.y + 44);
     ctx.fillStyle = "rgba(74,222,128,.7)";
-    ctx.fillText("estorno", wall.x, height * 0.95);
+    ctx.fillText(t("estorno", "refund"), wall.x, height * 0.95);
   }
 
   if (reduced) {

@@ -8,6 +8,7 @@
  */
 
 import { fitCanvas } from "./dom";
+import { onLangChange, t as tr } from "./i18n";
 
 type Rgb = readonly [number, number, number];
 type Point = { x: number; y: number };
@@ -41,11 +42,16 @@ type PacketKind = "req" | "pass" | "r402" | Rail;
 type Packet = { kind: PacketKind; t: number; speed: number; jitter: number; decided: boolean; done: boolean };
 type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client" | "wall" | "origin" | "dust" };
 
-const MODE_LABEL: Partial<Record<FlowMode, string>> = {
-  pass: "COTA",
-  block: "402",
-  blind: "ORIGIN CEGA",
-};
+function modeLabel(mode: FlowMode): string {
+  if (mode === "pass") return tr("COTA", "QUOTA");
+  if (mode === "block") return "402";
+  if (mode === "blind") return tr("ORIGIN CEGA", "BLIND ORIGIN");
+  return "";
+}
+
+function labelSubs(): string[] {
+  return [tr("agente / app", "agent / app"), "gateway x402", tr("sua API", "your API")];
+}
 
 function clock(): string {
   return new Date().toTimeString().slice(0, 8);
@@ -78,15 +84,27 @@ export class Flow {
     private mode: FlowMode,
   ) {
     this.ctx = ctx;
-    this.labels = (["CLIENTE", "AWALL", "ORIGIN"] as const).map((name, index) => {
+    const names = (): string[] => [tr("CLIENTE", "CLIENT"), "AWALL", "ORIGIN"];
+    const subs: HTMLElement[] = [];
+    const heads: Text[] = [];
+    this.labels = names().map((name, index) => {
       const label = document.createElement("div");
       label.className = "lbl";
-      label.append(name);
+      const head = document.createTextNode(name);
+      label.append(head);
       const sub = document.createElement("b");
-      sub.textContent = ["agente / app", "gateway x402", "sua API"][index] ?? "";
+      sub.textContent = labelSubs()[index] ?? "";
       label.append(sub);
       stage.append(label);
+      heads.push(head);
+      subs.push(sub);
       return label;
+    });
+    onLangChange(() => {
+      heads.forEach((head, index) => (head.data = names()[index] ?? ""));
+      subs.forEach((sub, index) => (sub.textContent = labelSubs()[index] ?? ""));
+      const badge = this.stage.querySelector(".mode");
+      if (badge) badge.textContent = modeLabel(this.mode);
     });
     new ResizeObserver(() => this.resize()).observe(stage);
     this.resize();
@@ -147,7 +165,7 @@ export class Flow {
     this.next = 0;
     this.updateMeter();
     const badge = this.stage.querySelector(".mode");
-    if (badge) badge.textContent = MODE_LABEL[mode] ?? "";
+    if (badge) badge.textContent = modeLabel(mode);
     this.draw();
   }
 
@@ -185,7 +203,7 @@ export class Flow {
           p.t = 1;
           this.updateMeter();
           this.log(
-            `<span class="c">${clock()}</span> <span class="w">GET</span> /v1/cotacoes <span class="g">200</span> <span class="c">cota ${this.used}/${this.limit}</span>`,
+            `<span class="c">${clock()}</span> <span class="w">GET</span> /v1/cotacoes <span class="g">200</span> <span class="c">${tr("cota", "quota")} ${this.used}/${this.limit}</span>`,
           );
         } else {
           p.kind = "r402";
@@ -193,7 +211,7 @@ export class Flow {
           this.blocked += 1;
           this.flash = 1;
           this.log(
-            `<span class="c">${clock()}</span> <span class="w">GET</span> /v1/cotacoes <span class="r">402 Payment Required</span> <span class="c">accepts=[</span><span class="b">exact/cripto</span><span class="c">,</span><span class="t">pix</span><span class="c">]</span>`,
+            `<span class="c">${clock()}</span> <span class="w">GET</span> /v1/cotacoes <span class="r">402 Payment Required</span> <span class="c">accepts=[</span><span class="b">exact/${tr("cripto", "crypto")}</span><span class="c">,</span><span class="t">pix</span><span class="c">]</span>`,
           );
         }
       }
@@ -203,8 +221,8 @@ export class Flow {
         this.updateMeter();
         this.log(
           p.kind === "stellar"
-            ? `<span class="c">${clock()}</span> <span class="b">✓ cripto</span> exact 0,50 USDC liquidado <span class="y">+10.000 créditos</span>`
-            : `<span class="c">${clock()}</span> <span class="t">✓ pix</span> R$ 2,90 confirmado <span class="c">pix:bcb</span> <span class="y">+10.000 créditos</span>`,
+            ? `<span class="c">${clock()}</span> <span class="b">✓ ${tr("cripto", "crypto")}</span> exact ${tr("0,50 USDC liquidado", "0.50 USDC settled")} <span class="y">${tr("+10.000 créditos", "+10,000 credits")}</span>`
+            : `<span class="c">${clock()}</span> <span class="t">✓ pix</span> ${tr("R$ 2,90 confirmado", "R$ 2.90 confirmed")} <span class="c">pix:bcb</span> <span class="y">${tr("+10.000 créditos", "+10,000 credits")}</span>`,
         );
         this.ring = 1;
       }
@@ -255,7 +273,7 @@ export class Flow {
       const a = this.railPoint("stellar", 0.5);
       const b = this.railPoint("pix", 0.5);
       ctx.fillStyle = rgba(COLOR.blueLight, 0.9);
-      ctx.fillText("exact · redes cripto", a.x, a.y - 10);
+      ctx.fillText(tr("exact · redes cripto", "exact · crypto networks"), a.x, a.y - 10);
       ctx.fillStyle = rgba(COLOR.teal, 0.9);
       ctx.fillText("pix · pix:bcb", b.x, b.y + 18);
     }
@@ -336,7 +354,7 @@ export class Flow {
       ctx.font = "500 10px JetBrains Mono, monospace";
       ctx.textAlign = "center";
       ctx.fillStyle = "rgba(255,255,255,.75)";
-      ctx.fillText("só vê 200 OK", this.origin.x, this.origin.y - H * 0.2);
+      ctx.fillText(tr("só vê 200 OK", "only sees 200 OK"), this.origin.x, this.origin.y - H * 0.2);
     }
     ctx.globalCompositeOperation = "source-over";
   }
