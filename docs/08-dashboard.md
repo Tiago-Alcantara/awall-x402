@@ -197,7 +197,12 @@ também espera a sua partícula: ela só entra na tabela quando o pacote chega
 à parede (`onLand` da cena), então a decisão aparece junto com a animação e
 não antes dela. Evento que a cena não consegue animar — sem canvas, com
 `prefers-reduced-motion`, ou decisão sem pacote — libera a linha na hora: a
-animação nunca bloqueia o dado. As linhas presentes na montagem entram
+animação nunca bloqueia o dado. Rajada também cede à linha: quando a fila da
+cena acumula mais eventos do que ela consegue drenar em uma batida ou duas
+(`SATURATED_PENDING` em `src/liveflow.ts`), o evento novo não ganha partícula
+e a linha entra na hora — sob carga sustentada os eventos mais novos são
+sempre os últimos da fila, e segurá-los pelo compasso esvaziava a tabela
+inteira enquanto o stream tinha dados. As linhas presentes na montagem entram
 direto, como histórico, e a ordem do SSE é sempre a do stream.
 
 ### Fluxo

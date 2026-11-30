@@ -614,8 +614,8 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   // new row joins the table when its packet lands on the wall, so the reader
   // sees the decision with the animation, not before it. A scene that cannot
   // play the event — unmounted canvas, reduced motion, a decision the scene
-  // draws no packet for — releases the row at once: the animation never
-  // gates the data.
+  // draws no packet for, a queue saturated by a burst — releases the row at
+  // once: the animation never gates the data.
   useEffect(() => {
     const seen = seenRef.current;
     if (!seen) return;

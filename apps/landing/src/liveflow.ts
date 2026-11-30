@@ -84,17 +84,74 @@ type Packet = {
 };
 
 /** An event waiting for its packet, with the beat its row listens for. */
-type FeedEntry = {
+export type FeedEntry = {
   event: LiveEvent;
   onLand?: () => void;
 };
+
+/**
+ * Backlog depth at which the scene admits it cannot keep pace: at the fast
+ * drain this is already over a second of queue before the packet spawns,
+ * and the flight to the wall comes on top. Past it a fed event draws no
+ * particle and lands its row at once. Under a sustained burst the newest
+ * events are always the deepest in the queue — and the newest events are
+ * the only rows the 80-line Ao vivo table can show — so gating them on the
+ * beat is what emptied the table (issue #125). The bound stays well under
+ * that window.
+ */
+export const SATURATED_PENDING = 32;
+
+/**
+ * FIFO of fed events waiting for their packet spawn, paced by the scene's
+ * emission cadence. `onLand` fires exactly once per fed event through one
+ * of three exits: the packet it spawns lands on the wall, the saturated
+ * queue drops the particle at feed time, or `flush` runs on dispose. The
+ * cadence only ever delays a landing, never skips it.
+ */
+export class FeedQueue {
+  private pending: FeedEntry[] = [];
+  private emitIn = 0;
+
+  /**
+   * Queue an event for the next packet. When the backlog is already deeper
+   * than the scene can drain inside a beat or two, queueing would hold the
+   * event's row for many seconds — so the animation yields instead: no
+   * particle, the row lands now.
+   */
+  feed(event: LiveEvent, onLand?: () => void): void {
+    if (this.pending.length >= SATURATED_PENDING) {
+      onLand?.();
+      return;
+    }
+    this.pending.push({ event, ...(onLand ? { onLand } : {}) });
+  }
+
+  /**
+   * Advance the emission clock and hand out the next event to spawn, or
+   * `undefined` while the beat has not come or the queue is empty. A
+   * backlog drains faster so bursts do not lag minutes behind reality.
+   */
+  next(dt: number): FeedEntry | undefined {
+    this.emitIn -= dt;
+    if (this.emitIn > 0 || this.pending.length === 0) return undefined;
+    const entry = this.pending.shift();
+    this.emitIn = this.pending.length > 8 ? 0.05 : 0.18;
+    return entry;
+  }
+
+  /** Fire every landing callback still queued: the loop is going away. */
+  flush(): void {
+    for (const entry of this.pending) entry.onLand?.();
+    this.pending = [];
+  }
+}
+
 type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client" | "wall" | "origin" | "dust" };
 
 export class LiveFlowScene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly observer: ResizeObserver;
-  private pending: FeedEntry[] = [];
-  private emitIn = 0;
+  private readonly queue = new FeedQueue();
   private packets: Packet[] = [];
   private flash = 0;
   private ring = 0;
@@ -132,32 +189,25 @@ export class LiveFlowScene {
    */
   dispose(): void {
     this.observer.disconnect();
-    for (const entry of this.pending) entry.onLand?.();
-    this.pending = [];
+    this.queue.flush();
     for (const p of this.packets) this.land(p);
   }
 
   /**
    * Queue a real SSE event for the next packet. Order is preserved. `onLand`
    * fires exactly once per fed event: when its packet reaches the wall,
-   * immediately when the event draws no packet or is dropped by the queue
-   * cap, or on dispose — so a view can hold the event's row until the
-   * animation catches up without the animation ever gating the data.
+   * immediately when the event draws no packet or the saturated queue drops
+   * its particle, or on dispose — so a view can hold the event's row until
+   * the animation catches up without the animation ever gating the data.
    */
   feed(event: LiveEvent, onLand?: () => void): void {
-    this.pending.push({ event, ...(onLand ? { onLand } : {}) });
-    if (this.pending.length > 200) this.pending.shift()?.onLand?.();
+    this.queue.feed(event, onLand);
   }
 
   step(dt: number): void {
     this.time += dt;
-    this.emitIn -= dt;
-    if (this.emitIn <= 0 && this.pending.length > 0) {
-      const entry = this.pending.shift();
-      if (entry !== undefined) this.spawn(entry.event, entry.onLand);
-      // A backlog drains faster so bursts do not lag minutes behind reality.
-      this.emitIn = this.pending.length > 8 ? 0.05 : 0.18;
-    }
+    const entry = this.queue.next(dt);
+    if (entry !== undefined) this.spawn(entry.event, entry.onLand);
 
     for (const p of this.packets) {
       p.t += dt * p.speed;
