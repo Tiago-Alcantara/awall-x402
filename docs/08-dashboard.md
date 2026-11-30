@@ -149,6 +149,9 @@ Duas coisas, nesta ordem de prioridade:
 
 `/login`: usuário e senha. Enquanto não há sessão, as telas do dashboard
 mandam para cá. É a única tela do console que não exige autenticação.
+O botão «Sair» não para aqui: depois de revogar a sessão ele navega para
+`/documentacao/`, que é outro app (`apps/landing`) — navegação completa do
+navegador, não uma rota interna do SPA.
 
 Para uma demonstração, `VITE_DEMO_USERNAME` e `VITE_DEMO_PASSWORD`, definidas
 na build do console, trocam o formulário por um único botão "Entrar na

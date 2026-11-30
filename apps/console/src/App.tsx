@@ -201,14 +201,7 @@ export function App() {
             <span><i className="live-dot pix" aria-hidden="true" />PIX RAIL</span>
             <span>ABACATEPAY</span>
           </div>
-          <SessionBar
-            user={user}
-            onSignedOut={() => {
-              setUser(null);
-              setReadOnlyControl(undefined);
-              setWalletNotTestnet(false);
-            }}
-          />
+          <SessionBar user={user} />
         </div>
       </aside>
 
@@ -436,7 +429,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
   );
 }
 
-function SessionBar({ user, onSignedOut }: { user: ConsoleUser; onSignedOut: () => void }) {
+function SessionBar({ user }: { user: ConsoleUser }) {
   return (
     <div className="console-foot-session">
       <span className="console-foot-user" title={user.username}>
@@ -446,7 +439,11 @@ function SessionBar({ user, onSignedOut }: { user: ConsoleUser; onSignedOut: () 
         type="button"
         className="btn sm quiet"
         onClick={() => {
-          void signOut().then(onSignedOut);
+          // Signing out leaves the console for `/documentacao/`, a different
+          // app (apps/landing), so this is a full navigation, not `go()`. No
+          // state is cleared first: the SPA unloads, and skipping `setUser`
+          // keeps the `/login` effect from ever flashing that screen.
+          void signOut().then(() => window.location.assign("/documentacao/"));
         }}
       >
         Sair
