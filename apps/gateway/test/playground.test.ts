@@ -579,6 +579,35 @@ describe("playground wallet", () => {
     expect(await last?.json()).toEqual({ error: "rate_limited" });
   });
 
+  it("gives anonymous callers a bucket of their own, larger than a session's", async () => {
+    const trusting = readConfig({
+      AWALL_PORT: "8402",
+      STELLAR_PAY_TO: "GBHEGW3KWOY2OFH767EDALFGCUTBOEVBDQMCKU4APMDLQNBW5QV3W3KO",
+      AWALL_ADMIN_TOKEN: "admin-secret",
+      AWALL_TRUST_PROXY: "1",
+    } as NodeJS.ProcessEnv);
+    const { network } = fakeTestnet();
+    const app = createApp(trusting, policy, { db: await createTestDb(), testnet: network });
+
+    // Spend the admin token's bucket first: it must not touch the agents'.
+    for (let i = 0; i < 10; i += 1) {
+      const response = await mintWallet(app, {
+        authorization: ADMIN.authorization,
+        "x-forwarded-for": `198.51.100.${i}`,
+      });
+      expect(response.status).toBe(200);
+    }
+
+    const statuses: number[] = [];
+    for (let i = 0; i < 51; i += 1) {
+      // A fresh address each call, no credentials: only the anonymous bucket is charged.
+      const response = await mintWallet(app, { "x-forwarded-for": `203.0.113.${i}` });
+      statuses.push(response.status);
+    }
+    expect(statuses.slice(0, 50).every((status) => status === 200)).toBe(true);
+    expect(statuses[50]).toBe(429);
+  });
+
   it("answers 429 once the instance daily cap is spent", async () => {
     const { network } = fakeTestnet();
     const db = await createTestDb();

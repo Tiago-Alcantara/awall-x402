@@ -701,7 +701,7 @@ function isPublicControl(path: string, prefix: string, method: string): boolean 
  * @param expected - `AWALL_ADMIN_TOKEN`. Empty means every route answers 401.
  * @returns Whether the caller presented the admin token.
  */
-function authorized(headers: Headers, expected: string): boolean {
+export function authorized(headers: Headers, expected: string): boolean {
   if (!expected) return false;
   const header = headers.get("authorization") ?? "";
   if (!header.toLowerCase().startsWith("bearer ")) return false;

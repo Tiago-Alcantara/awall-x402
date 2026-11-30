@@ -430,15 +430,20 @@ e `Retry-After`:
 | Limite | Valor | Onde vive |
 | --- | --- | --- |
 | Por endereço de IP | 5 por hora | memória do processo |
-| Por sessão | 10 por dia | memória do processo |
+| Por sessão do console | 10 por dia | memória do processo |
+| Token de admin (bearer) | 10 por dia, um balde só | memória do processo |
+| Chamadas anônimas | 50 por dia, um balde só | memória do processo |
 | Por instância | 100 por dia UTC | `playground_wallets` (Postgres) |
 
 O teto diário é contado nas linhas persistidas, então sobrevive a restart, e a
 reserva é gravada antes de chamar o faucet — uma tentativa que falha também
-consome a cota. Os limites por IP e por sessão são em memória, como o token
+consome a cota. Os limites por IP e por balde diário são em memória, como o token
 bucket: o gateway é uma instância só, e o corte está registrado em
-`docs/07-producao.md`. Chamadas sem sessão — bearer ou anônimas — compartilham um único balde de
-sessão, porque `AWALL_ADMIN_TOKEN` não nomeia ninguém. `X-Forwarded-For` só é
+`docs/07-producao.md`. Cada sessão do console tem o seu balde. As chamadas
+com `AWALL_ADMIN_TOKEN` dividem um balde só, porque o token não nomeia
+ninguém. As anônimas dividem outro, separado e maior, porque é por ele que
+todos os agentes avaliadores se autoprovisionam. Assim os agentes não gastam o
+balde do operador, nem o contrário. `X-Forwarded-For` só é
 acreditado com `AWALL_TRUST_PROXY=1`, senão qualquer cliente forjaria o próprio
 limite.
 

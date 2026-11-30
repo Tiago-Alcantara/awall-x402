@@ -2,7 +2,7 @@ import type { Context, Hono } from "hono";
 import { reservePlaygroundWallet } from "@awall/ledger";
 import { generateKeypair, provisionWallet } from "@awall/testnet";
 import { STELLAR_TESTNET } from "./config.js";
-import { actorRef, type ControlDeps, type ControlEnv } from "./control.js";
+import { actorRef, authorized, type ControlDeps, type ControlEnv } from "./control.js";
 import { log } from "./log.js";
 import { FixedWindows, clientAddress } from "./ratelimit.js";
 
@@ -14,9 +14,16 @@ import { FixedWindows, clientAddress } from "./ratelimit.js";
 const WALLETS_PER_IP = 5;
 const WALLETS_PER_IP_WINDOW_MS = 60 * 60 * 1000;
 
-/** Wallets one console session may fund per day. */
+/** Wallets one console session, or the admin token, may fund per day. */
 const WALLETS_PER_SESSION = 10;
 const WALLETS_PER_SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Wallets every anonymous caller together may fund per day. Higher than a
+ * session's: all the evaluating agents share this one bucket, and the daily
+ * cap below is what bounds the faucet.
+ */
+const WALLETS_ANONYMOUS = 50;
 
 /**
  * Wallets one gateway instance may fund per UTC day, counted in Postgres so
@@ -32,14 +39,17 @@ function startOfUtcDay(now: number): Date {
 }
 
 /**
- * The scope a bearer-token call shares.
+ * The per-day bucket a call draws from, and its size.
  *
- * `AWALL_ADMIN_TOKEN` names nobody, so every bearer call draws from one
- * bucket; a console session gets its own.
+ * A console session gets its own. `AWALL_ADMIN_TOKEN` names nobody, so every
+ * bearer call shares one; anonymous callers share another, apart from it, so
+ * the agents cannot spend the operator's allowance or the other way round.
  */
-function sessionScope(c: Context<ControlEnv>): string {
+function sessionScope(c: Context<ControlEnv>, adminToken: string): { key: string; limit: number } {
   const session = c.get("consoleSession");
-  return session ? `session:${session.sessionId}` : "session:bearer";
+  if (session) return { key: `session:${session.sessionId}`, limit: WALLETS_PER_SESSION };
+  if (authorized(c.req.raw.headers, adminToken)) return { key: "session:bearer", limit: WALLETS_PER_SESSION };
+  return { key: "anonymous", limit: WALLETS_ANONYMOUS };
 }
 
 /**
@@ -74,11 +84,7 @@ export function mountPlayground(app: Hono<ControlEnv>, deps: ControlDeps): void 
           limit: WALLETS_PER_IP,
           windowMs: WALLETS_PER_IP_WINDOW_MS,
         },
-        {
-          key: sessionScope(c),
-          limit: WALLETS_PER_SESSION,
-          windowMs: WALLETS_PER_SESSION_WINDOW_MS,
-        },
+        { ...sessionScope(c, deps.config.adminToken), windowMs: WALLETS_PER_SESSION_WINDOW_MS },
       ],
       now,
     );
