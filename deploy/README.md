@@ -127,7 +127,7 @@ below with `<fqdn>` is the domain assigned to `caddy`.
 | `ABACATEPAY_API_KEY` | from AbacatePay | Pix rail; empty disables it |
 | `ABACATEPAY_WEBHOOK_SECRET` | from AbacatePay | webhook signature check |
 | `DATABASE_URL` | optional | defaults to the stack's Postgres; set it to use a managed one |
-| `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD` | optional | fills the login form for judges; throwaway user only |
+| `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD` | optional | swaps the login form for a one-click "Entrar na demonstração" button for judges; throwaway user only |
 | `AWALL_ORIGIN` | optional | the real protected API; empty keeps the demo origin |
 | `AWALL_POLICY` | `/app/awall.playground.yaml` on the playground | selects the policy file; see "Which policy each environment uses" below |
 | `STELLAR_HORIZON_URL` / `STELLAR_FRIENDBOT_URL` | optional | only read by `POST /awall/playground/wallet`; unset keeps the testnet defaults |
@@ -249,7 +249,8 @@ export VITE_DEMO_PASSWORD=...           # the one you just typed
 docker compose up -d --build console
 ```
 
-The login form then opens filled in and "Entrar" is one click. The values are
+The login screen then shows a single "Entrar na demonstração" button that
+signs in with the embedded credentials in one click — no form. The values are
 compiled into the public bundle, so anyone with the URL can sign in and use
 the control plane, including editing the policy. Use it on a testnet deployment
 with nothing real behind it, and take the two variables out (rebuild the

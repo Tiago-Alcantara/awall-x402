@@ -151,10 +151,11 @@ Duas coisas, nesta ordem de prioridade:
 mandam para cá. É a única tela do console que não exige autenticação.
 
 Para uma demonstração, `VITE_DEMO_USERNAME` e `VITE_DEMO_PASSWORD`, definidas
-na build do console, mostram um botão "Entrar na demonstração" acima do
-formulário, que entra com as credenciais embutidas em um clique, e deixam o
-formulário já preenchido como caminho secundário. Sem as duas variáveis o botão
-não aparece e o formulário abre vazio. Os valores entram no bundle público,
+na build do console, trocam o formulário por um único botão "Entrar na
+demonstração", que entra com as credenciais embutidas em um clique — nesse
+modo a tela mostra só a marca, uma linha de apresentação e o botão, sem campo
+de usuário ou senha. Sem as duas variáveis aparece o formulário normal, vazio.
+Os valores entram no bundle público,
 então precisam ser de um usuário descartável numa implantação de testnet, e a
 sessão dele edita a política como qualquer outra. Isso é escolha de hackathon,
 não de produção.

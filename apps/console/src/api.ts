@@ -13,13 +13,14 @@ export function gatewayUrl(): string {
 }
 
 /**
- * Credentials the login form starts filled in with. Set both
+ * Credentials the demo sign-in button uses. Set both
  * VITE_DEMO_USERNAME and VITE_DEMO_PASSWORD at build time to open the console
- * with one click, which is what a hackathon demo wants.
+ * with one click, which is what a hackathon demo wants. When present, the
+ * login screen shows only that button — no username or password fields.
  *
  * The values are baked into the public bundle, so they must belong to a
- * throwaway user on a throwaway deployment. Without both variables the form
- * starts empty.
+ * throwaway user on a throwaway deployment. Without both variables the
+ * regular sign-in form shows instead.
  */
 export function demoCredentials(): { username: string; password: string } | null {
   const username = import.meta.env.VITE_DEMO_USERNAME;

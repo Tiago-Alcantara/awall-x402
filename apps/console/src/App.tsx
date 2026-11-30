@@ -330,8 +330,8 @@ function NavIcon({ name }: { name: (typeof TABS)[number][0] }) {
 
 function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void> }) {
   const demo = demoCredentials();
-  const [username, setUsername] = useState(demo?.username ?? "");
-  const [password, setPassword] = useState(demo?.password ?? "");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -341,8 +341,8 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
     try {
       const result = await signIn(user, pass);
       // The typed password is dropped either way: nothing keeps it after the
-      // call. A demo deployment refills the form so a wrong try is one click away.
-      setPassword(demo?.password ?? "");
+      // call.
+      setPassword("");
       if (!result.ok) {
         // The gateway answers the same for an unknown user and a wrong password,
         // and so does this screen.
@@ -355,7 +355,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
       }
       await onSignedIn(result.user);
     } catch {
-      setPassword(demo?.password ?? "");
+      setPassword("");
       setError("Não consegui falar com o gateway. Confira se ele está no ar.");
     } finally {
       setBusy(false);
@@ -367,21 +367,37 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
     await signInWith(username, password);
   }
 
+  // A demo build knows the credentials, so a form would only decorate the
+  // screen: brand, one line and one button.
+  if (demo) {
+    return (
+      <div className="login">
+        <div className="panel">
+          <div className="console-brand">
+            <BrandMark />
+            <span>AWall</span>
+            <span className="brand-tag">x402</span>
+          </div>
+          <p className="lede">Demonstração pública. Um clique e você está dentro.</p>
+          {error && <p className="banner bad">{error}</p>}
+          <button
+            type="button"
+            className="btn primary login-demo"
+            disabled={busy}
+            onClick={() => void signInWith(demo.username, demo.password)}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
+            {busy ? "Entrando…" : "Entrar na demonstração"}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="login">
-      {demo && (
-        <button
-          type="button"
-          className="btn primary login-demo"
-          disabled={busy}
-          onClick={() => void signInWith(demo.username, demo.password)}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-          </svg>
-          {busy ? "Entrando…" : "Entrar na demonstração"}
-        </button>
-      )}
       <form className="panel" onSubmit={(event) => void submit(event)}>
         <div className="console-brand">
           <BrandMark />
@@ -389,7 +405,6 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
           <span className="brand-tag">x402</span>
         </div>
         <p className="lede">Console do operador. Entre com usuário e senha.</p>
-        {demo && <p className="hint">Demonstração: usuário e senha já preenchidos. Basta entrar.</p>}
         <label htmlFor="username">Usuário</label>
         <input
           id="username"

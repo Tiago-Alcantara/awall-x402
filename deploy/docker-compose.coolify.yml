@@ -120,7 +120,8 @@ services:
       # Empty means the console calls the gateway on its own origin, which is
       # what a single host gives it.
       VITE_AWALL_URL: ${VITE_AWALL_URL:-}
-      # Both set fills the login form in. See deploy/README.md.
+      # Both set swaps the login form for a one-click "Entrar na demonstração"
+      # button. See deploy/README.md.
       VITE_DEMO_USERNAME: ${VITE_DEMO_USERNAME:-}
       VITE_DEMO_PASSWORD: ${VITE_DEMO_PASSWORD:-}
 

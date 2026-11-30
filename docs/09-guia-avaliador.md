@@ -306,8 +306,9 @@ rodado, `node` e `python3`.
 ## O que conferir no console
 
 Entre em `$BASE/login` com a **credencial de leitura publicada** — o usuário e
-a senha de demonstração entregues junto do deploy, já preenchidos no
-formulário quando o console foi construído para o playground.
+a senha de demonstração entregues junto do deploy. No console construído para
+o playground a tela mostra um único botão, "Entrar na demonstração", que entra
+em um clique com essa credencial embutida na build.
 
 Comece pelo painel **Fluxo** (`$BASE/flow`), que amarra a vida de cada
 tentativa pelos ids do protocolo. O pill `STREAM SSE CONECTADO` no título só
