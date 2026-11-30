@@ -383,6 +383,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
   const [policyNotice, setPolicyNotice] = useState("");
   const flowRef = useRef<LiveFlowHandle>(null);
   const seenRef = useRef<Set<string>>(new Set());
+  const simSeqRef = useRef(0);
 
   const filteredEvents = useMemo(
     () =>
@@ -432,7 +433,10 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
 
   const simulateFlow = () => {
     const now = new Date().toTimeString().slice(0, 8);
-    const seq = events.length + 1;
+    // The live list is capped at 14 rows, so an id derived from its length
+    // repeats once the cap is hit and the feed's seen-set drops the event.
+    // The counter lives as long as the seen-set, keeping every id distinct.
+    const seq = ++simSeqRef.current;
     const req402: MockEvent = {
       id: `sim-402-${seq}`,
       at: now,
