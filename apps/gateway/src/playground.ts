@@ -11,11 +11,11 @@ import { FixedWindows, clientAddress } from "./ratelimit.js";
  * the jury, so the friendbot faucet gets a per-client bound; see
  * docs/08-dashboard.md.
  */
-const WALLETS_PER_IP = 5;
+const WALLETS_PER_IP = 20;
 const WALLETS_PER_IP_WINDOW_MS = 60 * 60 * 1000;
 
 /** Wallets one console session, or the admin token, may fund per day. */
-const WALLETS_PER_SESSION = 10;
+const WALLETS_PER_SESSION = 30;
 const WALLETS_PER_SESSION_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**

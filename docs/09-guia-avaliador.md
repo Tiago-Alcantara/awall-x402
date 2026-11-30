@@ -527,8 +527,8 @@ Nos caminhos que chegam ao pagamento, o mesmo trio fecha o ciclo:
   offer e o POST de pagamento 10 por minuto por offer. Aguarde o `Retry-After`
   e retome com calma; se foi a página de checkout que recebeu o `429`,
   recarregue-a — ela não volta a consultar sozinha.
-- **`429` em `POST /awall/playground/wallet`**: limites do faucet — 5 carteiras
-  por hora por IP, 10 por dia por sessão do console, 50 por dia para todas as
+- **`429` em `POST /awall/playground/wallet`**: limites do faucet — 20 carteiras
+  por hora por IP, 30 por dia por sessão do console, 50 por dia para todas as
   chamadas anônimas juntas (os agentes) e 100 por dia UTC no gateway inteiro,
   compartilhado entre todos os avaliadores. O `Retry-After` da resposta diz
   quando tentar de novo. Gerar pelo console só resolve se o limite estourado

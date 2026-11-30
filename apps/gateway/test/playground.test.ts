@@ -548,9 +548,9 @@ describe("playground wallet", () => {
     const { network } = fakeTestnet();
     const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
 
-    const responses = await Promise.all(Array.from({ length: 7 }, () => mintWallet(app)));
+    const responses = await Promise.all(Array.from({ length: 22 }, () => mintWallet(app)));
     const statuses = responses.map((response) => response.status);
-    expect(statuses.filter((status) => status === 200)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 200)).toHaveLength(20);
     expect(statuses.filter((status) => status === 429)).toHaveLength(2);
     const refused = responses.find((response) => response.status === 429);
     expect(refused?.headers.get("retry-after")).toBeTruthy();
@@ -568,7 +568,7 @@ describe("playground wallet", () => {
     const app = createApp(trusting, policy, { db: await createTestDb(), testnet: network });
 
     let last: Response | undefined;
-    for (let i = 0; i < 11; i += 1) {
+    for (let i = 0; i < 31; i += 1) {
       // A fresh address each call: the bearer scope, not the IP, is charged.
       last = await mintWallet(app, {
         authorization: ADMIN.authorization,
@@ -590,7 +590,7 @@ describe("playground wallet", () => {
     const app = createApp(trusting, policy, { db: await createTestDb(), testnet: network });
 
     // Spend the admin token's bucket first: it must not touch the agents'.
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 30; i += 1) {
       const response = await mintWallet(app, {
         authorization: ADMIN.authorization,
         "x-forwarded-for": `198.51.100.${i}`,

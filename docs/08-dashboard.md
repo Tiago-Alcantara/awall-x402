@@ -429,9 +429,9 @@ e `Retry-After`:
 
 | Limite | Valor | Onde vive |
 | --- | --- | --- |
-| Por endereço de IP | 5 por hora | memória do processo |
-| Por sessão do console | 10 por dia | memória do processo |
-| Token de admin (bearer) | 10 por dia, um balde só | memória do processo |
+| Por endereço de IP | 20 por hora | memória do processo |
+| Por sessão do console | 30 por dia | memória do processo |
+| Token de admin (bearer) | 30 por dia, um balde só | memória do processo |
 | Chamadas anônimas | 50 por dia, um balde só | memória do processo |
 | Por instância | 100 por dia UTC | `playground_wallets` (Postgres) |
 
