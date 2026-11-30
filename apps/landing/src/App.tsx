@@ -400,6 +400,49 @@ export function App() {
               {t.nav.playgroundCta}
             </a>
           </nav>
+          <div className="docs-side-links">
+            <div className="lang-switch" role="group" aria-label="Language">
+              <button type="button" aria-pressed={lang === "pt"} onClick={() => setLang("pt")}>
+                PT
+              </button>
+              <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
+                EN
+              </button>
+            </div>
+            <a className="docs-nav-link" href={REPO_URL} target="_blank" rel="noreferrer">
+              <svg
+                className="docs-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M15 3h6v6" />
+                <path d="m10 14 11-11" />
+                <path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" />
+              </svg>
+              <span>{t.nav.github}</span>
+            </a>
+            <a className="docs-nav-link" href="/landing">
+              <svg
+                className="docs-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 10.5 12 3l9 7.5" />
+                <path d="M5 9v12h14V9" />
+              </svg>
+              <span>{t.nav.home}</span>
+            </a>
+          </div>
           <div className="docs-side-foot" aria-hidden="true">
             <div>
               <span><i className="live-dot stellar" />STELLAR TESTNET</span>
@@ -416,34 +459,13 @@ export function App() {
         )}
 
         <div className="docs-main">
-          <div className="docs-topbar">
-            <div className="console-topbar-left">
-              <MenuButton
-                expanded={menu.expanded}
-                onClick={menu.toggle}
-                openLabel={t.nav.menuOpen}
-                closeLabel={t.nav.menuClose}
-                controls="docs-side"
-              />
-              <span className="cp-pill accent">{t.nav.menuTitle}</span>
-            </div>
-            <div className="nav-actions">
-              <div className="lang-switch" role="group" aria-label="Language">
-                <button type="button" aria-pressed={lang === "pt"} onClick={() => setLang("pt")}>
-                  PT
-                </button>
-                <button type="button" aria-pressed={lang === "en"} onClick={() => setLang("en")}>
-                  EN
-                </button>
-              </div>
-              <a className="btn sm quiet" href={REPO_URL} target="_blank" rel="noreferrer">
-                {t.nav.github}
-              </a>
-              <a className="btn sm" href="/landing">
-                {t.nav.home}
-              </a>
-            </div>
-          </div>
+          <MenuButton
+            expanded={menu.expanded}
+            onClick={menu.toggle}
+            openLabel={t.nav.menuOpen}
+            closeLabel={t.nav.menuClose}
+            controls="docs-side"
+          />
 
           <main>
         <>

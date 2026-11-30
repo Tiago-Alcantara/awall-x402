@@ -105,11 +105,13 @@ resultado em `dist/documentacao`. Em desenvolvimento, o servidor do console
 as duas páginas ficam na mesma origem.
 
 **Barras laterais retráteis.** A documentação e o console têm o mesmo botão de
-menu hambúrguer na barra de topo (`src/SideMenu.tsx` em cada app). No desktop
-ele recolhe a coluna e a escolha fica em `localStorage.awall_side_collapsed`;
-abaixo de 960px a barra vira uma gaveta fechada por padrão, com os itens um
-embaixo do outro, que fecha em `Esc`, numa tecla, ou ao escolher uma seção —
-o estado é o mesmo nos dois apps, mas `open` nunca atravessa telas de login.
+menu hambúrguer flutuante no canto superior (`src/SideMenu.tsx` em cada app) —
+não há barra de topo: idioma, GitHub e página inicial (na documentação) e os
+pills de status, idioma e sessão (no console) ficam no fim da própria barra
+lateral, depois de uma linha horizontal sutil. No desktop o botão recolhe a
+coluna e a escolha fica em `localStorage.awall_side_collapsed`; abaixo de 960px
+a barra vira um painel fechado por padrão que desce do topo com os itens um
+embaixo do outro; fecha em `Esc`, no pano de fundo, ou ao escolher uma seção.
  O fundo é o mesmo campo de poeira da landing
 (`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
 de todo o conteúdo. A página usa o mesmo shell do console: barra lateral com o

@@ -417,9 +417,7 @@ button.console-brand {
 }
 
 .console-side-foot {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -454,33 +452,29 @@ button.console-brand {
 }
 
 .console-main {
-  padding: 20px 24px 64px;
+  padding: 52px 24px 64px;
   min-width: 0;
 }
 
-.console-topbar {
+/* Pills and the language switch that used to sit in the topbar now live at
+   the bottom of the sidebar, after a hairline separator. */
+.console-side-links {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  margin-bottom: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
-.console-topbar-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
+/* The hamburger floats where the old topbar sat: over the sidebar edge
+   when it is open, at the page edge when the column is collapsed. */
 .side-toggle {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -490,7 +484,8 @@ button.console-brand {
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: transparent;
+  background: rgba(12, 12, 14, 0.7);
+  backdrop-filter: blur(10px);
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -510,6 +505,10 @@ button.console-brand {
 }
 
 @media (min-width: 961px) {
+  .console-frame:not(.side-collapsed) .side-toggle {
+    left: 246px;
+  }
+
   .console-frame.side-collapsed {
     grid-template-columns: 1fr;
   }
@@ -519,10 +518,6 @@ button.console-brand {
   }
 }
 
-.console-session {
-  font-size: 12.5px;
-  color: var(--text-secondary);
-}
 
 .nav-actions {
   display: flex;
@@ -1371,15 +1366,19 @@ h1 {
     grid-template-columns: 1fr;
   }
 
-  /* The sidebar becomes a drawer behind the hamburger: closed by default,
-     items stacked one under the other. */
+  /* The sidebar becomes a top panel behind the hamburger: closed by
+     default, it drops from the top with items stacked one under the other. */
   .console-side {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: 0 0 auto 0;
     z-index: 60;
-    width: min(280px, 85vw);
-    background: rgba(5, 5, 5, 0.96);
-    transform: translateX(-100%);
+    width: auto;
+    height: auto;
+    max-height: 85vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5, 5, 5, 0.97);
+    transform: translateY(-100%);
     visibility: hidden;
     transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
@@ -1415,7 +1414,7 @@ h1 {
 
 @media (max-width: 640px) {
   .console-main {
-    padding: 14px 14px 48px;
+    padding: 52px 14px 48px;
   }
 
   .cp-cards {

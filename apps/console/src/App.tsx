@@ -224,6 +224,16 @@ export function App() {
           ))}
         </nav>
 
+        <div className="console-side-links">
+          {stream.error ? (
+            <span className="cp-pill err"><i className="live-dot err" />{t.shell.sseReconnecting}</span>
+          ) : (
+            <span className="cp-pill ok"><i className="live-dot ok" />{t.shell.sseLive}</span>
+          )}
+          {readOnlyControl === true && <span className="cp-pill warn">{t.shell.readOnly}</span>}
+          <LangSwitch lang={lang} onChange={setLang} ariaLabel={t.common.langAria} />
+        </div>
+
         <div className="console-side-foot" aria-label={t.shell.railsAria}>
           <div>
             <span><i className="live-dot stellar" aria-hidden="true" />{t.shell.stellarRail}</span>
@@ -241,29 +251,13 @@ export function App() {
       )}
 
       <div className="console-main">
-        <div className="console-topbar">
-          <div className="console-topbar-left">
-            <MenuButton
-              expanded={menu.expanded}
-              onClick={menu.toggle}
-              openLabel={t.shell.menuOpen}
-              closeLabel={t.shell.menuClose}
-              controls="console-side"
-            />
-            {stream.error ? (
-              <span className="cp-pill err"><i className="live-dot err" />{t.shell.sseReconnecting}</span>
-            ) : (
-              <span className="cp-pill ok"><i className="live-dot ok" />{t.shell.sseLive}</span>
-            )}
-            {readOnlyControl === true && (
-              <span className="cp-pill warn">{t.shell.readOnly}</span>
-            )}
-            <span className="console-session">{t.shell.sessionOf(user.username)}</span>
-          </div>
-          <div className="nav-actions">
-            <LangSwitch lang={lang} onChange={setLang} ariaLabel={t.common.langAria} />
-          </div>
-        </div>
+        <MenuButton
+          expanded={menu.expanded}
+          onClick={menu.toggle}
+          openLabel={t.shell.menuOpen}
+          closeLabel={t.shell.menuClose}
+          controls="console-side"
+        />
 
         <div key={`${location.tab}:${location.identityId ?? ""}`} className="panel-animate">
           {location.tab === "live" && <Live rows={stream.rows} error={stream.error} t={t} />}

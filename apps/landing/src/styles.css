@@ -308,12 +308,6 @@ pre,
   font-weight: 500;
 }
 
-.nav-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .lang-switch {
   display: inline-flex;
   border: 1px solid var(--border);
@@ -775,10 +769,18 @@ pre,
   margin-top: 8px;
 }
 
-.docs-side-foot {
-  margin-top: 20px;
+.docs-side-links {
+  margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.docs-side-foot {
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -801,34 +803,16 @@ pre,
 
 .docs-main {
   min-width: 0;
-  padding-top: 12px;
+  padding-top: 44px;
 }
 
-/* Same strip the console draws inside .console-main: state pills on the
-   left, actions on the right. Sticky so language and links stay reachable
-   on the long page. */
-.docs-topbar {
-  position: sticky;
-  top: 12px;
-  z-index: 20;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 24px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: rgba(12, 12, 14, 0.7);
-  backdrop-filter: blur(10px);
-}
-
-.docs-topbar .cp-pill {
-  text-transform: uppercase;
-}
-
+/* The hamburger floats where the old sticky topbar sat: over the sidebar
+   edge when it is open, at the page edge when the column is collapsed. */
 .side-toggle {
+  position: fixed;
+  top: 14px;
+  left: 16px;
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -838,7 +822,8 @@ pre,
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: transparent;
+  background: rgba(12, 12, 14, 0.7);
+  backdrop-filter: blur(10px);
   color: var(--text-secondary);
   cursor: pointer;
 }
@@ -858,6 +843,10 @@ pre,
 }
 
 @media (min-width: 961px) {
+  .docs-shell:not(.side-collapsed) .side-toggle {
+    left: 246px;
+  }
+
   .docs-shell.side-collapsed {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2227,15 +2216,19 @@ pre,
     height: 220px;
   }
 
-  /* The sidebar becomes a drawer behind the hamburger: closed by default,
-     items stacked one under the other. */
+  /* The sidebar becomes a top panel behind the hamburger: closed by
+     default, it drops from the top with items stacked one under the other. */
   .docs-side {
     position: fixed;
-    inset: 0 auto 0 0;
+    inset: 0 0 auto 0;
     z-index: 60;
-    width: min(280px, 85vw);
-    background: rgba(5, 5, 5, 0.96);
-    transform: translateX(-100%);
+    width: auto;
+    height: auto;
+    max-height: 85vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5, 5, 5, 0.97);
+    transform: translateY(-100%);
     visibility: hidden;
     transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
@@ -2256,10 +2249,6 @@ pre,
     background: rgba(0, 0, 0, 0.55);
   }
 
-  .section[id],
-  .tutorial-step-card {
-    scroll-margin-top: 84px;
-  }
 
   .cp-cards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2297,13 +2286,6 @@ pre,
     border-bottom: 0;
   }
 
-  .docs-topbar {
-    margin: 0 16px;
-  }
-
-  .nav-actions .btn.quiet {
-    display: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
