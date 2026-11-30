@@ -41,10 +41,12 @@ API sem tocar nela.".
 
 O fundo é um campo de estrelas em WebGL (three.js, `src/landing/stars.ts`). As
 estrelas formam, em sequência, o muro de tijolos e os desenhos de cada passo da
-história, conforme o scroll. Ele anima sozinho, e é o único movimento contínuo da
-página. Com `prefers-reduced-motion` ele fica parado e escurecido, e as cenas
-viram quadros fixos. Se o navegador não tem WebGL, o canvas é removido e a
-página segue sem o fundo.
+história, conforme o scroll. Por cima dele, uma camada 2D mais tênue
+(`src/landing/dust.ts`) espalha pela página inteira a mesma poeira que deriva
+no `liveflow.ts`: pontos cinza miúdos, de alfa baixo, andando devagar para a
+direita. Com `prefers-reduced-motion` as duas camadas param: as cenas viram
+quadros fixos e a poeira vira pontos parados. Se o navegador não tem WebGL, o
+canvas das estrelas é removido e a página segue só com a poeira.
 
 Nada ali é medição. As cenas do hero, do preço e do estorno trazem o selo
 EXEMPLO, e a cena da história é ilustrativa. O que é número de produto tem
@@ -88,7 +90,9 @@ do console roda `pnpm --filter @awall/landing build:embed`, que grava o
 resultado em `dist/documentacao`. Em desenvolvimento, o servidor do console
 (`:4179`) encaminha `/documentacao` para o dev server do app (`:4180`), então
 as duas páginas ficam na mesma origem. O botão "Página inicial" da documentação
-volta para `/landing`. O texto dela ainda diz "Stellar" onde descreve a
+volta para `/landing`. O fundo é o mesmo campo de poeira da landing
+(`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
+de todo o conteúdo. O texto dela ainda diz "Stellar" onde descreve a
 implementação, e não passou pela troca para "redes cripto".
 
 **Publicação da landing.** Ela pode ir sozinha para a Vercel, sem gateway.

@@ -1,5 +1,6 @@
 import { mountAbuse } from "./abuse";
 import { $, $$, trackVisible } from "./dom";
+import { mountDust } from "./dust";
 import { Flow } from "./flow";
 import { mountRefund } from "./refund";
 import { mountStars } from "./stars";
@@ -121,6 +122,9 @@ if (steps.length > 0) {
 
 const starCanvas = $<HTMLCanvasElement>(".bg-particles");
 if (starCanvas && storySection) mountStars(starCanvas, storySection, reduced);
+
+const dustCanvas = $<HTMLCanvasElement>(".bg-dust");
+if (dustCanvas) mountDust(dustCanvas);
 
 /* ------------------------------------------------------------------------ */
 /* Recursos                                                                 */

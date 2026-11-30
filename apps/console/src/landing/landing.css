@@ -84,6 +84,7 @@ main,footer{position:relative;z-index:1}
 
 /* ── 3D background: star field ── */
 .bg-particles{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
+.bg-dust{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;display:block}
 .story3 .wrap{display:block}
 .story3 .steps{max-width:540px}
 .story3 .steps .step{min-height:100vh}

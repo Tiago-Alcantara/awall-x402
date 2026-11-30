@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CodeBlock } from "./CodeBlock.js";
 import { ConsolePreview } from "./ConsolePreview.js";
 import { CopyButton } from "./CopyButton.js";
+import { Dust } from "./Dust.js";
 import {
   COPY,
   REPO_URL,
@@ -272,6 +273,7 @@ export function App() {
 
   return (
     <div id="top">
+      <Dust />
       <header className="topbar">
         <div className="wrap topbar-inner">
           <BrandWordmark onClick={() => navigatePage("docs")} />
