@@ -1394,6 +1394,383 @@ h1 {
   display: block;
 }
 
+/* ---------------------------------------------------------- tutorial -- */
+
+.live-howto {
+  font-size: 11px;
+}
+
+.tut-feature {
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 22px;
+  align-items: center;
+  margin: 18px 0 8px;
+}
+
+.tut-feature h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.tut-feature-copy > p {
+  margin: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.tut-feature-copy ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tut-screens-title {
+  margin: 28px 0 14px;
+  font-size: 16px;
+}
+
+.tut-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.tut-card {
+  padding: 14px;
+}
+
+.tut-card h3 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+
+.tut-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.tut-prompt {
+  margin-top: 30px;
+}
+
+.tut-prompt h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+
+.tut-prompt .code-pre {
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.tut-prompt .copy {
+  width: auto;
+  margin-top: 10px;
+  padding: 8px 18px;
+}
+
+/* Screen miniatures inside the tutorial: window chrome on top, abstract bars
+   and pills suggesting the real layout below. Pure decoration. */
+.tut-shot {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--field);
+}
+
+.tut-shot-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tut-shot-bar > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+.tut-shot-label {
+  margin-left: 8px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.tut-shot-body {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  min-height: 128px;
+  padding: 14px;
+}
+
+.shot-table,
+.shot-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.shot-tr,
+.shot-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shot-check {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-tr.head i {
+  height: 6px;
+  background: var(--border-strong);
+  opacity: 0.55;
+}
+
+.shot-tr i,
+.shot-code i,
+.shot-card i,
+.shot-step i,
+.shot-field i,
+.shot-check i {
+  display: block;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+}
+
+.w14 { width: 14%; }
+.w16 { width: 16%; }
+.w18 { width: 18%; }
+.w20 { width: 20%; }
+.w22 { width: 22%; }
+.w24 { width: 24%; }
+.w26 { width: 26%; }
+.w28 { width: 28%; }
+.w30 { width: 30%; }
+.w34 { width: 34%; }
+.w36 { width: 36%; }
+.w38 { width: 38%; }
+.w40 { width: 40%; }
+.w45 { width: 45%; }
+.w50 { width: 50%; }
+.w55 { width: 55%; }
+.w60 { width: 60%; }
+.w70 { width: 70%; }
+
+.shot-pill {
+  flex-shrink: 0;
+  width: 38px;
+  height: 9px;
+  border-radius: 99px;
+  background: var(--c, var(--ok));
+  opacity: 0.9;
+}
+
+.shot-pill.ok { --c: var(--ok); }
+.shot-pill.warn { --c: var(--warn); }
+.shot-pill.err { --c: var(--err); }
+.shot-pill.stellar { --c: var(--stellar); }
+.shot-pill.pix { --c: var(--pix); }
+.shot-pill.accent { --c: var(--accent); }
+
+.shot-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+
+.shot-scene {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 2px;
+}
+
+.shot-node {
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-node.accent {
+  border-color: var(--accent);
+}
+
+.shot-wire {
+  position: relative;
+  flex: 1;
+  height: 2px;
+  background: var(--border-strong);
+}
+
+.shot-packet {
+  position: absolute;
+  top: -4px;
+  left: 30%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.shot-packet.ok {
+  left: 60%;
+  background: var(--ok);
+}
+
+.shot-steps {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.shot-step {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-step.ok { border-color: color-mix(in oklab, var(--ok) 45%, var(--border)); }
+.shot-step.warn { border-color: color-mix(in oklab, var(--warn) 45%, var(--border)); }
+.shot-step.stellar { border-color: color-mix(in oklab, var(--stellar) 45%, var(--border)); }
+
+.shot-arrow {
+  align-self: center;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.shot-cards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.shot-cards.compact {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.shot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-card i.big {
+  height: 12px;
+}
+
+.shot-code {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-field {
+  padding: 9px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.shot-btn {
+  display: inline-block;
+  width: 108px;
+  height: 22px;
+  border: 1px solid var(--border-strong);
+  border-radius: 99px;
+  background: var(--surface-2);
+}
+
+.shot-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------------- modal -- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.modal {
+  width: 100%;
+  max-width: 420px;
+  padding: 26px;
+  animation: panelEnter 0.22s var(--settle) both;
+}
+
+.modal h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.modal p {
+  margin: 0 0 18px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* -------------------------------------------------------- responsive -- */
 
 @media (max-width: 960px) {
@@ -1433,6 +1810,10 @@ h1 {
     }
 
   .cp-diff {
+    grid-template-columns: 1fr;
+  }
+
+  .tut-feature {
     grid-template-columns: 1fr;
   }
 

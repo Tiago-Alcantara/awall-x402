@@ -63,12 +63,14 @@ export type Copy = {
     | "payments"
     | "policy"
     | "wallet"
-    | "health",
+    | "health"
+    | "tutorial",
     string
   >;
   live: {
     title: string;
     lede: string;
+    howTo: string;
     filterDecisionAria: string;
     allDecisions: string;
     empty: string;
@@ -87,6 +89,26 @@ export type Copy = {
     rail: string;
     names: [string, string, string];
     subs: [string, string, string];
+  };
+  tutorial: {
+    title: string;
+    lede: string;
+    featuredTitle: string;
+    featuredBody: string;
+    featuredPoints: [string, string, string];
+    featuredCta: string;
+    screensTitle: string;
+    screens: { title: string; body: string }[];
+    promptTitle: string;
+    promptBody: string;
+    promptSnippetTitle: string;
+    copyPrompt: string;
+  };
+  onboarding: {
+    title: string;
+    body: string;
+    go: string;
+    dismiss: string;
   };
   flow: {
     title: string;
@@ -402,10 +424,12 @@ export const COPY: Record<Lang, Copy> = {
       policy: "Política",
       wallet: "Carteira",
       health: "Saúde",
+      tutorial: "Tutorial",
     },
     live: {
       title: "Ao vivo",
       lede: "Veja de forma interativa o seu agente usando uma API com o gateway aplicado.",
+      howTo: "Como funciona?",
       filterDecisionAria: "Filtrar decisão",
       allDecisions: "Todas as decisões",
       empty:
@@ -425,6 +449,65 @@ export const COPY: Record<Lang, Copy> = {
       rail: "exact · Stellar",
       names: ["CLIENTE", "AWALL", "ORIGIN"],
       subs: ["agente / app", "gateway x402", "sua API"],
+    },
+    tutorial: {
+      title: "Como funciona o playground",
+      lede: "Um tour pelo console: o que cada tela mostra e onde acompanhar as requisições do seu agente em tempo real.",
+      featuredTitle: "Ao vivo — onde o seu agente aparece",
+      featuredBody:
+        "É a tela para deixar aberta durante o teste. Assim que o seu agente chamar o gateway, cada requisição aparece aqui em tempo real pelo stream SSE: a partícula atravessa a cena CLIENTE → AWALL → ORIGIN e a linha entra na tabela no momento em que o pacote chega à parede — a decisão aparece junto com a animação, nunca antes.",
+      featuredPoints: [
+        "A decisão de cada requisição vem no selo: allow_free (cota livre), payment_required (o 402), allow_credit (saldo pago) ou refunded (estorno).",
+        "Pagamentos sobem pela cena no trilho exact (Stellar) e entram na tabela com o selo do trilho.",
+        "Filtre por identidade ou por decisão; a tabela pagina de 10 em 10 linhas.",
+      ],
+      featuredCta: "Abrir o Ao vivo",
+      screensTitle: "As outras telas",
+      screens: [
+        {
+          title: "Fluxo",
+          body: "O ciclo 402 → pagamento → retentativa desenhado por offerId, alimentado pelo mesmo stream do Ao vivo.",
+        },
+        {
+          title: "Requisições",
+          body: "Agregado histórico por identidade, rota e hora: quem consumiu o quê.",
+        },
+        {
+          title: "Receita",
+          body: "Requisições recuperadas, volume por ativo e custo de infraestrutura das últimas 24 horas.",
+        },
+        {
+          title: "Identidades",
+          body: "Saldo de créditos, escore de abuso e multiplicador por cliente; o detalhe mostra o extrato do ledger.",
+        },
+        {
+          title: "Pagamentos",
+          body: "Auditoria de offers e liquidações: status, trilho, valor e chave de idempotência.",
+        },
+        {
+          title: "Política",
+          body: "A política em vigor — rotas, custos, cotas e preço do pacote — e a edição versionada.",
+        },
+        {
+          title: "Carteira",
+          body: "Gera uma carteira Stellar de testnet financiada pelo Friendbot para o seu agente pagar em XLM.",
+        },
+        {
+          title: "Saúde",
+          body: "Checagens do facilitator, do banco e do provedor Pix em tempo real.",
+        },
+      ],
+      promptTitle: "Dê este prompt a um agente",
+      promptBody:
+        "Cole o bloco em qualquer agente com acesso à rede e ele percorre o playground inteiro: cota gratuita, 402, matriz de rotas, pagamento e estorno. É o mesmo prompt do Caminho 3 da documentação do playground.",
+      promptSnippetTitle: "Prompt pronto para colar",
+      copyPrompt: "Copiar prompt",
+    },
+    onboarding: {
+      title: "Primeira vez no playground?",
+      body: "Um tour rápido mostra o que cada tela faz — e onde as requisições do seu agente aparecem em tempo real. Você pode reabrir depois pelo item Tutorial no menu lateral.",
+      go: "Ver o tutorial",
+      dismiss: "Explorar sozinho",
     },
     flow: {
       title: "Fluxo",
@@ -777,10 +860,12 @@ export const COPY: Record<Lang, Copy> = {
       policy: "Policy",
       wallet: "Wallet",
       health: "Health",
+      tutorial: "Tutorial",
     },
     live: {
       title: "Live",
       lede: "See your agent using an API with the gateway applied, live.",
+      howTo: "How does it work?",
       filterDecisionAria: "Filter decision",
       allDecisions: "All decisions",
       empty:
@@ -800,6 +885,65 @@ export const COPY: Record<Lang, Copy> = {
       rail: "exact · Stellar",
       names: ["CLIENT", "AWALL", "ORIGIN"],
       subs: ["agent / app", "x402 gateway", "your API"],
+    },
+    tutorial: {
+      title: "How the playground works",
+      lede: "A tour of the console: what each screen shows and where to watch your agent's requests in real time.",
+      featuredTitle: "Live — where your agent shows up",
+      featuredBody:
+        "This is the screen to keep open while you test. As soon as your agent calls the gateway, every request appears here in real time over the SSE stream: the particle crosses the CLIENT → AWALL → ORIGIN scene and the row lands in the table the moment the packet reaches the wall — the decision shows with the animation, never before it.",
+      featuredPoints: [
+        "Each request's decision comes on the pill: allow_free (free quota), payment_required (the 402), allow_credit (paid balance) or refunded (refund).",
+        "Payments ride up the scene on the exact rail (Stellar) and land in the table with the rail pill.",
+        "Filter by identity or decision; the table paginates 10 rows at a time.",
+      ],
+      featuredCta: "Open Live",
+      screensTitle: "The other screens",
+      screens: [
+        {
+          title: "Flow",
+          body: "The 402 → payment → retry cycle drawn per offerId, fed by the same stream as Live.",
+        },
+        {
+          title: "Requests",
+          body: "Historical rollup by identity, route and hour: who consumed what.",
+        },
+        {
+          title: "Revenue",
+          body: "Recovered requests, volume per asset and infrastructure cost over the last 24 hours.",
+        },
+        {
+          title: "Identities",
+          body: "Credit balance, abuse score and multiplier per client; the detail shows the ledger statement.",
+        },
+        {
+          title: "Payments",
+          body: "Audit of offers and settlements: status, rail, amount and idempotency key.",
+        },
+        {
+          title: "Policy",
+          body: "The policy in force — routes, costs, quotas and pack price — and the versioned editor.",
+        },
+        {
+          title: "Wallet",
+          body: "Generates a Friendbot-funded Stellar testnet wallet so your agent can pay in XLM.",
+        },
+        {
+          title: "Health",
+          body: "Live checks of the facilitator, the database and the Pix provider.",
+        },
+      ],
+      promptTitle: "Give this prompt to an agent",
+      promptBody:
+        "Paste the block into any agent with network access and it walks the whole playground: free quota, 402, the route matrix, payment and refund. It is the same prompt as Path 3 in the playground documentation.",
+      promptSnippetTitle: "Ready-to-paste prompt",
+      copyPrompt: "Copy prompt",
+    },
+    onboarding: {
+      title: "First time on the playground?",
+      body: "A quick tour shows what each screen does — and where your agent's requests appear in real time. You can reopen it later from the Tutorial item in the side menu.",
+      go: "Take the tour",
+      dismiss: "Explore on my own",
     },
     flow: {
       title: "Flow",

@@ -31,6 +31,7 @@ import { Flow } from "./FlowView";
 import { LiveFlow, type LiveFlowHandle } from "./LiveFlow";
 import { MenuButton, useSideMenu } from "./SideMenu";
 import { COPY, STORAGE_KEY, initialLang, type Copy, type Lang } from "./i18n";
+import { AGENT_PROMPT_EN, AGENT_PROMPT_PT } from "./agentPrompt";
 import {
   applyLiveEvent,
   defaultAssetDirectory,
@@ -54,6 +55,7 @@ const TABS = [
   "policy",
   "wallet",
   "health",
+  "tutorial",
 ] as const;
 
 type TabId = (typeof TABS)[number];
@@ -96,6 +98,8 @@ export function App() {
   const [readOnlyControl, setReadOnlyControl] = useState<boolean | undefined>(undefined);
   /** Remember a `409 not_testnet` probe for the session so tab switches keep the notice. */
   const [walletNotTestnet, setWalletNotTestnet] = useState(false);
+  /** The login-time tutorial prompt. Set by `handleSignedIn`, so it shows once per login. */
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
   useEffect(() => {
     const sync = () => setLocation(readLocation());
@@ -160,6 +164,9 @@ export function App() {
     setReadOnlyControl(me?.readOnlyControl);
     setWalletNotTestnet(false);
     setUser(me?.user ?? signedInUser);
+    // Once per login: only this handler opens the onboarding, so a reload on a
+    // live session (the `whoami` path above) never reopens it.
+    setShowOnboarding(true);
   }, []);
 
   // The URL follows the session: no session means `/login`, and a session
@@ -268,7 +275,9 @@ export function App() {
         />
 
         <div key={`${location.tab}:${location.identityId ?? ""}`} className="panel-animate">
-          {location.tab === "live" && <Live rows={stream.rows} error={stream.error} t={t} />}
+          {location.tab === "live" && (
+            <Live rows={stream.rows} error={stream.error} onOpenTutorial={() => go("/tutorial")} t={t} />
+          )}
           {location.tab === "flow" && (
             <Flow
               trails={stream.trails}
@@ -289,8 +298,20 @@ export function App() {
             <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} t={t} />
           )}
           {location.tab === "health" && <Health t={t} />}
+          {location.tab === "tutorial" && <Tutorial t={t} onBackToLive={() => go("/live")} />}
         </div>
       </div>
+
+      {showOnboarding && (
+        <OnboardingModal
+          t={t}
+          onGo={() => {
+            setShowOnboarding(false);
+            go("/tutorial");
+          }}
+          onDismiss={() => setShowOnboarding(false)}
+        />
+      )}
     </div>
   );
 }
@@ -387,6 +408,14 @@ function NavIcon({ name }: { name: TabId }) {
       return (
         <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </svg>
+      );
+    case "tutorial":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
         </svg>
       );
   }
@@ -729,7 +758,17 @@ function TablePager({
   );
 }
 
-function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy }) {
+function Live({
+  rows,
+  error,
+  onOpenTutorial,
+  t,
+}: {
+  rows: LiveEvent[];
+  error: string;
+  onOpenTutorial: () => void;
+  t: Copy;
+}) {
   const [decision, setDecision] = useState("");
   const [identity, setIdentity] = useState("");
   const [page, setPage] = useState(1);
@@ -795,7 +834,17 @@ function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy })
 
   return (
     <section>
-      <h1>{t.live.title}</h1>
+      <h1>
+        {t.live.title}
+        <button type="button" className="btn sm quiet live-howto" onClick={onOpenTutorial}>
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          {t.live.howTo}
+        </button>
+      </h1>
       <p className="lede">{t.live.lede}</p>
       {error && <p className="banner bad">{error}</p>}
       <LiveFlow ref={flowRef} labels={t.scene} />
@@ -859,6 +908,252 @@ function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy })
       )}
     </section>
   );
+}
+
+function OnboardingModal({
+  t,
+  onGo,
+  onDismiss,
+}: {
+  t: Copy;
+  onGo: () => void;
+  onDismiss: () => void;
+}) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onDismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onDismiss]);
+
+  return (
+    <div className="modal-backdrop" role="presentation" onClick={onDismiss}>
+      <div
+        className="modal panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboarding-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <h2 id="onboarding-title">{t.onboarding.title}</h2>
+        <p>{t.onboarding.body}</p>
+        <div className="modal-actions">
+          <button type="button" className="btn primary" onClick={onGo} autoFocus>
+            {t.onboarding.go}
+          </button>
+          <button type="button" className="btn quiet" onClick={onDismiss}>
+            {t.onboarding.dismiss}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Shot kinds zip with `t.tutorial.screens`, kept in the nav order after `live`. */
+const TUTORIAL_SHOTS = [
+  "flow",
+  "requests",
+  "revenue",
+  "identities",
+  "payments",
+  "policy",
+  "wallet",
+  "health",
+] as const;
+
+type ShotKind = "live" | (typeof TUTORIAL_SHOTS)[number];
+
+function Tutorial({ t, onBackToLive }: { t: Copy; onBackToLive: () => void }) {
+  const prompt = t.lang === "pt" ? AGENT_PROMPT_PT : AGENT_PROMPT_EN;
+  return (
+    <section>
+      <h1>{t.tutorial.title}</h1>
+      <p className="lede">{t.tutorial.lede}</p>
+
+      <article className="tut-feature panel">
+        <div className="tut-feature-copy">
+          <h2>{t.tutorial.featuredTitle}</h2>
+          <p>{t.tutorial.featuredBody}</p>
+          <ul>
+            {t.tutorial.featuredPoints.map((point) => (
+              <li key={point}>{point}</li>
+            ))}
+          </ul>
+          <button type="button" className="btn sm" onClick={onBackToLive}>
+            {t.tutorial.featuredCta}
+          </button>
+        </div>
+        <TutorialShot kind="live" label={t.tabs.live} />
+      </article>
+
+      <h2 className="tut-screens-title">{t.tutorial.screensTitle}</h2>
+      <div className="tut-grid">
+        {t.tutorial.screens.map((screen, index) => (
+          <article key={screen.title} className="tut-card panel">
+            <TutorialShot kind={TUTORIAL_SHOTS[index] ?? "requests"} label={screen.title} />
+            <h3>{screen.title}</h3>
+            <p>{screen.body}</p>
+          </article>
+        ))}
+      </div>
+
+      <div className="tut-prompt">
+        <h2>{t.tutorial.promptTitle}</h2>
+        <p className="lede">{t.tutorial.promptBody}</p>
+        <div className="code-frame">
+          <div className="code-bar">
+            <span>{t.tutorial.promptSnippetTitle}</span>
+            <span>{t.lang === "pt" ? "pt-BR" : "en"}</span>
+          </div>
+          <pre className="code-pre">{prompt}</pre>
+        </div>
+        <CopyButton text={prompt} label={t.tutorial.copyPrompt} t={t} />
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Stylized miniature of a console screen — a decoration, not data: bars, dots
+ * and pills suggest the layout so the explanation next to it lands on the
+ * right screen. The whole block is `aria-hidden`; the copy carries the info.
+ */
+function TutorialShot({ kind, label }: { kind: ShotKind; label: string }) {
+  return (
+    <div className="tut-shot" aria-hidden="true">
+      <div className="tut-shot-bar">
+        <i />
+        <i />
+        <i />
+        <span className="tut-shot-label">{label}</span>
+      </div>
+      <div className="tut-shot-body">
+        <ShotBody kind={kind} />
+      </div>
+    </div>
+  );
+}
+
+function ShotBody({ kind }: { kind: ShotKind }) {
+  switch (kind) {
+    case "live":
+      return (
+        <>
+          <div className="shot-scene">
+            <span className="shot-node" />
+            <span className="shot-wire"><i className="shot-packet" /></span>
+            <span className="shot-node accent" />
+            <span className="shot-wire"><i className="shot-packet ok" /></span>
+            <span className="shot-node" />
+          </div>
+          <div className="shot-table">
+            <div className="shot-tr head"><i className="w18" /><i className="w26" /><i className="w20" /><i className="w24" /></div>
+            <div className="shot-tr"><span className="shot-pill ok" /><i className="w34" /><i className="w22" /><i className="w14" /></div>
+            <div className="shot-tr"><span className="shot-pill warn" /><i className="w28" /><i className="w18" /><i className="w14" /></div>
+            <div className="shot-tr"><span className="shot-pill stellar" /><i className="w30" /><i className="w24" /><i className="w14" /></div>
+            <div className="shot-tr"><span className="shot-pill ok" /><i className="w26" /><i className="w20" /><i className="w14" /></div>
+          </div>
+        </>
+      );
+    case "flow":
+      return (
+        <>
+          <div className="shot-steps">
+            <span className="shot-step"><i className="w50" /><i className="w34" /></span>
+            <span className="shot-arrow">→</span>
+            <span className="shot-step warn"><i className="w50" /><i className="w34" /></span>
+            <span className="shot-arrow">→</span>
+            <span className="shot-step stellar"><i className="w50" /><i className="w34" /></span>
+            <span className="shot-arrow">→</span>
+            <span className="shot-step ok"><i className="w50" /><i className="w34" /></span>
+          </div>
+          <div className="shot-table">
+            <div className="shot-tr"><span className="shot-pill warn" /><i className="w30" /><i className="w20" /></div>
+            <div className="shot-tr"><span className="shot-pill stellar" /><i className="w36" /><i className="w20" /></div>
+            <div className="shot-tr"><span className="shot-pill ok" /><i className="w26" /><i className="w20" /></div>
+          </div>
+        </>
+      );
+    case "requests":
+      return (
+        <div className="shot-table">
+          <div className="shot-tr head"><i className="w16" /><i className="w28" /><i className="w22" /><i className="w18" /></div>
+          <div className="shot-tr"><i className="w14" /><i className="w34" /><i className="w24" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w14" /><i className="w30" /><i className="w28" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w14" /><i className="w36" /><i className="w20" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w14" /><i className="w26" /><i className="w24" /><i className="w16" /></div>
+        </div>
+      );
+    case "revenue":
+      return (
+        <>
+          <div className="shot-cards">
+            <span className="shot-card"><i className="w70" /><i className="w50 big" /></span>
+            <span className="shot-card"><i className="w60" /><i className="w40 big" /></span>
+            <span className="shot-card"><i className="w70" /><i className="w45 big" /></span>
+            <span className="shot-card"><i className="w55" /><i className="w40 big" /></span>
+          </div>
+          <div className="shot-cards compact">
+            <span className="shot-card"><i className="w70" /><i className="w45 big" /></span>
+            <span className="shot-card"><i className="w60" /><i className="w50 big" /></span>
+            <span className="shot-card"><i className="w70" /><i className="w40 big" /></span>
+          </div>
+        </>
+      );
+    case "identities":
+      return (
+        <div className="shot-table">
+          <div className="shot-tr head"><i className="w24" /><i className="w14" /><i className="w22" /><i className="w18" /></div>
+          <div className="shot-tr"><i className="w36" /><span className="shot-pill accent" /><i className="w22" /><i className="w14" /></div>
+          <div className="shot-tr"><i className="w32" /><span className="shot-pill ok" /><i className="w18" /><i className="w14" /></div>
+          <div className="shot-tr"><i className="w38" /><span className="shot-pill warn" /><i className="w24" /><i className="w14" /></div>
+          <div className="shot-tr"><i className="w30" /><span className="shot-pill accent" /><i className="w20" /><i className="w14" /></div>
+        </div>
+      );
+    case "payments":
+      return (
+        <div className="shot-table">
+          <div className="shot-tr head"><i className="w26" /><i className="w16" /><i className="w20" /><i className="w18" /></div>
+          <div className="shot-tr"><i className="w34" /><span className="shot-pill stellar" /><i className="w20" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w30" /><span className="shot-pill pix" /><i className="w24" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w36" /><span className="shot-pill warn" /><i className="w18" /><i className="w16" /></div>
+          <div className="shot-tr"><i className="w28" /><span className="shot-pill stellar" /><i className="w22" /><i className="w16" /></div>
+        </div>
+      );
+    case "policy":
+      return (
+        <>
+          <div className="shot-cards compact">
+            <span className="shot-card"><i className="w70" /><i className="w45 big" /></span>
+            <span className="shot-card"><i className="w60" /><i className="w50 big" /></span>
+            <span className="shot-card"><i className="w70" /><i className="w40 big" /></span>
+          </div>
+          <div className="shot-code"><i className="w70" /><i className="w45" /><i className="w60" /><i className="w30" /><i className="w55" /></div>
+        </>
+      );
+    case "wallet":
+      return (
+        <>
+          <div className="shot-field"><i className="w70" /></div>
+          <div className="shot-row-between"><span className="shot-btn" /><span className="shot-pill ok" /></div>
+          <div className="shot-cards compact">
+            <span className="shot-card"><i className="w60" /><i className="w45 big" /></span>
+            <span className="shot-card"><i className="w70" /><i className="w40 big" /></span>
+            <span className="shot-card"><i className="w55" /><i className="w50 big" /></span>
+          </div>
+        </>
+      );
+    case "health":
+      return (
+        <div className="shot-checks">
+          <div className="shot-check"><span className="shot-dot" /><i className="w40" /><span className="shot-pill ok" /></div>
+          <div className="shot-check"><span className="shot-dot" /><i className="w34" /><span className="shot-pill ok" /></div>
+          <div className="shot-check"><span className="shot-dot" /><i className="w45" /><span className="shot-pill ok" /></div>
+        </div>
+      );
+  }
 }
 
 function Requests({ t }: { t: Copy }) {

@@ -341,6 +341,25 @@ Aba para gerar uma carteira efêmera de `stellar:testnet` pelo endpoint
   taxa (`429`) e erro de consulta ao Horizon exibem orientação explícita de nova
   tentativa.
 
+### Tutorial
+
+`/tutorial`: tour do playground dentro do próprio console. Abre com a tela Ao
+vivo em destaque — explica que as requisições do agente do usuário aparecem ali
+em tempo real via SSE, com a partícula e o selo de decisão — seguida de um
+cartão por tela restante, cada um com uma miniatura estilizada do layout
+(`tut-shot`, barras e selos abstratos, `aria-hidden`: decoração, não dado) e um
+parágrafo de explicação. No fim, o prompt de agente pronto para colar — o mesmo
+do Caminho 3 de `docs/09-guia-avaliador.md` e da documentação
+(`SNIPPET_AGENT_PROMPT_*` em `apps/landing/src/i18n.ts`), copiado para
+`src/agentPrompt.ts` do console porque os apps são bundles separados; as três
+cópias precisam acompanhar o `awall.playground.yaml` à mão.
+
+O acesso é por três portas: o item Tutorial na navegação lateral, o botão "Como
+funciona?" no título da tela Ao vivo, e o modal de boas-vindas — exibido uma vez
+por login (só o handler de sign-in o abre, então recarregar com sessão viva não
+o repete), com "Ver o tutorial" levando à aba e "Explorar sozinho" fechando
+(também em `Esc` ou no pano de fundo).
+
 ## Contrato de API que o gateway precisa expor
 
 Endpoints de leitura do console, todos sob o prefixo de controle:
