@@ -8,7 +8,6 @@ export const EN: Record<string, string> = {
   "ltop": "Top",
   "docs": "Docs and playground",
   "docs2": "Docs and playground <span>→</span>",
-  "hero.eyebrow": "Open source x402 gateway · Stellar + Pix",
   "hero.h1": "Your API behind a wall that knows how to charge.",
   "hero.sub": "AWall sits in front of the API. Within the quota, the call goes through. Over the quota, the answer is <code>402 Payment Required</code> with a credit pack and two rails in the same <code>accepts</code>: <code>exact</code> on Stellar and Pix. The origin never knows the payment exists.",
   "hero.start": "Get started <span>→</span>",
