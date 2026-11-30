@@ -335,12 +335,11 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: React.FormEvent): Promise<void> {
-    event.preventDefault();
+  async function signInWith(user: string, pass: string): Promise<void> {
     setBusy(true);
     setError("");
     try {
-      const result = await signIn(username, password);
+      const result = await signIn(user, pass);
       // The typed password is dropped either way: nothing keeps it after the
       // call. A demo deployment refills the form so a wrong try is one click away.
       setPassword(demo?.password ?? "");
@@ -363,8 +362,26 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
     }
   }
 
+  async function submit(event: React.FormEvent): Promise<void> {
+    event.preventDefault();
+    await signInWith(username, password);
+  }
+
   return (
     <div className="login">
+      {demo && (
+        <button
+          type="button"
+          className="btn primary login-demo"
+          disabled={busy}
+          onClick={() => void signInWith(demo.username, demo.password)}
+        >
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+          </svg>
+          {busy ? "Entrando…" : "Entrar na demonstração"}
+        </button>
+      )}
       <form className="panel" onSubmit={(event) => void submit(event)}>
         <div className="console-brand">
           <BrandMark />
@@ -397,11 +414,6 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
           </svg>
           {busy ? "Entrando…" : "Entrar"}
         </button>
-        {!demo && (
-          <p className="hint">
-            Sem usuário ainda? Crie o primeiro com <span className="mono">pnpm --filter @awall/gateway create-user</span>.
-          </p>
-        )}
       </form>
     </div>
   );
