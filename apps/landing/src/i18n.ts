@@ -494,6 +494,11 @@ ANTES DE COMEÇAR:
   MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
   (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
   meio zera cota e saldo.
+- Carteira para o passo 7a: a carteira Stellar de testnet financiada —
+  patrocinada pelo friendbot — só é criada no painel do playground. Peça
+  ao usuário para abrir $BASE/wallet (aba Carteira), clicar em gerar e
+  lhe entregar a chave secreta S…, exibida uma única vez. Não tente criar
+  nem financiar carteira por conta própria.
 
 CHECKLIST, nesta ordem:
 1. GET $BASE/v1/health com a KEY → esperado 200, nunca 402 (rota isenta por
@@ -569,6 +574,11 @@ BEFORE YOU START:
   the SAME value on every /v1/* request — the gateway derives the identity
   (x-awall-identity header, idt_k_…) from the key's hash; switching keys
   mid-run resets quota and balance.
+- Wallet for step 7a: the funded Stellar testnet wallet — sponsored
+  through the friendbot — is only created in the playground panel. Ask
+  the user to open $BASE/wallet (the Carteira tab), click generate and
+  hand you the S… secret key, shown only once. Do not try to create or
+  fund a wallet yourself.
 
 CHECKLIST, in this order:
 1. GET $BASE/v1/health with the KEY → expect 200, never 402 (the route is
