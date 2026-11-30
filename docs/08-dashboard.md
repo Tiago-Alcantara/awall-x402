@@ -102,7 +102,15 @@ navegador esteja em inglês), servido sob `/documentacao/`. Em produção, o bui
 do console roda `pnpm --filter @awall/landing build:embed`, que grava o
 resultado em `dist/documentacao`. Em desenvolvimento, o servidor do console
 (`:4179`) encaminha `/documentacao` para o dev server do app (`:4180`), então
-as duas páginas ficam na mesma origem. O fundo é o mesmo campo de poeira da landing
+as duas páginas ficam na mesma origem.
+
+**Barras laterais retráteis.** A documentação e o console têm o mesmo botão de
+menu hambúrguer na barra de topo (`src/SideMenu.tsx` em cada app). No desktop
+ele recolhe a coluna e a escolha fica em `localStorage.awall_side_collapsed`;
+abaixo de 960px a barra vira uma gaveta fechada por padrão, com os itens um
+embaixo do outro, que fecha em `Esc`, numa tecla, ou ao escolher uma seção —
+o estado é o mesmo nos dois apps, mas `open` nunca atravessa telas de login.
+ O fundo é o mesmo campo de poeira da landing
 (`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
 de todo o conteúdo. A página usa o mesmo shell do console: barra lateral com o
 bloco de marca, navegação por ícones com a seção ativa destacada conforme a

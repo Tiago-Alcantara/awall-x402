@@ -480,6 +480,45 @@ button.console-brand {
   gap: 8px;
 }
 
+.side-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.side-toggle:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.side-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side-backdrop {
+  display: none;
+}
+
+@media (min-width: 961px) {
+  .console-frame.side-collapsed {
+    grid-template-columns: 1fr;
+  }
+
+  .console-frame.side-collapsed .console-side {
+    display: none;
+  }
+}
+
 .console-session {
   font-size: 12.5px;
   color: var(--text-secondary);
@@ -1332,17 +1371,33 @@ h1 {
     grid-template-columns: 1fr;
   }
 
+  /* The sidebar becomes a drawer behind the hamburger: closed by default,
+     items stacked one under the other. */
   .console-side {
-    position: static;
-    height: auto;
-    overflow-y: visible;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(280px, 85vw);
+    background: rgba(5, 5, 5, 0.96);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
 
-  .console-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
+  .side-open .console-side {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease;
+  }
+
+  .side-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.55);
   }
 
   .cp-diff {

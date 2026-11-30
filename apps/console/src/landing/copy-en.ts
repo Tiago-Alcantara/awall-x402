@@ -96,6 +96,10 @@ export const EN: Record<string, string> = {
 };
 
 export const EN_ATTRS: Record<string, Record<string, string>> = {
+  "docs": {
+    "aria-label": "Docs and playground",
+    "title": "Docs and playground"
+  },
   "lang": {
     "aria-label": "Language"
   },

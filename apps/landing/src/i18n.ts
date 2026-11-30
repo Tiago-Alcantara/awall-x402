@@ -22,6 +22,8 @@ export type Copy = {
     github: string;
     menuTitle: string;
     menuDesc: string;
+    menuOpen: string;
+    menuClose: string;
   };
   hero: {
     title: string;
@@ -399,6 +401,8 @@ export const COPY: Record<Lang, Copy> = {
       github: "GitHub",
       menuTitle: "Documentação",
       menuDesc: "Seções do guia técnico e playground",
+      menuOpen: "Abrir menu",
+      menuClose: "Fechar menu",
     },
     hero: {
       title: "402 Payment Required no lugar do 429.",
@@ -793,6 +797,8 @@ export const COPY: Record<Lang, Copy> = {
       github: "GitHub",
       menuTitle: "Documentation",
       menuDesc: "Technical guide sections and playground",
+      menuOpen: "Open menu",
+      menuClose: "Close menu",
     },
     hero: {
       title: "402 Payment Required instead of 429.",

@@ -29,6 +29,7 @@ import {
 } from "./wallet";
 import { Flow } from "./FlowView";
 import { LiveFlow, type LiveFlowHandle } from "./LiveFlow";
+import { MenuButton, useSideMenu } from "./SideMenu";
 import { COPY, STORAGE_KEY, initialLang, type Copy, type Lang } from "./i18n";
 import {
   applyLiveEvent,
@@ -88,6 +89,7 @@ function go(path: string): void {
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
   const [location, setLocation] = useState<Location>(readLocation);
+  const menu = useSideMenu();
   /** `undefined` while the session is still being checked. */
   const [user, setUser] = useState<ConsoleUser | null | undefined>(undefined);
   /** `AWALL_READONLY_CONTROL` on the gateway: admin writes answer 403. `undefined` until `/auth/me` responds. */
@@ -188,9 +190,17 @@ export function App() {
   }
 
   return (
-    <div className="console-frame">
-      <aside className="console-side">
-        <button type="button" className="console-brand" onClick={() => go("/live")} aria-label={t.shell.brandAria}>
+    <div className={`console-frame${menu.collapsed ? " side-collapsed" : ""}${menu.open ? " side-open" : ""}`}>
+      <aside className="console-side" id="console-side">
+        <button
+          type="button"
+          className="console-brand"
+          onClick={() => {
+            menu.close();
+            go("/live");
+          }}
+          aria-label={t.shell.brandAria}
+        >
           <BrandMark />
           <span>AWall</span>
           <span className="brand-tag">x402</span>
@@ -203,7 +213,10 @@ export function App() {
               key={id}
               type="button"
               aria-current={location.tab === id || (id === "identities" && location.tab === "identity") ? "page" : undefined}
-              onClick={() => go(`/${id}`)}
+              onClick={() => {
+                menu.close();
+                go(`/${id}`);
+              }}
             >
               <NavIcon name={id} />
               <span>{t.tabs[id]}</span>
@@ -223,10 +236,20 @@ export function App() {
           <SessionBar user={user} t={t} />
         </div>
       </aside>
+      {menu.open && (
+        <button type="button" className="side-backdrop" tabIndex={-1} aria-label={t.shell.menuClose} onClick={menu.close} />
+      )}
 
       <div className="console-main">
         <div className="console-topbar">
           <div className="console-topbar-left">
+            <MenuButton
+              expanded={menu.expanded}
+              onClick={menu.toggle}
+              openLabel={t.shell.menuOpen}
+              closeLabel={t.shell.menuClose}
+              controls="console-side"
+            />
             {stream.error ? (
               <span className="cp-pill err"><i className="live-dot err" />{t.shell.sseReconnecting}</span>
             ) : (

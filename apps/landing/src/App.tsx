@@ -3,6 +3,7 @@ import { CodeBlock } from "./CodeBlock.js";
 import { ConsolePreview } from "./ConsolePreview.js";
 import { CopyButton } from "./CopyButton.js";
 import { Dust } from "./Dust.js";
+import { MenuButton, useSideMenu } from "./SideMenu.js";
 import {
   COPY,
   REPO_URL,
@@ -261,6 +262,7 @@ function FlowArrow({ label }: { label: string }) {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
+  const menu = useSideMenu();
   const [wireMode, setWireMode] = useState<WireMode>("awall");
   const [railTab, setRailTab] = useState<RailTab>("m2m");
   const [quickTab, setQuickTab] = useState<string>("dev");
@@ -348,8 +350,8 @@ export function App() {
   return (
     <div id="top">
       <Dust />
-      <div className="docs-shell">
-        <aside className="docs-side">
+      <div className={`docs-shell${menu.collapsed ? " side-collapsed" : ""}${menu.open ? " side-open" : ""}`}>
+        <aside className="docs-side" id="docs-side">
           <BrandWordmark className="console-brand" onClick={goTop} />
           <p className="docs-side-desc">{t.nav.menuDesc}</p>
           <nav className="docs-nav" aria-label={t.nav.menuTitle}>
@@ -360,6 +362,7 @@ export function App() {
               onClick={(event) => {
                 event.preventDefault();
                 setActiveSection("");
+                menu.close();
                 goTop();
               }}
             >
@@ -384,7 +387,10 @@ export function App() {
                 href={`#${section.id}`}
                 className="docs-nav-link"
                 aria-current={activeSection === section.id ? "location" : undefined}
-                onClick={() => setActiveSection(section.id)}
+                onClick={() => {
+                  setActiveSection(section.id);
+                  menu.close();
+                }}
               >
                 <DocsNavIcon id={section.id} />
                 <span>{section.label}</span>
@@ -405,10 +411,20 @@ export function App() {
             </div>
           </div>
         </aside>
+        {menu.open && (
+          <button type="button" className="side-backdrop" tabIndex={-1} aria-label={t.nav.menuClose} onClick={menu.close} />
+        )}
 
         <div className="docs-main">
           <div className="docs-topbar">
             <div className="console-topbar-left">
+              <MenuButton
+                expanded={menu.expanded}
+                onClick={menu.toggle}
+                openLabel={t.nav.menuOpen}
+                closeLabel={t.nav.menuClose}
+                controls="docs-side"
+              />
               <span className="cp-pill accent">{t.nav.menuTitle}</span>
             </div>
             <div className="nav-actions">

@@ -828,6 +828,45 @@ pre,
   text-transform: uppercase;
 }
 
+.side-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.side-toggle:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.side-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+
+.side-backdrop {
+  display: none;
+}
+
+@media (min-width: 961px) {
+  .docs-shell.side-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-shell.side-collapsed .docs-side {
+    display: none;
+  }
+}
+
 /* Hairline matrix grid */
 .matrix-3 {
   display: grid;
@@ -2188,41 +2227,38 @@ pre,
     height: 220px;
   }
 
+  /* The sidebar becomes a drawer behind the hamburger: closed by default,
+     items stacked one under the other. */
   .docs-side {
-    height: auto;
-    max-height: none;
-    overflow: visible;
-    z-index: 30;
-    padding: 10px 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-    background: rgba(5, 5, 5, 0.8);
-    backdrop-filter: blur(10px);
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 60;
+    width: min(280px, 85vw);
+    background: rgba(5, 5, 5, 0.96);
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.25s ease, visibility 0s linear 0.25s;
   }
 
-  .docs-side .console-brand,
-  .docs-side-desc,
-  .docs-side-foot {
-    display: none;
+  .side-open .docs-side {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.25s ease;
   }
 
-  .docs-nav {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .docs-side-cta {
-    margin-top: 0;
-  }
-
-  .docs-topbar {
-    position: static;
+  .side-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 55;
+    border: 0;
+    padding: 0;
+    background: rgba(0, 0, 0, 0.55);
   }
 
   .section[id],
   .tutorial-step-card {
-    scroll-margin-top: 128px;
+    scroll-margin-top: 84px;
   }
 
   .cp-cards {
@@ -2235,10 +2271,6 @@ pre,
     padding: 0 16px;
   }
 
-  .section[id],
-  .tutorial-step-card {
-    scroll-margin-top: 172px;
-  }
 
   .hero {
     padding: 40px 0 44px;
