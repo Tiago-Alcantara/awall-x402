@@ -753,7 +753,7 @@ export const COPY: Record<Lang, Copy> = {
       ],
       callout: {
         title: "Tudo em ambiente de teste",
-        body: "O trilho exact paga em XLM de testnet do friendbot, sem valor real e sem migração para pubnet; o Pix roda em Modo Teste do provedor e só o operador quita a cobrança. Nunca cole uma chave secreta de pubnet no playground.",
+        body: "O trilho exact paga em XLM de testnet do friendbot, sem valor real e sem migração para pubnet; o Pix não está ativo no playground: a entrada pix ainda aparece no 402, mas sem QR Code e sem como ser paga. Nunca cole uma chave secreta de pubnet no playground.",
       },
     },
     footer: {
@@ -1147,7 +1147,7 @@ export const COPY: Record<Lang, Copy> = {
       ],
       callout: {
         title: "Everything runs on test environments",
-        body: "The exact rail pays in friendbot testnet XLM, worthless and non-transferable to pubnet; Pix runs on the provider's Test Mode and only the operator settles the charge. Never paste a pubnet secret key into the playground.",
+        body: "The exact rail pays in friendbot testnet XLM, worthless and non-transferable to pubnet; Pix is not active in the playground: the pix entry still shows up in the 402, but with no QR code and no way to pay it. Never paste a pubnet secret key into the playground.",
       },
     },
     footer: {

@@ -53,9 +53,9 @@ Identidades, Pagamentos) leem do banco e mostram o passado normalmente.
 - **Stellar testnet.** O trilho `exact` paga em XLM de teste, sem valor real.
   O playground não anuncia USDC: uma conta financiada pelo friendbot paga sem
   precisar de trustline.
-- **Pix em ambiente de teste** (Modo Teste do provedor). Nenhum app de banco
-  quita a cobrança: a quitação é simulada pelo operador, como descrito no
-  caminho 1.
+- **Pix não está ativo no playground.** Sem provedor configurado, o 402
+  continua anunciando a entrada `pix`, mas com `chargeId` `local_<offerId>` e
+  sem `brCode`: não há QR Code nem como pagar por esse trilho.
 - **Cota curta de propósito.** 1 crédito a cada ~60 segundos por identidade,
   para o 402 aparecer já na segunda chamada.
 - **Dados apagados periodicamente.** Os eventos brutos têm retenção de sete
