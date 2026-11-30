@@ -322,6 +322,32 @@ export function unseenLiveEvents(rows: LiveEvent[], seen: Set<string>): LiveEven
   return fresh;
 }
 
+const LANDED_CAP = 400;
+const LANDED_KEEP = 200;
+
+/**
+ * The Ao vivo table holds a new arrival's row until its particle lands on the
+ * wall (`landed` keys it may render). Rows already in the stream when the tab
+ * mounts seed the set so the backlog renders immediately instead of waiting
+ * on a beat it never had — the same history the seen-set skips.
+ */
+export function landedLiveRows(rows: LiveEvent[], landed: ReadonlySet<string>): LiveEvent[] {
+  return rows.filter((row) => landed.has(liveEventKey(row)));
+}
+
+/**
+ * Release one arrival's row at its landing beat. Landing is idempotent — a
+ * replayed or twice-released key changes nothing — and the set is trimmed
+ * like the seen-set: the table keeps 80 rows, so a few hundred keys of
+ * runway absorb any burst still in flight.
+ */
+export function landLiveRow(landed: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  if (landed.has(key)) return landed;
+  const next = new Set(landed);
+  next.add(key);
+  return next.size > LANDED_CAP ? new Set([...next].slice(-LANDED_KEEP)) : next;
+}
+
 const BLOOM_CHUNKS = 64;
 const BLOOM_CHUNK_WORDS = 512;
 const BLOOM_BIT_MASK = BLOOM_CHUNKS * BLOOM_CHUNK_WORDS * 32 - 1;

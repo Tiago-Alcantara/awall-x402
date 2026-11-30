@@ -14,6 +14,8 @@ import {
   formatBrlCents,
   formatIsoClock,
   formatTransactionLabel,
+  landedLiveRows,
+  landLiveRow,
   liveEventKey,
   parseIsoMs,
   parseLiveEvent,
@@ -70,6 +72,73 @@ describe("live scene dedupe", () => {
     expect(fresh.map((event) => event.requestId)).toEqual(["req_3", "req_4"]);
     // A second pass over the same rows (a re-render or remount) emits nothing.
     expect(unseenLiveEvents(next, seen)).toHaveLength(0);
+  });
+});
+
+describe("live table landing gate", () => {
+  const row = (id: string, at: string): LiveEvent => ({
+    type: "request",
+    at,
+    requestId: id,
+    identityId: "idt_live",
+    route: "GET /v1/search",
+    decision: "allow_free",
+    credits: 1,
+    originStatus: 200,
+    latencyMs: 5,
+  });
+
+  it("renders the mount-time backlog immediately, no landing needed", () => {
+    const history = [row("req_2", "2026-11-29T10:00:02.000Z"), row("req_1", "2026-11-29T10:00:01.000Z")];
+    const landed = new Set(history.map(liveEventKey));
+    expect(landedLiveRows(history, landed).map((event) => event.requestId)).toEqual(["req_2", "req_1"]);
+  });
+
+  it("holds new arrivals until each one's own landing beat", () => {
+    const history = [row("req_1", "2026-11-29T10:00:01.000Z")];
+    let landed: ReadonlySet<string> = new Set(history.map(liveEventKey));
+    const rows = [row("req_3", "2026-11-29T10:00:03.000Z"), row("req_2", "2026-11-29T10:00:02.000Z"), ...history];
+
+    // Particles still in flight: only the backlog shows.
+    expect(landedLiveRows(rows, landed).map((event) => event.requestId)).toEqual(["req_1"]);
+
+    landed = landLiveRow(landed, liveEventKey(rows[1]!));
+    expect(landedLiveRows(rows, landed).map((event) => event.requestId)).toEqual(["req_2", "req_1"]);
+
+    // A faster particle landing first does not reorder the stream: rows
+    // always render in SSE order, whichever beat they landed on.
+    landed = landLiveRow(landed, liveEventKey(rows[0]!));
+    expect(landedLiveRows(rows, landed).map((event) => event.requestId)).toEqual(["req_3", "req_2", "req_1"]);
+  });
+
+  it("drops a landed key that left the stream instead of reviving it", () => {
+    const evicted = row("req_old", "2026-11-29T09:59:00.000Z");
+    const rows = [row("req_1", "2026-11-29T10:00:01.000Z")];
+    const landed = new Set([evicted, ...rows].map(liveEventKey));
+    expect(landedLiveRows(rows, landed).map((event) => event.requestId)).toEqual(["req_1"]);
+  });
+
+  it("releases a key once even when its event is delivered twice", () => {
+    const event = row("req_1", "2026-11-29T10:00:01.000Z");
+    let landed: ReadonlySet<string> = new Set();
+    landed = landLiveRow(landed, liveEventKey(event));
+    const once = landed;
+    landed = landLiveRow(landed, liveEventKey(event));
+    // Idempotent: the same set instance comes back, so React re-renders nothing.
+    expect(landed).toBe(once);
+    expect(landedLiveRows([event, event], landed)).toHaveLength(2);
+  });
+
+  it("trims the landed set like the seen-set once a burst lands", () => {
+    let landed: ReadonlySet<string> = new Set();
+    for (let i = 0; i < 500; i += 1) {
+      const event = row(`req_${i}`, `2026-11-29T10:${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}.000Z`);
+      landed = landLiveRow(landed, liveEventKey(event));
+    }
+    expect(landed.size).toBeLessThanOrEqual(400);
+    // The newest keys survive the trim: a row still in the stream never hides.
+    const newest = row("req_499", "2026-11-29T10:08:19.000Z");
+    expect(landedLiveRows([newest], landed)).toHaveLength(1);
   });
 });
 

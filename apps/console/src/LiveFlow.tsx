@@ -6,7 +6,16 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import type { LiveEvent } from "./api";
 import { LiveFlowScene } from "./liveflow";
 
-export type LiveFlowHandle = { push: (event: LiveEvent) => void };
+export type LiveFlowHandle = {
+  /**
+   * Queue an event for a packet. `onLand` fires when the packet reaches the
+   * wall — or immediately when the event draws no packet — so the caller can
+   * hold the event's row until the scene plays it. Returns `false` when no
+   * scene is mounted to take the event; the callback does not fire then and
+   * the caller releases the row itself.
+   */
+  push: (event: LiveEvent, onLand?: () => void) => boolean;
+};
 
 export const LiveFlow = forwardRef<LiveFlowHandle>(function LiveFlow(_props, ref) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -40,7 +49,12 @@ export const LiveFlow = forwardRef<LiveFlowHandle>(function LiveFlow(_props, ref
   useImperativeHandle(
     ref,
     () => ({
-      push: (event: LiveEvent) => sceneRef.current?.feed(event),
+      push: (event: LiveEvent, onLand?: () => void) => {
+        const scene = sceneRef.current;
+        if (!scene) return false;
+        scene.feed(event, onLand);
+        return true;
+      },
     }),
     [],
   );

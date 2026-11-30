@@ -80,13 +80,20 @@ type Packet = {
   decided: boolean;
   pulsed: boolean;
   done: boolean;
+  onLand?: () => void;
+};
+
+/** An event waiting for its packet, with the beat its row listens for. */
+type FeedEntry = {
+  event: LiveEvent;
+  onLand?: () => void;
 };
 type Dot = { ox: number; oy: number; phase: number; size: number; kind: "client" | "wall" | "origin" | "dust" };
 
 export class LiveFlowScene {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly observer: ResizeObserver;
-  private pending: LiveEvent[] = [];
+  private pending: FeedEntry[] = [];
   private emitIn = 0;
   private packets: Packet[] = [];
   private flash = 0;
@@ -117,23 +124,37 @@ export class LiveFlowScene {
     return new LiveFlowScene(stage, canvas, ctx);
   }
 
-  /** Detach the resize observer; the caller stops the animation loop. */
+  /**
+   * Detach the resize observer and release every landing callback still owed:
+   * the caller stops the animation loop, so no packet lands after this and a
+   * row waiting on the beat must not hang on it. The animation never gates
+   * the data.
+   */
   dispose(): void {
     this.observer.disconnect();
+    for (const entry of this.pending) entry.onLand?.();
+    this.pending = [];
+    for (const p of this.packets) this.land(p);
   }
 
-  /** Queue a real SSE event for the next packet. Order is preserved. */
-  feed(event: LiveEvent): void {
-    this.pending.push(event);
-    if (this.pending.length > 200) this.pending.shift();
+  /**
+   * Queue a real SSE event for the next packet. Order is preserved. `onLand`
+   * fires exactly once per fed event: when its packet reaches the wall,
+   * immediately when the event draws no packet or is dropped by the queue
+   * cap, or on dispose — so a view can hold the event's row until the
+   * animation catches up without the animation ever gating the data.
+   */
+  feed(event: LiveEvent, onLand?: () => void): void {
+    this.pending.push({ event, ...(onLand ? { onLand } : {}) });
+    if (this.pending.length > 200) this.pending.shift()?.onLand?.();
   }
 
   step(dt: number): void {
     this.time += dt;
     this.emitIn -= dt;
     if (this.emitIn <= 0 && this.pending.length > 0) {
-      const event = this.pending.shift();
-      if (event !== undefined) this.spawn(event);
+      const entry = this.pending.shift();
+      if (entry !== undefined) this.spawn(entry.event, entry.onLand);
       // A backlog drains faster so bursts do not lag minutes behind reality.
       this.emitIn = this.pending.length > 8 ? 0.05 : 0.18;
     }
@@ -142,6 +163,7 @@ export class LiveFlowScene {
       p.t += dt * p.speed;
       if (p.kind === "req" && p.t >= 1 && !p.decided) {
         p.decided = true;
+        this.land(p);
         if (p.tone === "refused") {
           p.kind = "r402";
           p.t = 0;
@@ -157,6 +179,7 @@ export class LiveFlowScene {
       }
       if (p.kind === "stellar" && p.t >= 1 && !p.done) {
         p.done = true;
+        this.land(p);
         this.ring = 1;
       }
     }
@@ -305,7 +328,7 @@ export class LiveFlowScene {
     ctx.globalCompositeOperation = "source-over";
   }
 
-  private spawn(event: LiveEvent): void {
+  private spawn(event: LiveEvent, onLand?: () => void): void {
     if (event.type === "payment") {
       // Every settled payment rides the single crypto rail; a `pix` rail is
       // drawn on it too rather than crashing or dropping the event.
@@ -318,11 +341,16 @@ export class LiveFlowScene {
         decided: false,
         pulsed: false,
         done: false,
+        ...(onLand ? { onLand } : {}),
       });
       return;
     }
     const tone = event.decision !== undefined ? REQUEST_TONE[event.decision] : undefined;
-    if (tone === undefined) return;
+    if (tone === undefined) {
+      // No packet, no landing beat: release the row now instead of never.
+      onLand?.();
+      return;
+    }
     this.packets.push({
       kind: "req",
       tone,
@@ -332,7 +360,15 @@ export class LiveFlowScene {
       decided: false,
       pulsed: false,
       done: false,
+      ...(onLand ? { onLand } : {}),
     });
+  }
+
+  /** Fire a packet's landing callback exactly once. */
+  private land(packet: Packet): void {
+    const onLand = packet.onLand;
+    packet.onLand = undefined;
+    onLand?.();
   }
 
   private resize(): void {

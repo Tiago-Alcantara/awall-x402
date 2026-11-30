@@ -116,7 +116,8 @@ do console (`src/ConsolePreview.tsx`) repete o que o console real mostra: a aba
 Ao vivo embute a mesma cena de partículas `CLIENTE → AWALL → ORIGIN`
 (`src/liveflow.ts`, cópia mantida em sincronia com a do console porque os dois
 apps são bundles separados) alimentada pelos eventos mocados — inclusive os que
-o botão de simulação produz — e a mesma paginação `Página N de M` da tabela.
+o botão de simulação produz, cujas linhas esperam a partícula chegar à parede
+como no console real — e a mesma paginação `Página N de M` da tabela.
 Dentro do quadro, a mesma poeira do fundo da página cobre a área principal,
 como no console real, onde o campo de poeira (`src/Dust.tsx`, sobre
 `src/landing/dust.ts`) deriva atrás do shell inteiro.
@@ -191,7 +192,13 @@ trilho que a cena desenha, o cripto (`exact`), em arco azul; um `payment` que
 informe outro trilho ainda é desenhado nesse arco. Ao abrir a aba, os eventos
 que chegaram em outra aba restauram o
 estado sem reanimar: a cena só ganha partículas dos eventos que chegam depois
-da montagem, um a um, na cadência da fila da cena.
+da montagem, um a um, na cadência da fila da cena. A linha de um evento novo
+também espera a sua partícula: ela só entra na tabela quando o pacote chega
+à parede (`onLand` da cena), então a decisão aparece junto com a animação e
+não antes dela. Evento que a cena não consegue animar — sem canvas, com
+`prefers-reduced-motion`, ou decisão sem pacote — libera a linha na hora: a
+animação nunca bloqueia o dado. As linhas presentes na montagem entram
+direto, como histórico, e a ordem do SSE é sempre a do stream.
 
 ### Fluxo
 

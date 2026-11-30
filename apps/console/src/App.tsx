@@ -33,6 +33,8 @@ import {
   applyLiveEvent,
   defaultAssetDirectory,
   extendAssetDirectory,
+  landedLiveRows,
+  landLiveRow,
   liveEventKey,
   parseLiveEvent,
   unseenLiveEvents,
@@ -600,20 +602,33 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   if (seenRef.current === null) {
     seenRef.current = new Set(rows.map(liveEventKey));
   }
+  // The same backlog also seeds the landed set: history renders at once, and
+  // only arrivals after the mount wait for their particle to reach the wall.
+  const [landed, setLanded] = useState<ReadonlySet<string>>(
+    () => new Set(seenRef.current ?? []),
+  );
 
   // Every SSE event becomes a particle, oldest first, paced by the scene's own
   // queue. Keys deduplicate the same event across renders; the mount-time seed
-  // above keeps remounts from replaying rows the stream already holds.
+  // above keeps remounts from replaying rows the stream already holds. Each
+  // new row joins the table when its packet lands on the wall, so the reader
+  // sees the decision with the animation, not before it. A scene that cannot
+  // play the event — unmounted canvas, reduced motion, a decision the scene
+  // draws no packet for — releases the row at once: the animation never
+  // gates the data.
   useEffect(() => {
     const seen = seenRef.current;
     if (!seen) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (const row of unseenLiveEvents(rows, seen)) {
-      flowRef.current?.push(row);
+      const key = liveEventKey(row);
+      const release = () => setLanded((current) => landLiveRow(current, key));
+      if (reduced || !flowRef.current?.push(row, release)) release();
     }
     if (seen.size > 400) seenRef.current = new Set([...seen].slice(-200));
   }, [rows]);
 
-  const visible = rows.filter((row) => {
+  const visible = landedLiveRows(rows, landed).filter((row) => {
     if (decision && row.decision !== decision) return false;
     if (identity && !row.identityId.includes(identity)) return false;
     return true;
@@ -666,7 +681,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
       </div>
       {visible.length === 0 ? (
         <div className="panel empty">
-          Nenhuma requisição recebida ainda. Faça uma chamada no gateway e ela aparecerá aqui instantaneamente.
+          Nenhuma requisição recebida ainda. Faça uma chamada no gateway e a linha aparece aqui quando a partícula pousa na parede.
         </div>
       ) : (
         <>

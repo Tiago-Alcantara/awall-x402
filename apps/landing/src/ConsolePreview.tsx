@@ -384,30 +384,49 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
   const flowRef = useRef<LiveFlowHandle>(null);
   const seenRef = useRef<Set<string>>(new Set());
   const simSeqRef = useRef(0);
+  // The events present at mount are backlog: they render immediately even
+  // though the scene replays them once. Rows the simulation adds later wait
+  // for their particle to reach the wall, like the real console's live tab.
+  const [landedIds, setLandedIds] = useState<ReadonlySet<string>>(
+    () => new Set(INITIAL_EVENTS.map((row) => row.id)),
+  );
 
   const filteredEvents = useMemo(
     () =>
       events.filter((row) => {
+        if (!landedIds.has(row.id)) return false;
         if (decisionFilter && row.decision !== decisionFilter) return false;
         if (identityFilter && !row.identityId.includes(identityFilter)) return false;
         return true;
       }),
-    [events, decisionFilter, identityFilter],
+    [events, landedIds, decisionFilter, identityFilter],
   );
 
   // Every mock event becomes a particle, oldest first, paced by the scene's
   // own queue — the same feed the real console runs as SSE rows arrive. The
   // seen-set outlives the scene: remounting the live tab swaps in a fresh
-  // canvas but never replays events a previous scene already consumed.
+  // canvas but never replays events a previous scene already consumed. A new
+  // row joins the table when its packet lands on the wall; when the scene
+  // cannot play it (reduced motion stills the loop, or no canvas is up) the
+  // row releases with the event — the animation never gates the data.
   useEffect(() => {
     const flow = flowRef.current;
     if (!flow) return;
     const seen = seenRef.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     for (let i = events.length - 1; i >= 0; i -= 1) {
       const row = events[i];
       if (!row || seen.has(row.id)) continue;
       seen.add(row.id);
-      flow.push(row);
+      const id = row.id;
+      const release = () =>
+        setLandedIds((current) => {
+          if (current.has(id)) return current;
+          const next = new Set(current);
+          next.add(id);
+          return next.size > 400 ? new Set([...next].slice(-200)) : next;
+        });
+      if (reduced || !flow.push(row, release)) release();
     }
     if (seen.size > 400) seenRef.current = new Set([...seen].slice(-200));
   }, [events, tab]);
