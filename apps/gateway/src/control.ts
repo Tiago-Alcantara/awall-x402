@@ -314,15 +314,14 @@ export function mountControl(app: Hono<ControlEnv>, deps: ControlDeps): void {
   app.use(`${prefix}/*`, async (c, next) => {
     const path = new URL(c.req.url).pathname;
     if (c.req.method === "OPTIONS") return next();
-    if (isPublicControl(path, prefix, c.req.method)) return next();
     // A session comes first, because it names a person and the audit trail
-    // wants that name. The bearer token stays as the fallback: scripts/demo.sh
-    // and the examples in deploy/README.md are built on it.
+    // wants that name — on public endpoints too: a signed-in call to one is
+    // still that person's call. The bearer token stays as the fallback:
+    // scripts/demo.sh and the examples in deploy/README.md are built on it.
     const session = await resolveSession(deps.db, getCookie(c, SESSION_COOKIE));
-    if (session) {
-      c.set("consoleSession", session);
-      return next();
-    }
+    if (session) c.set("consoleSession", session);
+    if (isPublicControl(path, prefix, c.req.method)) return next();
+    if (session) return next();
     if (authorized(c.req.raw.headers, deps.config.adminToken)) return next();
     // Only the stream takes a ticket, and only a ticket: the admin token never
     // travels in a query string, because a query string is logged everywhere.
@@ -678,6 +677,11 @@ function isPublicControl(path: string, prefix: string, method: string): boolean 
   if (path === `${prefix}/auth/login` && method === "POST") return true;
   if (path === `${prefix}/offers` || path.startsWith(`${prefix}/offers/`)) return true;
   if (path === `${prefix}/webhooks/abacatepay`) return true;
+  // The playground wallet is a throwaway testnet account anyone may mint:
+  // public on purpose so an evaluating agent can provision itself without a
+  // console session. The IP/session/daily caps inside the route are what hold
+  // the faucet, and off-testnet it refuses before touching a keypair.
+  if (path === `${prefix}/playground/wallet` && method === "POST") return true;
   // Envoy ext_authz calls the decision route with the original path appended,
   // so the whole subtree is the same public endpoint.
   if (path === `${prefix}/decide` || path.startsWith(`${prefix}/decide/`)) return true;

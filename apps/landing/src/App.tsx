@@ -22,15 +22,10 @@ import {
   type SignalInputs,
 } from "./pricing.js";
 import { typeOnScroll } from "./typing.js";
-import { WalletTutorial } from "./WalletTutorial.js";
 
-type Page = "docs" | "wallet-tutorial";
 type RailTab = "m2m" | "pix" | "full";
 type WireMode = "awall" | "legacy";
 
-const TUTORIAL_STEP_HASHES = new Set(
-  COPY.pt.walletTutorial.steps.map((step) => `#${step.id}`),
-);
 
 const DOC_SECTION_IDS = [
   "rails",
@@ -47,24 +42,6 @@ type DocSectionId = (typeof DOC_SECTION_IDS)[number];
 // position anchor navigation lands it at) counts as active.
 const SCROLLSPY_TOLERANCE = 2;
 
-export function readPageFromLocation(
-  loc: { search: string; hash: string } | undefined =
-    typeof window === "undefined" ? undefined : window.location,
-): Page {
-  if (!loc) return "docs";
-  const params = new URLSearchParams(loc.search);
-  const queryPage = params.get("page");
-  const hash = loc.hash;
-  if (
-    queryPage === "wallet-tutorial" ||
-    hash === "#wallet-tutorial" ||
-    hash === "#/wallet-tutorial" ||
-    TUTORIAL_STEP_HASHES.has(hash)
-  ) {
-    return "wallet-tutorial";
-  }
-  return "docs";
-}
 
 const PRESETS: Record<"clean" | "retry" | "scraper", SignalInputs> = {
   clean: { burst: 0, identical: 0, errors: 0, cache: 0 },
@@ -122,7 +99,7 @@ function ThesisIcon({ index }: { index: string }) {
   );
 }
 
-function DocsNavIcon({ id }: { id: DocSectionId | "wallet-tutorial" }) {
+function DocsNavIcon({ id }: { id: DocSectionId }) {
   const props = {
     className: "docs-nav-icon",
     viewBox: "0 0 24 24",
@@ -176,14 +153,6 @@ function DocsNavIcon({ id }: { id: DocSectionId | "wallet-tutorial" }) {
           <circle cx="12" cy="12" r="10" />
           <line x1="2" y1="12" x2="22" y2="12" />
           <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-        </svg>
-      );
-    case "wallet-tutorial":
-      return (
-        <svg {...props}>
-          <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
-          <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
-          <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
         </svg>
       );
   }
@@ -292,7 +261,6 @@ function FlowArrow({ label }: { label: string }) {
 
 export function App() {
   const [lang, setLang] = useState<Lang>(initialLang);
-  const [page, setPage] = useState<Page>(() => readPageFromLocation());
   const [wireMode, setWireMode] = useState<WireMode>("awall");
   const [railTab, setRailTab] = useState<RailTab>("m2m");
   const [quickTab, setQuickTab] = useState<string>("dev");
@@ -312,34 +280,17 @@ export function App() {
   const quote = computePackQuote(signals);
   const activeQuick = t.quickstart.tabs.find((tab) => tab.id === quickTab) ?? t.quickstart.tabs[0]!;
 
-  useEffect(() => {
-    const syncPage = () => setPage(readPageFromLocation());
-    window.addEventListener("popstate", syncPage);
-    window.addEventListener("hashchange", syncPage);
-    return () => {
-      window.removeEventListener("popstate", syncPage);
-      window.removeEventListener("hashchange", syncPage);
-    };
-  }, []);
-
   // Deep links such as /#pricing land at the top because the SPA mounts after
   // the browser's fragment scroll; re-apply the anchor once sections exist.
   useEffect(() => {
     const id = window.location.hash.slice(1);
-    const isDocAnchor =
-      page === "docs" && (DOC_SECTION_IDS as readonly string[]).includes(id);
-    const isStepAnchor = page === "wallet-tutorial" && TUTORIAL_STEP_HASHES.has(`#${id}`);
-    if (isDocAnchor || isStepAnchor) {
+    if ((DOC_SECTION_IDS as readonly string[]).includes(id)) {
       document.getElementById(id)?.scrollIntoView();
     }
     // Mount only: later hash changes are handled by the nav handlers.
   }, []);
 
   useEffect(() => {
-    if (page !== "docs") {
-      setActiveSection("");
-      return;
-    }
     const update = () => {
       // The activation line follows the computed scroll-margin-top (76px on
       // desktop, 128px/172px under the mobile breakpoints) so a section
@@ -372,58 +323,34 @@ export function App() {
       window.removeEventListener("resize", onScroll);
       if (frame !== 0) window.cancelAnimationFrame(frame);
     };
-  }, [page]);
+  }, []);
 
   useEffect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
-    document.title = page === "wallet-tutorial" ? t.walletTutorial.metaTitle : t.metaTitle;
+    document.title = t.metaTitle;
     try {
       window.localStorage.setItem("awall_landing_lang", lang);
     } catch {
       // Ignore storage errors.
     }
-  }, [lang, page, t.metaTitle, t.walletTutorial.metaTitle]);
+  }, [lang, t.metaTitle]);
 
-  const navigatePage = (nextPage: Page, sectionHash?: string) => {
-    const url = new URL(window.location.href);
-    if (nextPage === "wallet-tutorial") {
-      url.searchParams.set("page", "wallet-tutorial");
-      url.hash = "";
-    } else {
-      url.searchParams.delete("page");
-      url.hash = sectionHash ?? "";
-    }
-    window.history.pushState(null, "", url.pathname + url.search + url.hash);
-    setPage(nextPage);
-    if (sectionHash) {
-      window.requestAnimationFrame(() => {
-        document.querySelector(sectionHash)?.scrollIntoView();
-      });
-    } else {
-      window.scrollTo({ top: 0 });
-    }
+  const goTop = () => {
+    window.history.pushState(null, "", window.location.pathname);
+    window.scrollTo({ top: 0 });
   };
 
   const setSignal = (key: keyof SignalInputs, value: number) => {
     setSignals((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSectionNav = (
-    event: React.MouseEvent<HTMLAnchorElement>,
-    sectionHash: string,
-  ) => {
-    if (page !== "docs") {
-      event.preventDefault();
-      navigatePage("docs", sectionHash);
-    }
-  };
 
   return (
     <div id="top">
       <Dust />
       <div className="docs-shell">
         <aside className="docs-side">
-          <BrandWordmark className="console-brand" onClick={() => navigatePage("docs")} />
+          <BrandWordmark className="console-brand" onClick={goTop} />
           <p className="docs-side-desc">{t.nav.menuDesc}</p>
           <nav className="docs-nav" aria-label={t.nav.menuTitle}>
             {docsSections.map((section) => (
@@ -431,30 +358,13 @@ export function App() {
                 key={section.id}
                 href={`#${section.id}`}
                 className="docs-nav-link"
-                aria-current={
-                  page === "docs" && activeSection === section.id ? "location" : undefined
-                }
-                onClick={(event) => {
-                  if (page === "docs") setActiveSection(section.id);
-                  handleSectionNav(event, `#${section.id}`);
-                }}
+                aria-current={activeSection === section.id ? "location" : undefined}
+                onClick={() => setActiveSection(section.id)}
               >
                 <DocsNavIcon id={section.id} />
                 <span>{section.label}</span>
               </a>
             ))}
-            <a
-              href="?page=wallet-tutorial"
-              className="docs-nav-link"
-              aria-current={page === "wallet-tutorial" ? "page" : undefined}
-              onClick={(event) => {
-                event.preventDefault();
-                navigatePage("wallet-tutorial");
-              }}
-            >
-              <DocsNavIcon id="wallet-tutorial" />
-              <span>{t.nav.walletTutorial}</span>
-            </a>
             <a className="btn sm primary docs-side-cta" href="/live">
               {t.nav.playgroundCta}
             </a>
@@ -475,9 +385,6 @@ export function App() {
           <div className="docs-topbar">
             <div className="console-topbar-left">
               <span className="cp-pill accent">{t.nav.menuTitle}</span>
-              {page === "wallet-tutorial" && (
-                <span className="cp-pill">{t.nav.walletTutorial}</span>
-              )}
             </div>
             <div className="nav-actions">
               <div className="lang-switch" role="group" aria-label="Language">
@@ -498,10 +405,7 @@ export function App() {
           </div>
 
           <main>
-        {page === "wallet-tutorial" ? (
-          <WalletTutorial copy={t} onBackToDocs={() => navigatePage("docs")} />
-        ) : (
-          <>
+        <>
         <section className="hero">
           <div className="hero-glow" aria-hidden="true" />
           <div className="wrap hero-grid">
@@ -515,16 +419,6 @@ export function App() {
               <div className="hero-ctas">
                 <a className="btn primary" href="#rails">
                   {t.hero.ctaPrimary}
-                </a>
-                <a
-                  className="btn"
-                  href="?page=wallet-tutorial"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    navigatePage("wallet-tutorial");
-                  }}
-                >
-                  {t.hero.ctaWalletTutorial}
                 </a>
                 <a className="btn quiet" href="#quickstart">
                   {t.hero.ctaSecondary}
@@ -1094,30 +988,18 @@ export function App() {
           </div>
         </RevealSection>
           </>
-        )}
           </main>
 
           <footer className="footer">
         <div className="wrap footer-grid">
           <div>
-            <BrandWordmark onClick={() => navigatePage("docs")} />
+            <BrandWordmark onClick={goTop} />
             <p className="footer-summary">{t.footer.summary}</p>
             <p className="footer-meta">{t.footer.meta}</p>
           </div>
           <div>
             <h4>{t.footer.appsTitle}</h4>
             <ul>
-              <li>
-                <a
-                  href="?page=wallet-tutorial"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    navigatePage("wallet-tutorial");
-                  }}
-                >
-                  {t.hero.ctaWalletTutorial}
-                </a>
-              </li>
               {t.footer.apps.map((item) => (
                 <li key={item.label}>
                   <a href={item.href} target="_blank" rel="noreferrer">

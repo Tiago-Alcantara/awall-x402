@@ -481,12 +481,15 @@ async function mintWallet(
 }
 
 describe("playground wallet", () => {
-  it("requires control-plane authentication", async () => {
+  it("answers without control-plane authentication", async () => {
     const { network } = fakeTestnet();
     const app = createApp(config, policy, { db: await createTestDb(), testnet: network });
 
+    // Public on purpose: an evaluating agent mints its own wallet. The caps
+    // inside the route, not the auth middleware, hold the faucet.
     const response = await app.request("/awall/playground/wallet", { method: "POST" });
-    expect(response.status).toBe(401);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ network: "stellar:testnet" });
   });
 
   it("refuses outside stellar:testnet without generating a keypair", async () => {

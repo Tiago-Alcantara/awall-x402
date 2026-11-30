@@ -401,8 +401,8 @@ allowlist, nunca `*`.
 ### Carteira de testnet do playground
 
 `POST /awall/playground/wallet` existe para o avaliador não precisar preparar
-uma conta com XLM à mão: uma chamada autenticada (sessão ou bearer, como todo
-endpoint do plano de controle) gera um par de chaves Stellar, financia a conta
+uma conta com XLM à mão: uma chamada pública — sem sessão nem bearer, para o
+agente se autoprovisionar — gera um par de chaves Stellar, financia a conta
 via Friendbot, lê a conta de volta na rede e devolve endereço, saldo XLM
 confirmado e o segredo — uma única vez:
 
@@ -437,7 +437,7 @@ O teto diário é contado nas linhas persistidas, então sobrevive a restart, e 
 reserva é gravada antes de chamar o faucet — uma tentativa que falha também
 consome a cota. Os limites por IP e por sessão são em memória, como o token
 bucket: o gateway é uma instância só, e o corte está registrado em
-`docs/07-producao.md`. Chamadas com bearer compartilham um único balde de
+`docs/07-producao.md`. Chamadas sem sessão — bearer ou anônimas — compartilham um único balde de
 sessão, porque `AWALL_ADMIN_TOKEN` não nomeia ninguém. `X-Forwarded-For` só é
 acreditado com `AWALL_TRUST_PROXY=1`, senão qualquer cliente forjaria o próprio
 limite.

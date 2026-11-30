@@ -46,8 +46,11 @@ function sessionScope(c: Context<ControlEnv>): string {
  * Mount `POST /awall/playground/wallet`.
  *
  * Called from {@link mountControl}, after the authorization middleware: the
- * route answers the session or the admin token like every other control
- * endpoint, and it is deliberately not in `isPublicControl`.
+ * route is listed in `isPublicControl`, so it answers without a session or
+ * the admin token — an evaluating agent mints its own throwaway wallet. The
+ * abuse surface is bounded here, not at the door: the per-IP, per-session
+ * and daily caps below are what hold the faucet, and outside
+ * `stellar:testnet` the route refuses before a keypair exists.
  *
  * @param app - Hono application.
  * @param deps - Control plane dependencies plus the testnet adapter.

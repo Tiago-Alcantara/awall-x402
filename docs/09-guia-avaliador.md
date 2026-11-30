@@ -233,10 +233,10 @@ testnet; confira esse saldo na tela antes de seguir. Como o trilho `exact` do
 playground paga em XLM, não há trustline nem faucet de USDC a preparar.
 
 É esta a carteira patrocinada — financiada pelo friendbot da testnet — que
-o agente usa no passo 3: a criação passa sempre pelo painel do playground,
-nunca pelo agente. (O mesmo recurso existe como
-`POST /awall/playground/wallet`, autenticado pela sessão do console; a aba
-é o caminho mais simples.)
+o agente usa no passo 3. A rota `POST /awall/playground/wallet` é pública,
+então um agente também se autoprovisiona com uma chamada (o prompt do
+caminho 3 manda fazer isso antes de qualquer request); a aba é o caminho
+visual para quem prefere clicar.
 
 ### 3. Apontar o agente ao playground
 
@@ -299,13 +299,12 @@ ANTES DE COMEÇAR:
   MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
   (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
   meio zera cota e saldo.
-- Carteira, ANTES de qualquer request: a carteira Stellar de testnet
-  financiada — patrocinada pelo friendbot — só é criada no painel do
-  playground. Peça ao usuário para abrir $BASE/wallet (aba Carteira),
-  clicar em gerar e lhe entregar a chave secreta S…, exibida uma única
-  vez. Só inicie o checklist depois de recebê-la; se o usuário não puder
-  gerá-la, siga sem ela e o passo 7 ficará não exercitado. Não tente
-  criar nem financiar carteira por conta própria.
+- Carteira, ANTES de qualquer request: gere a sua com uma chamada
+  pública — POST $BASE/awall/playground/wallet → a resposta traz o
+  address G…, o secret S… (uma única vez: guarde) e o saldo XLM já
+  confirmado. Se responder 429 rate_limited (caps do faucet), peça ao
+  usuário para gerar a carteira no painel ($BASE/wallet, aba Carteira) e
+  lhe entregar a S…. Não tente financiar carteira por conta própria.
 
 CHECKLIST, nesta ordem:
 1. GET $BASE/v1/health com a KEY → esperado 200, nunca 402 (rota isenta por
