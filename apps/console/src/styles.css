@@ -313,6 +313,10 @@ button.console-brand {
   text-align: left;
 }
 
+.console-side .console-brand {
+  margin-bottom: 16px;
+}
+
 .brand-mark {
   width: 26px;
   height: 26px;

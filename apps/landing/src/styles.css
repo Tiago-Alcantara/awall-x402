@@ -1566,6 +1566,10 @@ pre,
   color: var(--text);
 }
 
+.console-side .console-brand {
+  margin-bottom: 16px;
+}
+
 .console-nav {
   display: flex;
   flex-direction: column;
