@@ -9,6 +9,7 @@ export const CONSOLE_URL =
 export type Copy = {
   metaTitle: string;
   nav: {
+    top: string;
     rails: string;
     architecture: string;
     pricing: string;
@@ -381,6 +382,7 @@ export const COPY: Record<Lang, Copy> = {
   pt: {
     metaTitle: "AWall — Documentação técnica",
     nav: {
+      top: "Início",
       rails: "Trilhos 402",
       architecture: "Arquitetura",
       pricing: "Preço dinâmico",
@@ -774,6 +776,7 @@ export const COPY: Record<Lang, Copy> = {
   en: {
     metaTitle: "AWall — Technical documentation",
     nav: {
+      top: "Top",
       rails: "402 Rails",
       architecture: "Architecture",
       pricing: "Dynamic pricing",

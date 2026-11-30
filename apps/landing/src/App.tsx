@@ -353,6 +353,31 @@ export function App() {
           <BrandWordmark className="console-brand" onClick={goTop} />
           <p className="docs-side-desc">{t.nav.menuDesc}</p>
           <nav className="docs-nav" aria-label={t.nav.menuTitle}>
+            <a
+              href="#top"
+              className="docs-nav-link"
+              aria-current={activeSection === "" ? "location" : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                setActiveSection("");
+                goTop();
+              }}
+            >
+              <svg
+                className="docs-nav-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M3 10.5 12 3l9 7.5" />
+                <path d="M5 9v12h14V9" />
+              </svg>
+              <span>{t.nav.top}</span>
+            </a>
             {docsSections.map((section) => (
               <a
                 key={section.id}
