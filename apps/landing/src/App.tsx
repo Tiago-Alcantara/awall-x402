@@ -10,6 +10,8 @@ import {
   SAMPLE_AWALL_YAML,
   SNIPPET_EXACT_STELLAR,
   SNIPPET_PIX,
+  SNIPPET_PLAYGROUND_WALLET,
+  SNIPPET_PLAYGROUND_YAML,
   initialLang,
   type Lang,
 } from "./i18n.js";
@@ -35,6 +37,7 @@ const DOC_SECTION_IDS = [
   "pricing",
   "quickstart",
   "console-preview",
+  "playground",
 ] as const;
 
 type DocSectionId = (typeof DOC_SECTION_IDS)[number];
@@ -173,6 +176,14 @@ function DocsNavIcon({ id }: { id: DocSectionId | "wallet-tutorial" }) {
           <line x1="12" y1="17" x2="12" y2="21" />
         </svg>
       );
+    case "playground":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="2" y1="12" x2="22" y2="12" />
+          <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+        </svg>
+      );
     case "wallet-tutorial":
       return (
         <svg {...props}>
@@ -294,6 +305,7 @@ export function App() {
     { id: "pricing", label: t.nav.pricing },
     { id: "quickstart", label: t.nav.quickstart },
     { id: "console-preview", label: t.nav.consolePreview },
+    { id: "playground", label: t.nav.playground },
   ];
   const quote = computePackQuote(signals);
   const activeQuick = t.quickstart.tabs.find((tab) => tab.id === quickTab) ?? t.quickstart.tabs[0]!;
@@ -938,6 +950,124 @@ export function App() {
         </RevealSection>
 
         <ConsolePreview lang={lang} />
+
+        <RevealSection id="playground">
+          <div className="wrap">
+            <div className="section-head">
+              <span className="kicker">{t.playground.kicker}</span>
+              <h2>{t.playground.title}</h2>
+              <p>{t.playground.subtitle}</p>
+            </div>
+
+            <div className="rail-split">
+              <div className="rail-intro">
+                <h3>{t.playground.what.title}</h3>
+                <p>{t.playground.what.body}</p>
+                <ul className="bullet-notes">
+                  {t.playground.what.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="code-frame">
+                <div className="code-bar">
+                  <span>awall.playground.yaml</span>
+                  <span>{t.playground.what.snippetTag}</span>
+                </div>
+                <CodeBlock code={SNIPPET_PLAYGROUND_YAML} lang="yaml" />
+              </div>
+            </div>
+
+            <div className="pg-group">
+              <h3>{t.playground.routesTitle}</h3>
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th>{t.playground.routeCols.route}</th>
+                      <th>{t.playground.routeCols.cost}</th>
+                      <th>{t.playground.routeCols.role}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {t.playground.routes.map((row) => (
+                      <tr key={row.route}>
+                        <td className="mono">{row.route}</td>
+                        <td className="mono">{row.cost}</td>
+                        <td>{row.role}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="rail-split pg-group">
+              <div className="rail-intro">
+                <h3>{t.playground.wallet.title}</h3>
+                <p>{t.playground.wallet.body}</p>
+                <ul className="bullet-notes">
+                  {t.playground.wallet.notes.map((note) => (
+                    <li key={note}>{note}</li>
+                  ))}
+                </ul>
+              </div>
+              <div className="code-frame">
+                <div className="code-bar">
+                  <span>POST /awall/playground/wallet</span>
+                  <span className="syn-str">{t.playground.wallet.snippetTag}</span>
+                </div>
+                <CodeBlock code={SNIPPET_PLAYGROUND_WALLET} lang="json" />
+              </div>
+            </div>
+
+            <div className="rail-split pg-group">
+              <div>
+                <div className="rail-intro">
+                  <h3>{t.playground.agent.title}</h3>
+                  <p>{t.playground.agent.summary}</p>
+                </div>
+                <ol className="timeline">
+                  {t.playground.agent.steps.map((item) => (
+                    <li key={item.step}>
+                      <span className="timeline-step" aria-hidden="true" />
+                      <span className="timeline-label">STEP {item.step}</span>
+                      <h4>{item.title}</h4>
+                      <p>{item.detail}</p>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+              <div className="code-frame">
+                <div className="code-bar">
+                  <span>{t.playground.agent.snippetTitle}</span>
+                  <span>bash</span>
+                </div>
+                <CodeBlock code={t.playground.agent.snippet} lang="bash" />
+              </div>
+            </div>
+
+            <div className="matrix-3 pg-group">
+              {t.playground.panels.map((item) => (
+                <article className="matrix-cell" key={item.index}>
+                  <div className="matrix-top">
+                    <span className="matrix-icon">
+                      <ThesisIcon index={item.index} />
+                    </span>
+                    <span className="matrix-index">{item.index}</span>
+                  </div>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </article>
+              ))}
+            </div>
+
+            <div className="tutorial-callout warn pg-group">
+              <strong>{t.playground.callout.title}</strong>
+              <p>{t.playground.callout.body}</p>
+            </div>
+          </div>
+        </RevealSection>
           </>
         )}
           </div>

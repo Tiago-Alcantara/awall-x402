@@ -72,6 +72,7 @@ export type Copy = {
     pricing: string;
     quickstart: string;
     consolePreview: string;
+    playground: string;
     walletTutorial: string;
     backToDocs: string;
     home: string;
@@ -181,6 +182,35 @@ export type Copy = {
     copyLabel: string;
     copiedLabel: string;
     tabs: { id: string; label: string; desc: string; cmd: string }[];
+  };
+  playground: {
+    kicker: string;
+    title: string;
+    subtitle: string;
+    what: {
+      title: string;
+      body: string;
+      notes: string[];
+      snippetTag: string;
+    };
+    routesTitle: string;
+    routeCols: { route: string; cost: string; role: string };
+    routes: { route: string; cost: string; role: string }[];
+    wallet: {
+      title: string;
+      body: string;
+      notes: string[];
+      snippetTag: string;
+    };
+    agent: {
+      title: string;
+      summary: string;
+      steps: { step: string; title: string; detail: string }[];
+      snippetTitle: string;
+      snippet: string;
+    };
+    panels: { index: string; title: string; body: string }[];
+    callout: { title: string; body: string };
   };
   footer: {
     summary: string;
@@ -425,6 +455,27 @@ main().catch((err: unknown) => {
 
 export const SNIPPET_TUTORIAL_RESEND_RUN = `npx tsx --env-file-if-exists=.env resend.ts`;
 
+export const SNIPPET_PLAYGROUND_YAML = `free_tier:
+  window_seconds: 60
+  credits: 1
+  burst: 0
+
+payment:
+  exact_assets: ["xlm"]
+
+pricing:
+  pack_credits: 10000
+  price_xlm: "5.00"
+  price_brl_cents: 290
+  max_multiplier: 3.0`;
+
+export const SNIPPET_PLAYGROUND_WALLET = `{
+  "network": "stellar:testnet",
+  "address": "GA7X…P2QM",
+  "secret": "SC3Z…Y8LP",
+  "xlm": "10000.0000000"
+}`;
+
 export const COPY: Record<Lang, Copy> = {
   pt: {
     metaTitle: "AWall — Documentação técnica",
@@ -434,6 +485,7 @@ export const COPY: Record<Lang, Copy> = {
       pricing: "Preço dinâmico",
       quickstart: "Rodar local",
       consolePreview: "Prévia Console",
+      playground: "Playground",
       walletTutorial: "Carteira no agente",
       backToDocs: "Voltar à documentação",
       home: "Página inicial",
@@ -726,6 +778,77 @@ export const COPY: Record<Lang, Copy> = {
         },
       ],
     },
+    playground: {
+      kicker: "07 / Playground público",
+      title: "A tese no ar: o 429 virou um preço.",
+      subtitle:
+        "Deploy de demonstração pronto para avaliar, rodando a política awall.playground.yaml. A cota compartilhada é de 1 crédito por minuto: a primeira chamada de uma x-api-key nova passa de graça e a segunda já volta 402 com os termos de pagamento.",
+      what: {
+        title: "O que é o playground",
+        body: "É o mesmo gateway do repositório publicado na frente da origin-demo, com awall.playground.yaml selecionada via AWALL_POLICY. As rotas são idênticas às da política local: o que muda é a cota, que cai de 100 para 1 crédito por minuto para o 402 aparecer já na segunda chamada.",
+        notes: [
+          "Cada x-api-key nova é uma identidade nova: o gateway persiste só o hash SHA-256 (idt_k_…) e zera cota e saldo.",
+          "O mesmo 402 anuncia dois trilhos: exact em XLM (o agente paga sozinho) e pix (um humano conclui no checkout /pay/<offerId>) — qualquer um credita o pacote de 10.000 créditos na identidade que recebeu o 402.",
+          "O trilho exact anuncia só XLM (exact_assets: [\"xlm\"]): a carteira financiada pelo friendbot paga sem trustline de USDC.",
+          "Rotas fora da política respondem 404 sem chegar à origin (unmatched: deny).",
+        ],
+        snippetTag: "AWALL_POLICY",
+      },
+      routesTitle: "Rotas de demonstração e custo em créditos",
+      routeCols: { route: "Rota", cost: "Custo", role: "Para que serve" },
+      routes: [
+        { route: "GET /v1/health", cost: "grátis", role: "Isenta por free: true na política; nunca responde 402." },
+        { route: "GET /v1/search", cost: "1 crédito", role: "A rota do roteiro de avaliação: gasta a cota na primeira chamada e recebe o 402 na segunda." },
+        { route: "GET /v1/items/*", cost: "2 créditos", role: "Custo por rota declarado na política." },
+        { route: "GET /v1/flaky", cost: "5 créditos", role: "Responde 500 com ?fail=1: a falha da origin estorna os créditos debitados." },
+        { route: "POST /v1/completions", cost: "50 créditos (metered)", role: "Reserva 50 e acerta pelo uso real — o usage.outputTokens que a origin reporta." },
+        { route: "GET /v1/reports/*", cost: "20 créditos", role: "Cota própria de 100 créditos por hora, para a rota cara não comer a compartilhada." },
+      ],
+      wallet: {
+        title: "POST /awall/playground/wallet",
+        body: "Provisiona uma conta Stellar de testnet já financiada pelo friendbot, para pagar o trilho exact em XLM sem faucet manual. É autenticada pela sessão do console (ou AWALL_ADMIN_TOKEN) — a aba Carteira é o caminho mais simples e chama esta rota.",
+        notes: [
+          "network é sempre stellar:testnet: fora dela a rota recusa com 409 not_testnet antes de gerar qualquer chave.",
+          "secret volta só nesta resposta (Cache-Control: no-store) — não vai para o banco, para o log nem para evento SSE; é chave de testnet, sem valor real.",
+          "xlm é o saldo nativo confirmado no Horizon antes de a resposta sair; sem confirmação, 502 funding_unconfirmed.",
+          "Limites do faucet: 5 carteiras/hora por IP, 10/dia por sessão e 100/dia UTC no gateway — o estouro devolve 429 com Retry-After.",
+        ],
+        snippetTag: "200 OK",
+      },
+      agent: {
+        title: "O laço do agente autônomo",
+        summary: "apps/agent-m2m é o agente de referência: chama a rota protegida em laço, liquida o trilho exact sozinho e segue consumindo o pacote. Ele não envia x-api-key, então a identidade dele é o fingerprint de rede (idt_f_…).",
+        steps: [
+          { step: "01", title: "200 dentro da cota", detail: "A primeira chamada responde 200 e esgota o crédito gratuito da identidade." },
+          { step: "02", title: "402 + PAYMENT-REQUIRED", detail: "O gateway grava a offer no Postgres e devolve os termos em base64: exact em XLM e pix na mesma resposta." },
+          { step: "03", title: "Assina e repete", detail: "O agente escolhe o rail exact com assetCode XLM, assina as auth entries Soroban e reenvia com PAYMENT-SIGNATURE." },
+          { step: "04", title: "Liquida + debita", detail: "O facilitator confirma a transação (taxa patrocinada), o pacote cai uma vez sob a chave tx_hash e as chamadas seguintes debitam o saldo até ele acabar." },
+        ],
+        snippetTitle: "Apontar o agente ao playground",
+        snippet: "export STELLAR_SECRET=\"S...\"      # a secreta exibida uma vez na aba Carteira\nexport STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+      },
+      panels: [
+        {
+          index: "01",
+          title: "Console do operador",
+          body: "Em /login com a credencial de leitura publicada: o painel é compartilhado entre os avaliadores. Ao vivo mostra cada requisição linha a linha via SSE e o Fluxo amarra o ciclo 402 → pagamento → retentativa pelo offerId; as duas abas só exibem o que chega com a conexão aberta.",
+        },
+        {
+          index: "02",
+          title: "Guia do avaliador",
+          body: "docs/09-guia-avaliador.md é a visita guiada: o caminho 1 usa só curl e navegador no trilho Pix assistido, o caminho 2 roda apps/agent-m2m na sua máquina no trilho exact.",
+        },
+        {
+          index: "03",
+          title: "settlement_pending reconcilia",
+          body: "Se o facilitator não confirma a tempo, o pagamento fica pending com o tx_hash. O gateway lê o Horizon e credita o pacote quando o cliente reenvia a mesma assinatura ou consulta a offer — um XLM pago não se perde.",
+        },
+      ],
+      callout: {
+        title: "Tudo em ambiente de teste",
+        body: "O trilho exact paga em XLM de testnet do friendbot, sem valor real e sem migração para pubnet; o Pix roda em Modo Teste do provedor e só o operador quita a cobrança. Nunca cole uma chave secreta de pubnet no playground.",
+      },
+    },
     footer: {
       summary: "Gateway reverse proxy x402 para transformar rate limit em receita atribuível.",
       meta: "Hack Brasil 2026 · Trilha Pagamentos e finanças · Licença MIT",
@@ -957,6 +1080,7 @@ export const COPY: Record<Lang, Copy> = {
       pricing: "Dynamic pricing",
       quickstart: "Quickstart",
       consolePreview: "Console Preview",
+      playground: "Playground",
       walletTutorial: "Agent wallet",
       backToDocs: "Back to docs",
       home: "Home",
@@ -1248,6 +1372,77 @@ export const COPY: Record<Lang, Copy> = {
           cmd: "cd deploy\nAWALL_ADMIN_TOKEN=local-token docker compose up -d --build",
         },
       ],
+    },
+    playground: {
+      kicker: "07 / Public playground",
+      title: "The thesis, live: 429 became a price.",
+      subtitle:
+        "A ready-to-evaluate demo deployment running the awall.playground.yaml policy. The shared quota is 1 credit per minute: a fresh x-api-key's first call goes through free and the second already answers 402 with payment terms.",
+      what: {
+        title: "What the playground is",
+        body: "The same gateway from this repository, deployed in front of origin-demo with awall.playground.yaml selected via AWALL_POLICY. Routes are identical to the local policy: what changed is the quota, down from 100 to 1 credit per minute so the 402 shows up on the second call.",
+        notes: [
+          "Every new x-api-key is a new identity: the gateway stores only its SHA-256 hash (idt_k_…) and starts quota and balance at zero.",
+          "The same 402 advertises two rails: exact in XLM (the agent pays on its own) and pix (a human finishes at the /pay/<offerId> checkout) — either one credits the 10,000-credit pack to the identity that got the 402.",
+          "The exact rail advertises XLM only (exact_assets: [\"xlm\"]): a friendbot-funded wallet pays without a USDC trustline.",
+          "Routes outside the policy answer 404 without reaching the origin (unmatched: deny).",
+        ],
+        snippetTag: "AWALL_POLICY",
+      },
+      routesTitle: "Demo routes and credit cost",
+      routeCols: { route: "Route", cost: "Cost", role: "What it shows" },
+      routes: [
+        { route: "GET /v1/health", cost: "free", role: "Exempt via free: true in the policy; never answers 402." },
+        { route: "GET /v1/search", cost: "1 credit", role: "The evaluation route: the first call spends the quota, the second gets the 402." },
+        { route: "GET /v1/items/*", cost: "2 credits", role: "Per-route cost declared in the policy." },
+        { route: "GET /v1/flaky", cost: "5 credits", role: "Answers 500 with ?fail=1: an origin failure refunds the debited credits." },
+        { route: "POST /v1/completions", cost: "50 credits (metered)", role: "Reserves 50 and settles on real usage — the usage.outputTokens the origin reports." },
+        { route: "GET /v1/reports/*", cost: "20 credits", role: "Its own 100-credit/hour quota so the expensive route cannot drain the shared one." },
+      ],
+      wallet: {
+        title: "POST /awall/playground/wallet",
+        body: "Provisions a friendbot-funded Stellar testnet account so evaluators can pay the exact rail in XLM with no manual faucet. It is authenticated by the console session (or AWALL_ADMIN_TOKEN) — the console's Wallet tab is the easiest path and calls this route.",
+        notes: [
+          "network is always stellar:testnet: anywhere else the route refuses with 409 not_testnet before generating any key.",
+          "secret returns only in this response (Cache-Control: no-store) — never to the database, logs, or SSE events; it is a testnet key with no real value.",
+          "xlm is the native balance confirmed on Horizon before the route answers; without confirmation it returns 502 funding_unconfirmed.",
+          "Faucet bounds: 5 wallets/hour per IP, 10/day per session, and 100/UTC day across the gateway — exceeding them returns 429 with Retry-After.",
+        ],
+        snippetTag: "200 OK",
+      },
+      agent: {
+        title: "The autonomous agent loop",
+        summary: "apps/agent-m2m is the reference agent: it calls the protected route in a loop, settles the exact rail by itself, and keeps spending the pack. It sends no x-api-key, so its identity is the network fingerprint (idt_f_…).",
+        steps: [
+          { step: "01", title: "200 inside the quota", detail: "The first call answers 200 and spends the identity's free credit." },
+          { step: "02", title: "402 + PAYMENT-REQUIRED", detail: "The gateway records the offer in Postgres and returns base64 terms: exact XLM and pix in the same response." },
+          { step: "03", title: "Signs and retries", detail: "The agent picks the exact rail with assetCode XLM, signs the Soroban auth entries, and resends with PAYMENT-SIGNATURE." },
+          { step: "04", title: "Settles + debits", detail: "The facilitator confirms the transaction (sponsored fee), the pack lands once under the tx_hash key, and follow-up calls debit the balance until it runs out." },
+        ],
+        snippetTitle: "Point the agent at the playground",
+        snippet: "export STELLAR_SECRET=\"S...\"      # the one-time secret from the Wallet tab\nexport STELLAR_PAY_ASSET=xlm      # the playground 402 advertises XLM only\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+      },
+      panels: [
+        {
+          index: "01",
+          title: "Operator console",
+          body: "At /login with the published read-only credential: the dashboard is shared across evaluators. Ao vivo streams each request over SSE and Fluxo correlates the 402 → payment → retry cycle by offerId; both tabs only show what arrives while the connection is open.",
+        },
+        {
+          index: "02",
+          title: "Evaluator guide",
+          body: "docs/09-guia-avaliador.md is the guided tour: path 1 uses only curl and a browser on the assisted Pix rail, path 2 runs apps/agent-m2m on your machine over the exact rail.",
+        },
+        {
+          index: "03",
+          title: "settlement_pending reconciles",
+          body: "When the facilitator cannot confirm in time, the payment stays pending with its tx_hash. The gateway reads Horizon and credits the pack when the client resends the same signature or polls the offer — a paid XLM transfer is never lost.",
+        },
+      ],
+      callout: {
+        title: "Everything runs on test environments",
+        body: "The exact rail pays in friendbot testnet XLM, worthless and non-transferable to pubnet; Pix runs on the provider's Test Mode and only the operator settles the charge. Never paste a pubnet secret key into the playground.",
+      },
     },
     footer: {
       summary: "x402 reverse proxy gateway turning rate limits into attributable revenue.",
