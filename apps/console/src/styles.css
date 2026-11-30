@@ -529,7 +529,7 @@ button.console-brand {
   }
 
   .console-frame.side-collapsed .side-toggle {
-    left: 38px;
+    left: 23px;
   }
 
   /* Icon-only rail: the column never disappears, labels and icon-less
@@ -537,17 +537,14 @@ button.console-brand {
   .console-frame.side-collapsed .console-side {
     overflow: hidden;
     padding-inline: 10px;
+    padding-top: 56px;
   }
 
-  .console-frame.side-collapsed .console-brand span:not(.brand-mark),
+  .console-frame.side-collapsed .console-brand,
   .console-frame.side-collapsed .console-nav button span,
   .console-frame.side-collapsed .console-side-links,
   .console-frame.side-collapsed .console-side-foot {
     display: none;
-  }
-
-  .console-frame.side-collapsed .console-brand {
-    justify-content: flex-start;
   }
 
   .console-frame.side-collapsed .console-nav button {

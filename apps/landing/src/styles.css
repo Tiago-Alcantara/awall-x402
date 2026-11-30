@@ -861,7 +861,7 @@ pre,
   }
 
   .docs-shell.side-collapsed .side-toggle {
-    left: 38px;
+    left: 23px;
   }
 
   /* Icon-only rail: the column never disappears, labels and icon-less
@@ -869,19 +869,16 @@ pre,
   .docs-shell.side-collapsed .docs-side {
     overflow: hidden;
     padding-inline: 10px;
+    padding-top: 56px;
   }
 
-  .docs-shell.side-collapsed .docs-side .console-brand span:not(.brand-mark),
+  .docs-shell.side-collapsed .docs-side .console-brand,
   .docs-shell.side-collapsed .docs-nav-link span,
   .docs-shell.side-collapsed .docs-side-desc,
   .docs-shell.side-collapsed .docs-side-cta,
   .docs-shell.side-collapsed .docs-side-links,
   .docs-shell.side-collapsed .docs-side-foot {
     display: none;
-  }
-
-  .docs-shell.side-collapsed .docs-side .console-brand {
-    justify-content: flex-start;
   }
 
   .docs-shell.side-collapsed .docs-nav-link {
