@@ -91,7 +91,6 @@ export const EN: Record<string, string> = {
   "f3.n": "03 · TWO RAILS IN THE SAME 402",
   "f3.p": "An agent with a wallet pays on its own on Stellar, with the fee sponsored by the facilitator. A person pays for the same pack by Pix or crypto at the checkout. The credit lands on the same identity.",
   "close.h2": "Put a price on your API without touching it.",
-  "close.gh": "Code on GitHub",
   "close.fine": "AWall is open source, under the MIT license. Everything here runs on stellar:testnet: no amount on this page is real money."
 };
 

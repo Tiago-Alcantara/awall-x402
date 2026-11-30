@@ -452,7 +452,7 @@ button.console-brand {
 }
 
 .console-main {
-  padding: 52px 24px 64px;
+  padding: 20px 24px 64px;
   min-width: 0;
 }
 
@@ -1460,7 +1460,7 @@ h1 {
 
 @media (max-width: 640px) {
   .console-main {
-    padding: 52px 14px 48px;
+    padding: 14px 14px 48px;
   }
 
   .cp-cards {
