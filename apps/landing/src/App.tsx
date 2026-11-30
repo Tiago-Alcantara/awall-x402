@@ -944,7 +944,7 @@ export function App() {
           </div>
         </RevealSection>
 
-        <ConsolePreview lang={lang} />
+        <ConsolePreview lang={lang} onLang={setLang} />
 
         <RevealSection id="playground">
           <div className="wrap">

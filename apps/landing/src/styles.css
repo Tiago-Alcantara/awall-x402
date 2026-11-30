@@ -1625,6 +1625,16 @@ pre,
   color: var(--accent);
 }
 
+.console-side-links {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
 .console-side-foot {
   margin-top: 20px;
   padding-top: 14px;
@@ -1648,36 +1658,24 @@ pre,
   gap: 5px;
 }
 
+.console-foot-session {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.console-foot-user {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-secondary);
+}
+
 .console-main {
   position: relative;
   z-index: 1;
   padding: 20px;
   min-width: 0;
-}
-
-.console-topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 16px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  margin-bottom: 16px;
-}
-
-.console-topbar-left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.console-session {
-  font-size: 12.5px;
-  color: var(--text-secondary);
 }
 
 .console-filters {

@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CodeBlock } from "./CodeBlock.js";
 import { Dust } from "./Dust.js";
 import type { Lang } from "./i18n.js";
 import { LiveFlow, type LiveFlowHandle } from "./LiveFlow.js";
 
 type ConsoleTab =
   | "live"
+  | "flow"
   | "requests"
   | "revenue"
   | "identities"
   | "identity"
   | "payments"
   | "policy"
+  | "wallet"
   | "health";
 
 type MockEvent = {
@@ -182,12 +183,41 @@ const MOCK_POLICY = {
   ],
 };
 
+const MOCK_FLOW = [
+  {
+    id: "ofr_01JDX7QMV3",
+    steps: [
+      { at: "00:42:11", event: "request", detail: "GET /v1/search", status: "payment_required" },
+      { at: "00:42:16", event: "payment (exact)", detail: "ofr_01JDX7QMV3 · USDC", status: "settled" },
+      { at: "00:42:18", event: "retry", detail: "GET /v1/search", status: "allow_credit" },
+    ],
+  },
+  {
+    id: "ofr_01JDX79T2A",
+    steps: [
+      { at: "00:44:02", event: "request", detail: "POST /v1/completions", status: "payment_required" },
+    ],
+  },
+];
+
+const MOCK_WALLETS = [
+  "GBXAWALL7K4P2QWERTYUIOPASDFGHJKLZXCVBNM1234567890ABCDE",
+  "GD2PREVIEW9F04C11ALMNBVCXZQWERTYUIOPHJKLSDFG9876543210",
+];
+
+const MOCK_VERSIONS = [
+  { id: "v1.34", appliedBy: "ops@awall", createdAt: "2026-11-27 00:12" },
+  { id: "v1.33", appliedBy: "ops@awall", createdAt: "2026-11-26 18:40" },
+];
+
 const MOCK_HEALTH = {
-  database: { ok: true, latencyMs: 1 },
-  decisionMs: { ok: true, ms: 0.14, sampleRoute: "GET /v1/search" },
-  facilitator: { ok: true, url: "https://www.x402.org/facilitator", supportsExactStellarTestnet: true },
-  stellar: { network: "stellar:testnet", usdcTrustline: true },
-  pix: { provider: "abacatepay", configured: true },
+  decisionMs: 0.14,
+  decisionRoute: "GET /v1/search",
+  database: { status: "ok", latencyMs: 1 },
+  routes: 3,
+  facilitator: { status: "ok", scheme: "exact", network: "stellar:testnet" },
+  pix: { status: "ok" },
+  payTo: "configured",
 };
 
 const LABELS = {
@@ -196,19 +226,37 @@ const LABELS = {
     title: "Explore o painel do AWall sem precisar subir o servidor.",
     subtitle:
       "Mesma interface do console em apps/console, preenchida com dados fictícios de demonstração para navegação livre sem login.",
-    mockBadge: "DADOS MOCADOS · SEM LOGIN",
+    mockBadge: "DADOS MOCADOS",
     sseBadge: "SSE STREAM (DEMO)",
     simulateBtn: "Simular 402 → Pagamento",
     sessionLabel: "Prévia pública",
     tabs: {
       live: "Ao vivo",
+      flow: "Fluxo",
       requests: "Requisições",
       revenue: "Receita",
       identities: "Identidades",
       payments: "Pagamentos",
       policy: "Política",
+      wallet: "Carteira",
       health: "Saúde",
     },
+    ledes: {
+      live: "Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.",
+      flow: "Ciclo de vida ao vivo de cada requisição: tentativa, oferta e liquidação unidas pelo offerId.",
+      requests: "Agregado histórico por identidade, rota e hora. Métricas de consumo do gateway.",
+      revenue: "Últimas 24 horas. Requisição recuperada é a que teria sido 429 e foi atendida após liquidação x402.",
+      identities: "Saldos de créditos, índices de abuso e multiplicador de preço por cliente.",
+      payments: "Todo crédito concedido no gateway possui liquidação e idempotência auditável.",
+      policy: "Origem atual: awall.yaml (simulada). As alterações são dinâmicas sem reinicialização.",
+      wallet: "Gere uma carteira Stellar de testnet já financiada pelo Friendbot para testar pagamentos no playground.",
+      health: "x402 facilitator, provedores Pix e conectividade de entrada em tempo real.",
+    },
+    flowHeaders: ["Quando", "Evento", "Detalhe", "Status"],
+    flowWaiting: "402 aguardando pagamento",
+    walletCards: { address: "Endereço", network: "Rede", balance: "Saldo" },
+    walletGenerate: "Gerar nova carteira (simulada)",
+    walletForget: "Esquecer carteira",
     headers: {
       live: ["Quando", "Identidade", "Rota", "Decisão", "Créditos", "Status", "Latência"],
       requests: ["Hora", "Identidade", "Rota", "Pedidos", "Créditos", "Pagos"],
@@ -236,25 +284,86 @@ const LABELS = {
     reviewDiff: "Revisar alteração",
     applyMock: "Aplicar (simulação)",
     appliedMsg: "Prévia atualizada localmente (nenhuma chamada ao servidor real).",
+    signOut: "Sair",
+    policyCards: {
+      freeTier: "Cota gratuita",
+      pack: "Pacote",
+      usdc: "Preço USDC",
+      xlm: "Preço XLM",
+      pix: "Preço Pix",
+      multiplier: "Multiplicador máx",
+      unmatched: "Sem rota",
+      assets: "Ativos",
+      origin: "Origem",
+    },
+    policySubs: { creditsUnit: "créditos/min", perMin: "por minuto" },
+    routesTitle: "Rotas",
+    routesHeaders: ["Rota", "Custo", "Tipo", "Cota"],
+    kindFree: "free",
+    kindMetered: "metered",
+    kindCharged: "charged",
+    quotaShared: "cota compartilhada",
+    freeTierValue: (credits: number, seconds: number) => `${credits} créditos/${seconds}s`,
+    burst: (burst: number) => `burst ${burst}`,
+    multiplierHint: "teto do abuso",
+    unmatchedCharge: (credits: number) => `cobra ${credits} crédito(s)`,
+    unmatchedDeny: "nega",
+    unmatchedFree: "libera",
+    historyTitle: "Histórico de versões",
+    historyHeaders: ["Versão", "Aplicada por", "Data"],
+    editTitle: "Editar política",
+    healthCards: {
+      decision: "Decisão do gateway",
+      database: "Banco de dados",
+      routes: "Rotas",
+    },
+    routesHint: "na política em vigor",
+    checksTitle: "Checagens",
+    healthHeaders: ["Checagem", "Status", "Detalhe"],
+    checks: {
+      facilitator: "x402 facilitator",
+      database: "Postgres",
+      pix: "Provedor Pix",
+      payTo: "Conta de recebimento",
+    },
+    statusOk: "ok",
   },
   en: {
     kicker: "06 / Operator console (interactive preview)",
     title: "Inspect the AWall dashboard without spinning up the stack.",
     subtitle:
       "The exact operator console UI from apps/console, populated with mocked sample data for public exploration without login.",
-    mockBadge: "MOCKED DATA · NO LOGIN",
+    mockBadge: "MOCKED DATA",
     sseBadge: "SSE STREAM (DEMO)",
     simulateBtn: "Simulate 402 → Settle",
     sessionLabel: "Public preview",
     tabs: {
       live: "Live",
+      flow: "Flow",
       requests: "Requests",
       revenue: "Revenue",
       identities: "Identities",
       payments: "Payments",
       policy: "Policy",
+      wallet: "Wallet",
       health: "Health",
     },
+    ledes: {
+      live: "Every request and every payment, as soon as the gateway decides in the x402 pipeline.",
+      flow: "Live lifecycle of each request: attempt, offer and settlement joined by the offerId.",
+      requests: "Historical aggregate by identity, route and hour. Gateway consumption metrics.",
+      revenue: "Last 24 hours. A recovered request is one that would have been 429 and was served after x402 settlement.",
+      identities: "Credit balances, abuse scores and the price multiplier per client.",
+      payments: "Every credit granted by the gateway has auditable settlement and idempotency.",
+      policy: "Current source: awall.yaml (mocked). Changes apply dynamically without restart.",
+      wallet: "Generate a Stellar testnet wallet already funded by Friendbot to try payments on the playground.",
+      health: "x402 facilitator, Pix providers and inbound connectivity in real time.",
+    },
+    flowHeaders: ["When", "Event", "Detail", "Status"],
+    flowWaiting: "402 awaiting payment",
+    walletCards: { address: "Address", network: "Network", balance: "Balance" },
+    walletGenerate: "Generate new wallet (mocked)",
+    walletForget: "Forget wallet",
     headers: {
       live: ["Time", "Identity", "Route", "Decision", "Credits", "Status", "Latency"],
       requests: ["Hour", "Identity", "Route", "Requests", "Credits", "Paid"],
@@ -282,11 +391,70 @@ const LABELS = {
     reviewDiff: "Review change",
     applyMock: "Apply (mocked)",
     appliedMsg: "Preview updated locally (no live gateway call made).",
+    signOut: "Sign out",
+    policyCards: {
+      freeTier: "Free tier",
+      pack: "Credit pack",
+      usdc: "USDC price",
+      xlm: "XLM price",
+      pix: "Pix price",
+      multiplier: "Max multiplier",
+      unmatched: "Unmatched",
+      assets: "Assets",
+      origin: "Origin",
+    },
+    policySubs: { creditsUnit: "credits/min", perMin: "per minute" },
+    routesTitle: "Routes",
+    routesHeaders: ["Route", "Cost", "Kind", "Quota"],
+    kindFree: "free",
+    kindMetered: "metered",
+    kindCharged: "charged",
+    quotaShared: "shared quota",
+    freeTierValue: (credits: number, seconds: number) => `${credits} credits/${seconds}s`,
+    burst: (burst: number) => `burst ${burst}`,
+    multiplierHint: "abuse cap",
+    unmatchedCharge: (credits: number) => `charges ${credits} credit(s)`,
+    unmatchedDeny: "denies",
+    unmatchedFree: "allows",
+    historyTitle: "Version history",
+    historyHeaders: ["Version", "Applied by", "Date"],
+    editTitle: "Edit policy",
+    healthCards: {
+      decision: "Gateway decision",
+      database: "Database",
+      routes: "Routes",
+    },
+    routesHint: "in the policy in force",
+    checksTitle: "Checks",
+    healthHeaders: ["Check", "Status", "Detail"],
+    checks: {
+      facilitator: "x402 facilitator",
+      database: "Postgres",
+      pix: "Pix provider",
+      payTo: "Receiving account",
+    },
+    statusOk: "ok",
   },
 } as const;
 
 function NavIcon({ name }: { name: Exclude<ConsoleTab, "identity"> }) {
   switch (name) {
+    case "flow":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="6" cy="19" r="3" />
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+          <circle cx="18" cy="5" r="3" />
+        </svg>
+      );
+    case "wallet":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4" />
+          <path d="M4 6v12a2 2 0 0 0 2 2h14v-4" />
+          <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z" />
+        </svg>
+      );
     case "live":
       return (
         <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -365,10 +533,66 @@ function decisionClass(value: string): string {
 
 const LIVE_PAGE_SIZE = 10;
 
-export function ConsolePreview({ lang }: { lang: Lang }) {
+const PREVIEW_PAGE_SIZE = 10;
+
+/** Client-side pagination identical to the real console's `useTablePage`. */
+function usePreviewPage<T>(rows: readonly T[]) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PREVIEW_PAGE_SIZE));
+  useEffect(() => setPage(1), [rows]);
+  useEffect(() => {
+    setPage((current) => (current > totalPages ? totalPages : current));
+  }, [totalPages]);
+  const currentPage = Math.min(page, totalPages);
+  return {
+    pageRows: rows.slice((currentPage - 1) * PREVIEW_PAGE_SIZE, currentPage * PREVIEW_PAGE_SIZE),
+    currentPage,
+    totalPages,
+    setPage,
+  };
+}
+
+function Pager({
+  currentPage,
+  totalPages,
+  setPage,
+  copy,
+}: {
+  currentPage: number;
+  totalPages: number;
+  setPage: (page: number) => void;
+  copy: (typeof LABELS)[Lang];
+}) {
+  return (
+    <div className="pager">
+      <button
+        className="btn sm quiet"
+        type="button"
+        disabled={currentPage <= 1}
+        onClick={() => setPage(currentPage - 1)}
+      >
+        {copy.pagerPrev}
+      </button>
+      <span className="mono pager-status">
+        {copy.pageStatus(currentPage, totalPages)}
+      </span>
+      <button
+        className="btn sm quiet"
+        type="button"
+        disabled={currentPage >= totalPages}
+        onClick={() => setPage(currentPage + 1)}
+      >
+        {copy.pagerNext}
+      </button>
+    </div>
+  );
+}
+
+export function ConsolePreview({ lang, onLang }: { lang: Lang; onLang: (lang: Lang) => void }) {
   const copy = LABELS[lang];
   const [tab, setTab] = useState<ConsoleTab>("live");
   const [selectedIdentityId, setSelectedIdentityId] = useState<string>(MOCK_IDENTITIES[0]!.id);
+  const [walletIdx, setWalletIdx] = useState<number | null>(0);
   const [events, setEvents] = useState<MockEvent[]>(INITIAL_EVENTS);
   const [decisionFilter, setDecisionFilter] = useState("");
   const [identityFilter, setIdentityFilter] = useState("");
@@ -444,9 +668,29 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
     (currentLivePage - 1) * LIVE_PAGE_SIZE,
     currentLivePage * LIVE_PAGE_SIZE,
   );
+  const rollupsPage = usePreviewPage(MOCK_ROLLUPS);
+  const identitiesPage = usePreviewPage(MOCK_IDENTITIES);
+  const offersPage = usePreviewPage(MOCK_OFFERS);
+  const versionsPage = usePreviewPage(MOCK_VERSIONS);
+  const routesPage = usePreviewPage(MOCK_POLICY.routes);
 
   const activeIdentity =
     MOCK_IDENTITIES.find((item) => item.id === selectedIdentityId) ?? MOCK_IDENTITIES[0]!;
+  const ledgerPage = usePreviewPage(activeIdentity.ledger);
+  const checksPage = usePreviewPage([
+    {
+      name: copy.checks.facilitator,
+      status: MOCK_HEALTH.facilitator.status,
+      detail: `${MOCK_HEALTH.facilitator.scheme} · ${MOCK_HEALTH.facilitator.network}`,
+    },
+    {
+      name: copy.checks.database,
+      status: MOCK_HEALTH.database.status,
+      detail: `${MOCK_HEALTH.database.latencyMs} ms`,
+    },
+    { name: copy.checks.pix, status: MOCK_HEALTH.pix.status, detail: "AbacatePay" },
+    { name: copy.checks.payTo, status: MOCK_HEALTH.payTo, detail: "—" },
+  ]);
 
   const simulateFlow = () => {
     const now = new Date().toTimeString().slice(0, 8);
@@ -512,7 +756,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
 
             <nav className="console-nav" aria-label="Console preview tabs">
               {(
-                ["live", "requests", "revenue", "identities", "payments", "policy", "health"] as const
+                ["live", "flow", "requests", "revenue", "identities", "payments", "policy", "wallet", "health"] as const
               ).map((id) => {
                 const active = tab === id || (tab === "identity" && id === "identities");
                 return (
@@ -529,33 +773,47 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
               })}
             </nav>
 
+            <div className="console-side-links">
+              <span className="cp-pill ok"><i className="live-dot ok" />{copy.sseBadge}</span>
+              <span className="cp-pill warn">{copy.mockBadge}</span>
+              <div className="lang-switch" role="group" aria-label="Language">
+                <button type="button" aria-pressed={lang === "pt"} onClick={() => onLang("pt")}>
+                  PT
+                </button>
+                <button type="button" aria-pressed={lang === "en"} onClick={() => onLang("en")}>
+                  EN
+                </button>
+              </div>
+              <button type="button" className="btn sm" onClick={simulateFlow}>
+                {copy.simulateBtn}
+              </button>
+            </div>
+
             <div className="console-side-foot">
               <div>
-                <span><i className="live-dot ok" />STELLAR TESTNET</span>
+                <span><i className="live-dot stellar" />STELLAR TESTNET</span>
                 <span>USDC / XLM</span>
               </div>
               <div>
-                <span><i className="live-dot ok" />PIX RAIL</span>
+                <span><i className="live-dot pix" />PIX RAIL</span>
                 <span>ABACATEPAY</span>
+              </div>
+              <div className="console-foot-session">
+                <span className="console-foot-user" title={copy.sessionLabel}>{copy.sessionLabel}</span>
+                <button type="button" className="btn sm quiet">
+                  {copy.signOut}
+                </button>
               </div>
             </div>
           </aside>
 
           <div className="console-main">
-            <div className="console-topbar">
-              <div className="console-topbar-left">
-                <span className="cp-pill warn">{copy.mockBadge}</span>
-                <span className="cp-pill ok"><i className="live-dot ok" />{copy.sseBadge}</span>
-                <span className="console-session">{copy.sessionLabel}</span>
-              </div>
-              <button type="button" className="btn sm primary" onClick={simulateFlow}>
-                {copy.simulateBtn}
-              </button>
-            </div>
 
             <div key={tab} className="panel-animate">
             {tab === "live" && (
               <div>
+                <h1>{copy.tabs.live}</h1>
+                <p className="lede">{copy.ledes.live}</p>
                 <LiveFlow ref={flowRef} />
                 <div className="console-filters">
                   <input
@@ -615,33 +873,63 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                         </tbody>
                       </table>
                     </div>
-                    <div className="pager">
-                      <button
-                        className="btn sm quiet"
-                        type="button"
-                        disabled={currentLivePage <= 1}
-                        onClick={() => setLivePage(currentLivePage - 1)}
-                      >
-                        {copy.pagerPrev}
-                      </button>
-                      <span className="mono pager-status">
-                        {copy.pageStatus(currentLivePage, totalLivePages)}
-                      </span>
-                      <button
-                        className="btn sm quiet"
-                        type="button"
-                        disabled={currentLivePage >= totalLivePages}
-                        onClick={() => setLivePage(currentLivePage + 1)}
-                      >
-                        {copy.pagerNext}
-                      </button>
-                    </div>
+                    <Pager
+                      currentPage={currentLivePage}
+                      totalPages={totalLivePages}
+                      setPage={setLivePage}
+                      copy={copy}
+                    />
                   </>
                 )}
               </div>
             )}
 
+            {tab === "flow" && (
+              <div>
+                <h1>{copy.tabs.flow}</h1>
+                <p className="lede">{copy.ledes.flow}</p>
+                {MOCK_FLOW.map((offer) => (
+                  <div className="panel" key={offer.id} style={{ marginBottom: 14 }}>
+                    <p className="mono" style={{ margin: "0 0 10px", color: "var(--accent)", fontSize: 13 }}>
+                      {offer.id}
+                      {offer.steps.length === 1 && (
+                        <span className="cp-pill warn" style={{ marginLeft: 10 }}>
+                          <span className="pill-dot" />{copy.flowWaiting}
+                        </span>
+                      )}
+                    </p>
+                    <div className="table-wrap" style={{ margin: 0 }}>
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            {copy.flowHeaders.map((h) => (
+                              <th key={h}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {offer.steps.map((step, idx) => (
+                            <tr key={idx}>
+                              <td className="mono">{step.at}</td>
+                              <td>{step.event}</td>
+                              <td className="mono">{step.detail}</td>
+                              <td>
+                                <span className={decisionClass(step.status)}>{step.status}</span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {tab === "requests" && (
+              <div>
+                <h1>{copy.tabs.requests}</h1>
+                <p className="lede">{copy.ledes.requests}</p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
@@ -652,7 +940,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {MOCK_ROLLUPS.map((row, idx) => (
+                    {rollupsPage.pageRows.map((row, idx) => (
                       <tr key={idx}>
                         <td className="mono">{row.hour}</td>
                         <td className="mono" style={{ color: "var(--accent)" }}>
@@ -668,11 +956,15 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     ))}
                   </tbody>
                 </table>
+                <Pager {...rollupsPage} copy={copy} />
+              </div>
               </div>
             )}
 
             {tab === "revenue" && (
               <div>
+                <h1>{copy.tabs.revenue}</h1>
+                <p className="lede">{copy.ledes.revenue}</p>
                 <div className="cp-cards">
                   <div className="cp-card">
                     <span>{copy.revenueCards.recovered.label}</span>
@@ -711,16 +1003,21 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     <strong>$0.0378</strong>
                     <small>{copy.revenueCards.infra.sub}</small>
                   </div>
-                  <div className="cp-card">
-                    <span>{copy.revenueCards.avgMult.label}</span>
-                    <strong style={{ color: "var(--warn)" }}>1.53×</strong>
-                    <small>{copy.revenueCards.avgMult.sub}</small>
-                  </div>
+                </div>
+                <div
+                  className="panel"
+                  style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between" }}
+                >
+                  <span style={{ color: "var(--text-2)", fontSize: 13 }}>{copy.revenueCards.avgMult.label}</span>
+                  <span className="cp-pill warn"><span className="pill-dot" />1.53×</span>
                 </div>
               </div>
             )}
 
             {tab === "identities" && (
+              <div>
+                <h1>{copy.tabs.identities}</h1>
+                <p className="lede">{copy.ledes.identities}</p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
@@ -731,7 +1028,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {MOCK_IDENTITIES.map((row) => (
+                    {identitiesPage.pageRows.map((row) => (
                       <tr key={row.id}>
                         <td>
                           <button
@@ -760,11 +1057,14 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     ))}
                   </tbody>
                 </table>
+                <Pager {...identitiesPage} copy={copy} />
+              </div>
               </div>
             )}
 
             {tab === "identity" && (
               <div>
+                <h1>Identity: <span className="mono" style={{ color: "var(--accent)" }}>{activeIdentity.id}</span></h1>
                 <button
                   type="button"
                   className="cp-link"
@@ -799,7 +1099,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {activeIdentity.ledger.map((entry, idx) => (
+                      {ledgerPage.pageRows.map((entry, idx) => (
                         <tr key={idx}>
                           <td className="mono">{entry.createdAt}</td>
                           <td>{entry.reason}</td>
@@ -813,11 +1113,15 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                       ))}
                     </tbody>
                   </table>
+                  <Pager {...ledgerPage} copy={copy} />
                 </div>
               </div>
             )}
 
             {tab === "payments" && (
+              <div>
+                <h1>{copy.tabs.payments}</h1>
+                <p className="lede">{copy.ledes.payments}</p>
               <div className="table-wrap">
                 <table className="data-table">
                   <thead>
@@ -828,7 +1132,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {MOCK_OFFERS.map((row) => (
+                    {offersPage.pageRows.map((row) => (
                       <tr key={row.id}>
                         <td className="mono" style={{ color: "var(--accent)" }}>
                           {row.id}
@@ -846,11 +1150,115 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     ))}
                   </tbody>
                 </table>
+                <Pager {...offersPage} copy={copy} />
+              </div>
               </div>
             )}
 
             {tab === "policy" && (
               <div>
+                <h1>{copy.tabs.policy}</h1>
+                <p className="lede">{copy.ledes.policy}</p>
+                <div className="cp-cards">
+                  <div className="cp-card">
+                    <span>{copy.policyCards.freeTier}</span>
+                    <strong style={{ color: "var(--ok)" }}>
+                      {copy.freeTierValue(MOCK_POLICY.free_tier.credits, MOCK_POLICY.free_tier.window_seconds)}
+                    </strong>
+                    <small>{copy.burst(MOCK_POLICY.free_tier.burst)}</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.pack}</span>
+                    <strong>{MOCK_POLICY.pricing.pack_credits}</strong>
+                    <small>{copy.policySubs.creditsUnit}</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.usdc}</span>
+                    <strong style={{ color: "var(--stellar)" }}>{MOCK_POLICY.pricing.price_usdc} USDC</strong>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.xlm}</span>
+                    <strong style={{ color: "var(--stellar)" }}>{MOCK_POLICY.pricing.price_xlm} XLM</strong>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.pix}</span>
+                    <strong style={{ color: "var(--pix)" }}>R$ {(MOCK_POLICY.pricing.price_brl_cents / 100).toFixed(2)}</strong>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.multiplier}</span>
+                    <strong>{MOCK_POLICY.pricing.max_multiplier.toFixed(2)}×</strong>
+                    <small>{copy.multiplierHint}</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.unmatched}</span>
+                    <strong>{MOCK_POLICY.defaults.unmatched}</strong>
+                    <small>{copy.unmatchedDeny}</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.assets}</span>
+                    <strong style={{ color: "var(--stellar)" }}>USDC · XLM</strong>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.policyCards.origin}</span>
+                    <strong className="mono" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{MOCK_POLICY.origin}</strong>
+                  </div>
+                </div>
+                <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{copy.routesTitle}</h2>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        {copy.routesHeaders.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {routesPage.pageRows.map((route) => (
+                        <tr key={route.match}>
+                          <td className="mono" style={{ color: "var(--accent)" }}>{route.match}</td>
+                          <td className="mono">{"free" in route && route.free ? "—" : ("credits" in route ? route.credits : "—")}</td>
+                          <td>
+                            {"free" in route && route.free ? (
+                              <span className="cp-pill ok"><span className="pill-dot" />{copy.kindFree}</span>
+                            ) : "metered" in route && route.metered ? (
+                              <span className="cp-pill accent"><span className="pill-dot" />{copy.kindMetered}</span>
+                            ) : (
+                              <span className="cp-pill"><span className="pill-dot" />{copy.kindCharged}</span>
+                            )}
+                          </td>
+                          <td className="mono">
+                            {"free" in route && route.free ? "—" : <span className="muted">{copy.quotaShared}</span>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <Pager {...routesPage} copy={copy} />
+                </div>
+                <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{copy.historyTitle}</h2>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        {copy.historyHeaders.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {versionsPage.pageRows.map((version) => (
+                        <tr key={version.id}>
+                          <td className="mono" style={{ color: "var(--accent)" }}>{version.id}</td>
+                          <td>{version.appliedBy}</td>
+                          <td className="mono">{version.createdAt}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <Pager {...versionsPage} copy={copy} />
+                </div>
+                <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{copy.editTitle}</h2>
                 <p className="cp-note">{copy.policyNote}</p>
                 <textarea
                   className="cp-textarea"
@@ -892,13 +1300,90 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
               </div>
             )}
 
+            {tab === "wallet" && (
+              <div>
+                <h1>{copy.tabs.wallet}</h1>
+                <p className="lede">{copy.ledes.wallet}</p>
+                {walletIdx === null ? (
+                  <div className="panel empty">{copy.walletGenerate}</div>
+                ) : (
+                  <>
+                    <div className="cp-cards" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+                      <div className="cp-card">
+                        <span>{copy.walletCards.address}</span>
+                        <strong className="mono" style={{ fontSize: 13, overflowWrap: "anywhere" }}>{MOCK_WALLETS[walletIdx]}</strong>
+                      </div>
+                      <div className="cp-card">
+                        <span>{copy.walletCards.network}</span>
+                        <strong style={{ color: "var(--stellar)" }}>stellar:testnet</strong>
+                      </div>
+                      <div className="cp-card">
+                        <span>{copy.walletCards.balance}</span>
+                        <strong style={{ color: "var(--ok)" }}>10000</strong>
+                        <small>credits</small>
+                      </div>
+                    </div>
+                    <div className="cp-actions">
+                      <button type="button" className="btn sm" onClick={() => setWalletIdx((i) => ((i ?? -1) + 1) % MOCK_WALLETS.length)}>
+                        {copy.walletGenerate}
+                      </button>
+                      <button type="button" className="btn sm quiet" onClick={() => setWalletIdx(null)}>
+                        {copy.walletForget}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+
             {tab === "health" && (
-              <div className="code-frame">
-                <div className="code-bar">
-                  <span>GET /awall/health/checks</span>
-                  <span style={{ color: "var(--ok)" }}>200 OK</span>
+              <div>
+                <h1>{copy.tabs.health}</h1>
+                <p className="lede">{copy.ledes.health}</p>
+                <div className="cp-cards">
+                  <div className="cp-card">
+                    <span>{copy.healthCards.decision}</span>
+                    <strong style={{ color: "var(--accent)" }}>{MOCK_HEALTH.decisionMs} ms</strong>
+                    <small className="mono">{MOCK_HEALTH.decisionRoute} — free</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.healthCards.database}</span>
+                    <strong style={{ color: "var(--ok)" }}>{MOCK_HEALTH.database.latencyMs} ms</strong>
+                    <small>{copy.statusOk}</small>
+                  </div>
+                  <div className="cp-card">
+                    <span>{copy.healthCards.routes}</span>
+                    <strong>{MOCK_HEALTH.routes}</strong>
+                    <small>{copy.routesHint}</small>
+                  </div>
                 </div>
-                <CodeBlock code={JSON.stringify(MOCK_HEALTH, null, 2)} lang="json" />
+                <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{copy.checksTitle}</h2>
+                <div className="table-wrap">
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        {copy.healthHeaders.map((h) => (
+                          <th key={h}>{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {checksPage.pageRows.map((check) => (
+                        <tr key={check.name}>
+                          <td>{check.name}</td>
+                          <td>
+                            <span className={`cp-pill ${check.status === "ok" || check.status === "configured" ? "ok" : "warn"}`}>
+                              <span className="pill-dot" />
+                              {check.status}
+                            </span>
+                          </td>
+                          <td className="mono" style={{ color: "var(--text-2)" }}>{check.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <Pager {...checksPage} copy={copy} />
+                </div>
               </div>
             )}
             </div>
