@@ -22,9 +22,6 @@ export function consoleWalletUrl(): string {
   return "http://localhost:4179/console/wallet";
 }
 
-export const STELLAR_TX_URL =
-  "https://stellar.expert/explorer/testnet/tx/1193d51bc83e0831e775b3f7fd13049f21f1868364008e905540be56375a048d";
-
 export type TutorialCodeBlock = {
   title: string;
   lang: "bash" | "env" | "ts" | "json";
@@ -851,12 +848,11 @@ export const COPY: Record<Lang, Copy> = {
     },
     footer: {
       summary: "Gateway reverse proxy x402 para transformar rate limit em receita atribuível.",
-      meta: "Hack Brasil 2026 · Trilha Pagamentos e finanças · Licença MIT",
+      meta: "Licença MIT",
       appsTitle: "Aplicações",
       apps: [
         { label: "Console do Operador", href: CONSOLE_URL },
         { label: "Repositório GitHub", href: REPO_URL },
-        { label: "Tx Stellar Testnet", href: STELLAR_TX_URL },
       ],
       docsTitle: "Documentação",
       docs: [
@@ -1446,12 +1442,11 @@ export const COPY: Record<Lang, Copy> = {
     },
     footer: {
       summary: "x402 reverse proxy gateway turning rate limits into attributable revenue.",
-      meta: "Hack Brasil 2026 · Payments & Finance · MIT License",
+      meta: "MIT License",
       appsTitle: "Applications",
       apps: [
         { label: "Operator Console", href: CONSOLE_URL },
         { label: "GitHub Repository", href: REPO_URL },
-        { label: "Stellar Testnet Tx", href: STELLAR_TX_URL },
       ],
       docsTitle: "Documentation",
       docs: [
