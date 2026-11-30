@@ -258,12 +258,23 @@ CHECKLIST, nesta ordem:
       ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
       fluxo Pix de teste no navegador e registre o caso como "não
       exercitado — requer humano".
-8. Estorno — só se o pacote foi creditado no passo 7: GET
+8. Cobrança metered real — só se o pacote foi creditado no passo 7:
+   chame POST $BASE/v1/completions com a KEY duas vezes, com prompts de
+   tamanhos bem diferentes — um curto (ex.: {"prompt":"oi"}) e um longo
+   (300+ caracteres). Esperado 200 nas duas, com decisão allow_credit: o
+   gateway reserva 50 créditos antes e, depois da resposta, cobra o uso
+   real que a origin reporta em usage.outputTokens no corpo, estornando ou
+   debitando a diferença. Confira em cada uma que x-awall-cost-credits é
+   igual a usage.outputTokens (não um 50 fixo) e que
+   x-awall-credits-remaining caiu exatamente esse valor em relação à
+   resposta anterior; o prompt curto deve custar menos de 50 e o longo,
+   mais. Sem saldo, registre como não exercitado.
+9. Estorno — só se o pacote foi creditado no passo 7: GET
    $BASE/v1/flaky?fail=1 com a KEY força a origin a responder 500. O
    gateway repassa o 5xx, mas com x-awall-cost-credits: 0 e o saldo
    (x-awall-credits-remaining) intacto: os créditos debitados foram
    estornados. Sem saldo, registre como não exercitado.
-9. Relatório final: uma linha por requisição — método, rota, status,
+10. Relatório final: uma linha por requisição — método, rota, status,
    headers x-awall-* observados, decisão inferida (allow_free,
    payment_required, allow_credit ou refunded) e offerId quando houver —
    e, ao fim, a lista dos casos que você não conseguiu exercitar, com o
@@ -340,12 +351,23 @@ CHECKLIST, in this order:
       extra.checkoutUrl ($BASE/pay/<offerId>) and the extra.chargeId to a
       human to finish the Pix test flow in a browser, and record the case
       as "not exercised — requires a human".
-8. Refund — only if the pack was credited in step 7: GET
+8. Real metered billing — only if the pack was credited in step 7: call
+   POST $BASE/v1/completions with the KEY twice, with prompts of very
+   different lengths — a short one (e.g. {"prompt":"hi"}) and a long one
+   (300+ characters). Expect 200 on both, with decision allow_credit: the
+   gateway reserves 50 credits up front and, after the response, charges
+   the real usage the origin reports in usage.outputTokens in the body,
+   refunding or debiting the difference. Check on each that
+   x-awall-cost-credits equals usage.outputTokens (not a fixed 50) and
+   that x-awall-credits-remaining dropped by exactly that amount from the
+   previous response; the short prompt should cost less than 50 and the
+   long one more. Without balance, record it as not exercised.
+9. Refund — only if the pack was credited in step 7: GET
    $BASE/v1/flaky?fail=1 with the KEY forces the origin to answer 500. The
    gateway relays the 5xx, but with x-awall-cost-credits: 0 and the
    balance (x-awall-credits-remaining) untouched: the debited credits are
    refunded. Without balance, record it as not exercised.
-9. Final report: one line per request — method, route, status, observed
+10. Final report: one line per request — method, route, status, observed
    x-awall-* headers, inferred decision (allow_free, payment_required,
    allow_credit or refunded) and offerId when present — then the list of
    cases you could not exercise, with the reason for each.

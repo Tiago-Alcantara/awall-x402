@@ -355,12 +355,23 @@ CHECKLIST, nesta ordem:
       ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
       fluxo Pix de teste no navegador e registre o caso como "não
       exercitado — requer humano".
-8. Estorno — só se o pacote foi creditado no passo 7: GET
+8. Cobrança metered real — só se o pacote foi creditado no passo 7:
+   chame POST $BASE/v1/completions com a KEY duas vezes, com prompts de
+   tamanhos bem diferentes — um curto (ex.: {"prompt":"oi"}) e um longo
+   (300+ caracteres). Esperado 200 nas duas, com decisão allow_credit: o
+   gateway reserva 50 créditos antes e, depois da resposta, cobra o uso
+   real que a origin reporta em usage.outputTokens no corpo, estornando ou
+   debitando a diferença. Confira em cada uma que x-awall-cost-credits é
+   igual a usage.outputTokens (não um 50 fixo) e que
+   x-awall-credits-remaining caiu exatamente esse valor em relação à
+   resposta anterior; o prompt curto deve custar menos de 50 e o longo,
+   mais. Sem saldo, registre como não exercitado.
+9. Estorno — só se o pacote foi creditado no passo 7: GET
    $BASE/v1/flaky?fail=1 com a KEY força a origin a responder 500. O
    gateway repassa o 5xx, mas com x-awall-cost-credits: 0 e o saldo
    (x-awall-credits-remaining) intacto: os créditos debitados foram
    estornados. Sem saldo, registre como não exercitado.
-9. Relatório final: uma linha por requisição — método, rota, status,
+10. Relatório final: uma linha por requisição — método, rota, status,
    headers x-awall-* observados, decisão inferida (allow_free,
    payment_required, allow_credit ou refunded) e offerId quando houver —
    e, ao fim, a lista dos casos que você não conseguiu exercitar, com o
