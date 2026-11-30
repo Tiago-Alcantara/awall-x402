@@ -394,7 +394,7 @@ export const COPY: Record<Lang, Copy> = {
       home: "Página inicial",
       github: "GitHub",
       menuTitle: "Documentação",
-      menuDesc: "Seções do guia técnico e o tutorial da carteira do agente.",
+      menuDesc: "Seções do guia técnico e playground",
     },
     hero: {
       title: "402 Payment Required no lugar do 429.",
@@ -788,7 +788,7 @@ export const COPY: Record<Lang, Copy> = {
       home: "Home",
       github: "GitHub",
       menuTitle: "Documentation",
-      menuDesc: "Technical guide sections and the agent wallet tutorial.",
+      menuDesc: "Technical guide sections and playground",
     },
     hero: {
       title: "402 Payment Required instead of 429.",
