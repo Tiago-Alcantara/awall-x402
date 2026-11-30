@@ -206,6 +206,12 @@ export type Copy = {
       snippetTitle: string;
       snippet: string;
     };
+    agentPrompt: {
+      title: string;
+      body: string;
+      snippetTitle: string;
+      snippet: string;
+    };
     panels: { index: string; title: string; body: string }[];
     callout: { title: string; body: string };
   };
@@ -472,6 +478,161 @@ export const SNIPPET_PLAYGROUND_WALLET = `{
   "secret": "SC3Z…Y8LP",
   "xlm": "10000.0000000"
 }`;
+
+// The same prompt ships in docs/09-guia-avaliador.md (Caminho 3). Keep the
+// route names, credit costs and decision names in sync with
+// awall.playground.yaml when either changes.
+export const SNIPPET_AGENT_PROMPT_PT = `Você vai avaliar o AWall, um gateway reverse proxy que responde
+"402 Payment Required" — com termos de pagamento legíveis por máquina do
+protocolo x402 — onde uma API comum devolveria "429 Too Many Requests".
+Execute as chamadas HTTP de verdade e relate apenas o que observar.
+
+ANTES DE COMEÇAR:
+- Peça ao usuário a BASE: a URL pública do playground, no formato
+  https://<fqdn>. Substitua o placeholder nos comandos e não invente o
+  domínio.
+- Crie KEY, uma x-api-key qualquer (ex.: "avaliacao-<seu-nome>"), e envie o
+  MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
+  (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
+  meio zera cota e saldo.
+
+CHECKLIST, nesta ordem:
+1. GET $BASE/v1/health com a KEY → esperado 200, nunca 402 (rota isenta por
+   free: true na política).
+2. GET $BASE/v1/search?q=camera com a KEY → esperado 200 com
+   x-awall-cost-credits: 1; a cota gratuita compartilhada é de 1 crédito a
+   cada ~60 segundos por identidade.
+3. Repita a MESMA chamada → esperado 402 (nunca 429), com Retry-After: 2 e
+   o header PAYMENT-REQUIRED em base64; o corpo JSON repete os termos em
+   accepts[]: uma entrada scheme "exact" (rede stellar:testnet, em XLM, com
+   extra.offerId e extra.packCredits) e uma scheme "pix" (rede pix:bcb, com
+   extra.checkoutUrl, extra.chargeId, extra.brCode e extra.expiresAt).
+   Anote o offerId (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
+   offer nova — trabalhe sempre com a última capturada. Se a repetição
+   vier 200, a cota de 1 crédito por ~60s recarregou: repita a mesma
+   chamada mais uma ou duas vezes até receber o 402.
+4. GET $BASE/awall/offers/<offerId> (endpoint público, sem a KEY) →
+   esperado 202 com "status":"pending" e o packCredits da offer. Consulte
+   no máximo uma vez a cada ~2s: acima de 60/min por offer a resposta é
+   429 rate_limited com Retry-After — aguarde e retome.
+5. Matriz de rotas, ainda sem saldo — anote o status e o
+   x-awall-cost-credits de cada uma:
+   - GET /v1/items/1 → custo 2 créditos;
+   - GET /v1/flaky → custo 5;
+   - POST /v1/completions com {"prompt":"..."} → custo 50, metered (cobra
+     pelo uso real que a origin reporta);
+   - GET /v1/reports/week → custo 20, com cota gratuita própria de 100
+     créditos/hora: a primeira chamada sai por essa cota (200), sem drenar
+     a compartilhada. As demais rotas devem responder 402, cada uma com
+     offer própria.
+6. GET $BASE/v1/nope com a KEY → rota fora da política: esperado 404; a
+   requisição nunca chega à origin (unmatched: deny).
+7. Pagamento — use o cenário que couber:
+   a) Se você tiver uma carteira Stellar testnet financiada: pague a
+      entrada "exact" da offer em XLM e repita GET /v1/search?q=camera com
+      a KEY e o header PAYMENT-SIGNATURE → o pagamento liquida e o pacote
+      de 10000 créditos cai na identidade. ATENÇÃO à cota: a chamada
+      seguinte (sem assinatura) pode voltar a gastar a cota gratuita —
+      se passaram ~60s desde o 402, a janela recarregou e a resposta vem
+      com x-awall-free-remaining-credits (decisão allow_free). Nesse caso
+      continue repetindo a mesma chamada até uma resposta mostrar
+      x-awall-credits-remaining decaindo de 10000: só essa é o débito do
+      pacote (allow_credit).
+   b) Sem carteira: não simule pagamento. Entregue o extra.checkoutUrl
+      ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
+      fluxo Pix de teste no navegador e registre o caso como "não
+      exercitado — requer humano".
+8. Estorno — só se o pacote foi creditado no passo 7: GET
+   $BASE/v1/flaky?fail=1 com a KEY força a origin a responder 500. O
+   gateway repassa o 5xx, mas com x-awall-cost-credits: 0 e o saldo
+   (x-awall-credits-remaining) intacto: os créditos debitados foram
+   estornados. Sem saldo, registre como não exercitado.
+9. Relatório final: uma linha por requisição — método, rota, status,
+   headers x-awall-* observados, decisão inferida (allow_free,
+   payment_required, allow_credit ou refunded) e offerId quando houver —
+   e, ao fim, a lista dos casos que você não conseguiu exercitar, com o
+   motivo de cada um.
+
+HONESTIDADE: informe somente status e campos realmente observados; se uma
+resposta divergir do esperado, relate o que veio, não o esperado. Se você
+não tem acesso à rede, à carteira ou a um navegador, diga — nunca afirme
+ter pago ou recebido um status que não viu.`;
+
+export const SNIPPET_AGENT_PROMPT_EN = `You are going to evaluate AWall, a reverse proxy gateway that answers
+"402 Payment Required" — with machine-readable x402 payment terms — where
+a common API would answer "429 Too Many Requests". Make the HTTP calls for
+real and report only what you observe.
+
+BEFORE YOU START:
+- Ask the user for BASE: the playground's public URL, in the form
+  https://<fqdn>. Substitute the placeholder in the commands below and do
+  not invent the domain.
+- Create KEY, any x-api-key value (e.g. "review-<your-name>"), and send
+  the SAME value on every /v1/* request — the gateway derives the identity
+  (x-awall-identity header, idt_k_…) from the key's hash; switching keys
+  mid-run resets quota and balance.
+
+CHECKLIST, in this order:
+1. GET $BASE/v1/health with the KEY → expect 200, never 402 (the route is
+   exempt via free: true in the policy).
+2. GET $BASE/v1/search?q=camera with the KEY → expect 200 with
+   x-awall-cost-credits: 1; the shared free quota is 1 credit per ~60
+   seconds per identity.
+3. Repeat the SAME call → expect 402 (never 429), with Retry-After: 2 and
+   the base64 PAYMENT-REQUIRED header; the JSON body repeats the terms in
+   accepts[]: one scheme "exact" entry (network stellar:testnet, in XLM,
+   with extra.offerId and extra.packCredits) and one scheme "pix" entry
+   (network pix:bcb, with extra.checkoutUrl, extra.chargeId, extra.brCode
+   and extra.expiresAt). Record the offerId (ofr_…) and the checkoutUrl.
+   Note: each 402 creates a new offer — always work with the latest one
+   you captured. If the repeat comes back 200, the 1-credit-per-~60s
+   quota refilled: repeat the same call once or twice more until you get
+   the 402.
+4. GET $BASE/awall/offers/<offerId> (public endpoint, no KEY) → expect 202
+   with "status":"pending" and the offer's packCredits. Poll at most once
+   every ~2s: above 60/min per offer it answers 429 rate_limited with
+   Retry-After — wait and resume.
+5. Route matrix, still with no balance — record the status and the
+   x-awall-cost-credits of each:
+   - GET /v1/items/1 → costs 2 credits;
+   - GET /v1/flaky → costs 5;
+   - POST /v1/completions with {"prompt":"..."} → costs 50, metered (it
+     bills the real usage the origin reports);
+   - GET /v1/reports/week → costs 20, with its own free quota of 100
+     credits/hour: the first call is covered by that quota (200) and does
+     not drain the shared one. The other routes should answer 402, each
+     with its own offer.
+6. GET $BASE/v1/nope with the KEY → a route outside the policy: expect
+   404; the request never reaches the origin (unmatched: deny).
+7. Payment — whichever scenario applies:
+   a) If you have a funded Stellar testnet wallet: pay the offer's "exact"
+      entry in XLM and repeat GET /v1/search?q=camera with the KEY and the
+      PAYMENT-SIGNATURE header → the payment settles and the 10000-credit
+      pack lands on the identity. WATCH the quota: the next call (without
+      a signature) may spend the free quota again — if ~60s have passed
+      since the 402, the window refilled and the response carries
+      x-awall-free-remaining-credits (decision allow_free). In that case
+      keep repeating the same call until a response shows
+      x-awall-credits-remaining decreasing from 10000: only that one is
+      the pack debit (allow_credit).
+   b) Without a wallet: do not simulate a payment. Hand the
+      extra.checkoutUrl ($BASE/pay/<offerId>) and the extra.chargeId to a
+      human to finish the Pix test flow in a browser, and record the case
+      as "not exercised — requires a human".
+8. Refund — only if the pack was credited in step 7: GET
+   $BASE/v1/flaky?fail=1 with the KEY forces the origin to answer 500. The
+   gateway relays the 5xx, but with x-awall-cost-credits: 0 and the
+   balance (x-awall-credits-remaining) untouched: the debited credits are
+   refunded. Without balance, record it as not exercised.
+9. Final report: one line per request — method, route, status, observed
+   x-awall-* headers, inferred decision (allow_free, payment_required,
+   allow_credit or refunded) and offerId when present — then the list of
+   cases you could not exercise, with the reason for each.
+
+HONESTY: report only statuses and fields you actually observed; if a
+response differs from the expectation, report what came back, not the
+expectation. If you lack network access, a wallet or a browser, say so —
+never claim you paid or received a status you did not see.`;
 
 export const COPY: Record<Lang, Copy> = {
   pt: {
@@ -823,6 +984,12 @@ export const COPY: Record<Lang, Copy> = {
         ],
         snippetTitle: "Apontar o agente ao playground",
         snippet: "export STELLAR_SECRET=\"S...\"      # a secreta exibida uma vez na aba Carteira\nexport STELLAR_PAY_ASSET=xlm      # o 402 do playground só anuncia XLM\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+      },
+      agentPrompt: {
+        title: "Caminho 3 — dê este prompt a um agente seu",
+        body: "Cole o bloco em qualquer agente com acesso à rede (Claude, ChatGPT, Codex ou o agente do seu editor), substitua a BASE pela URL pública e deixe ele percorrer a matriz inteira: cota gratuita, 402, offer, matriz de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele devolve um relatório do que observou — e do que não conseguiu exercitar. É o mesmo prompt do Caminho 3 em docs/09-guia-avaliador.md.",
+        snippetTitle: "Prompt pronto para colar (pt-BR)",
+        snippet: SNIPPET_AGENT_PROMPT_PT,
       },
       panels: [
         {
@@ -1417,6 +1584,12 @@ export const COPY: Record<Lang, Copy> = {
         ],
         snippetTitle: "Point the agent at the playground",
         snippet: "export STELLAR_SECRET=\"S...\"      # the one-time secret from the Wallet tab\nexport STELLAR_PAY_ASSET=xlm      # the playground 402 advertises XLM only\nexport AWALL_GATEWAY_URL=\"https://<fqdn>\"\npnpm --filter @awall/agent-m2m start",
+      },
+      agentPrompt: {
+        title: "Path 3 — hand this prompt to your own agent",
+        body: "Paste the block into any network-capable agent (Claude, ChatGPT, Codex or your editor's agent), replace BASE with the public URL and let it walk the whole matrix: free quota, 402, offer, route costs, policy-denied 404, payment and refund. It reports back what it observed — and what it could not exercise. This is the English twin of the Caminho 3 prompt in docs/09-guia-avaliador.md.",
+        snippetTitle: "Ready-to-paste prompt (en)",
+        snippet: SNIPPET_AGENT_PROMPT_EN,
       },
       panels: [
         {

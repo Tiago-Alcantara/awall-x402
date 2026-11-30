@@ -7,9 +7,10 @@ requisição atendida de novo — no lugar do `429` que uma API comum devolveria
 
 O endereço público aparece aqui como `https://<fqdn>`, um placeholder que será
 preenchido quando o deploy existir; nos comandos ele é a variável `BASE`. Há
-dois caminhos, independentes: o primeiro não instala nada
+três caminhos, independentes: o primeiro não instala nada
 (curl + navegador, trilho Pix assistido), o segundo roda o agente autônomo na
-sua máquina (trilho cripto em XLM de testnet).
+sua máquina (trilho cripto em XLM de testnet) e o terceiro é um prompt pronto
+para colar no agente que você já usa.
 
 ## O que o playground é
 
@@ -274,6 +275,93 @@ Esperado: `"successful": true` e o número do ledger. O 402 anuncia a taxa como
 patrocinada (`extra.areFeesSponsored: true`); o `source_account` aparece no
 filtro só para você ver quem enviou a transação.
 
+## Caminho 3 — dê este prompt a um agente seu
+
+Cole o bloco abaixo em qualquer agente com acesso à rede (Claude, ChatGPT,
+Codex ou o agente do seu editor), substitua a `BASE` pelo endereço público e
+deixe o agente percorrer a matriz inteira — cota gratuita, 402, offer, matriz
+de rotas, 404 de rota fora da política, pagamento e estorno. No fim ele
+devolve um relatório do que observou e do que não conseguiu exercitar. O
+prompt é autossuficiente: o agente não precisa conhecer o AWall.
+
+```text
+Você vai avaliar o AWall, um gateway reverse proxy que responde
+"402 Payment Required" — com termos de pagamento legíveis por máquina do
+protocolo x402 — onde uma API comum devolveria "429 Too Many Requests".
+Execute as chamadas HTTP de verdade e relate apenas o que observar.
+
+ANTES DE COMEÇAR:
+- Peça ao usuário a BASE: a URL pública do playground, no formato
+  https://<fqdn>. Substitua o placeholder nos comandos e não invente o
+  domínio.
+- Crie KEY, uma x-api-key qualquer (ex.: "avaliacao-<seu-nome>"), e envie o
+  MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
+  (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
+  meio zera cota e saldo.
+
+CHECKLIST, nesta ordem:
+1. GET $BASE/v1/health com a KEY → esperado 200, nunca 402 (rota isenta por
+   free: true na política).
+2. GET $BASE/v1/search?q=camera com a KEY → esperado 200 com
+   x-awall-cost-credits: 1; a cota gratuita compartilhada é de 1 crédito a
+   cada ~60 segundos por identidade.
+3. Repita a MESMA chamada → esperado 402 (nunca 429), com Retry-After: 2 e
+   o header PAYMENT-REQUIRED em base64; o corpo JSON repete os termos em
+   accepts[]: uma entrada scheme "exact" (rede stellar:testnet, em XLM, com
+   extra.offerId e extra.packCredits) e uma scheme "pix" (rede pix:bcb, com
+   extra.checkoutUrl, extra.chargeId, extra.brCode e extra.expiresAt).
+   Anote o offerId (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
+   offer nova — trabalhe sempre com a última capturada. Se a repetição
+   vier 200, a cota de 1 crédito por ~60s recarregou: repita a mesma
+   chamada mais uma ou duas vezes até receber o 402.
+4. GET $BASE/awall/offers/<offerId> (endpoint público, sem a KEY) →
+   esperado 202 com "status":"pending" e o packCredits da offer. Consulte
+   no máximo uma vez a cada ~2s: acima de 60/min por offer a resposta é
+   429 rate_limited com Retry-After — aguarde e retome.
+5. Matriz de rotas, ainda sem saldo — anote o status e o
+   x-awall-cost-credits de cada uma:
+   - GET /v1/items/1 → custo 2 créditos;
+   - GET /v1/flaky → custo 5;
+   - POST /v1/completions com {"prompt":"..."} → custo 50, metered (cobra
+     pelo uso real que a origin reporta);
+   - GET /v1/reports/week → custo 20, com cota gratuita própria de 100
+     créditos/hora: a primeira chamada sai por essa cota (200), sem drenar
+     a compartilhada. As demais rotas devem responder 402, cada uma com
+     offer própria.
+6. GET $BASE/v1/nope com a KEY → rota fora da política: esperado 404; a
+   requisição nunca chega à origin (unmatched: deny).
+7. Pagamento — use o cenário que couber:
+   a) Se você tiver uma carteira Stellar testnet financiada: pague a
+      entrada "exact" da offer em XLM e repita GET /v1/search?q=camera com
+      a KEY e o header PAYMENT-SIGNATURE → o pagamento liquida e o pacote
+      de 10000 créditos cai na identidade. ATENÇÃO à cota: a chamada
+      seguinte (sem assinatura) pode voltar a gastar a cota gratuita —
+      se passaram ~60s desde o 402, a janela recarregou e a resposta vem
+      com x-awall-free-remaining-credits (decisão allow_free). Nesse caso
+      continue repetindo a mesma chamada até uma resposta mostrar
+      x-awall-credits-remaining decaindo de 10000: só essa é o débito do
+      pacote (allow_credit).
+   b) Sem carteira: não simule pagamento. Entregue o extra.checkoutUrl
+      ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
+      fluxo Pix de teste no navegador e registre o caso como "não
+      exercitado — requer humano".
+8. Estorno — só se o pacote foi creditado no passo 7: GET
+   $BASE/v1/flaky?fail=1 com a KEY força a origin a responder 500. O
+   gateway repassa o 5xx, mas com x-awall-cost-credits: 0 e o saldo
+   (x-awall-credits-remaining) intacto: os créditos debitados foram
+   estornados. Sem saldo, registre como não exercitado.
+9. Relatório final: uma linha por requisição — método, rota, status,
+   headers x-awall-* observados, decisão inferida (allow_free,
+   payment_required, allow_credit ou refunded) e offerId quando houver —
+   e, ao fim, a lista dos casos que você não conseguiu exercitar, com o
+   motivo de cada um.
+
+HONESTIDADE: informe somente status e campos realmente observados; se uma
+resposta divergir do esperado, relate o que veio, não o esperado. Se você
+não tem acesso à rede, à carteira ou a um navegador, diga — nunca afirme
+ter pago ou recebido um status que não viu.
+```
+
 ## Para o operador: prova do deploy em um comando
 
 Não é passo do avaliador — é o operador conferindo, antes de entregar a URL e
@@ -388,7 +476,7 @@ Depois, por aba:
 
 ## O que confirmar antes de dar por avaliado
 
-Nos dois caminhos o mesmo trio fecha o ciclo:
+Nos caminhos que chegam ao pagamento, o mesmo trio fecha o ciclo:
 
 1. **Offer paga** — `GET /awall/offers/<id>` responde
    `200 {"status":"paid","creditedCredits":10000}`.

@@ -1051,6 +1051,20 @@ export function App() {
               </div>
             </div>
 
+            <div className="rail-split pg-group">
+              <div className="rail-intro">
+                <h3>{t.playground.agentPrompt.title}</h3>
+                <p>{t.playground.agentPrompt.body}</p>
+              </div>
+              <div className="code-frame scrollable">
+                <div className="code-bar">
+                  <span>{t.playground.agentPrompt.snippetTitle}</span>
+                  <span>prompt</span>
+                </div>
+                <CodeBlock code={t.playground.agentPrompt.snippet} lang="text" />
+              </div>
+            </div>
+
             <div className="matrix-3 pg-group">
               {t.playground.panels.map((item) => (
                 <article className="matrix-cell" key={item.index}>

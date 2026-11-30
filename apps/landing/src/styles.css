@@ -1049,6 +1049,13 @@ pre,
   overflow-x: auto;
 }
 
+.code-frame.scrollable .code-pre {
+  max-height: 28rem;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
 .spec-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

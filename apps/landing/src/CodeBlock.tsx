@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { typeOnScroll } from "./typing.js";
 
-type Language = "json" | "yaml" | "bash" | "ts" | "env";
+type Language = "json" | "yaml" | "bash" | "ts" | "env" | "text";
 
 function highlightJsonLine(line: string, lineIndex: number): ReactNode {
   const keyMatch = /^(\s*)("[^"]+")(:)(.*)$/.exec(line);
@@ -220,7 +220,12 @@ export function CodeBlock({
     <pre className="code-pre" ref={ref}>
       <code>
         {lines.map((line, idx) =>
-          lang === "json"
+          lang === "text" ? (
+            <span key={idx}>
+              {line}
+              {"\n"}
+            </span>
+          ) : lang === "json"
             ? highlightJsonLine(line, idx)
             : lang === "yaml"
               ? highlightYamlLine(line, idx)
