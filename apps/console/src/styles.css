@@ -1,8 +1,9 @@
 /* Console. Same language as the operator console preview embedded in the docs
-   app (apps/landing/src/ConsolePreview.tsx): a lateral sidebar shell, flat
-   dark surfaces, Inter + JetBrains Mono, and the cp-* pills and panels. Class
-   names are shared with the preview where it draws the same piece, so the two
-   consoles stay visually identical. Tokens come from theme.css. */
+   app (apps/landing/src/ConsolePreview.tsx) and the landing page itself: a
+   lateral sidebar shell, glass surfaces over the grid-and-dust backdrop,
+   Inter + JetBrains Mono, and the cp-* pills and panels. Class names are
+   shared with the preview where it draws the same piece, so the two consoles
+   stay visually identical. Tokens come from theme.css. */
 
 :root {
   font-family: var(--font);
@@ -16,6 +17,23 @@ body {
   margin: 0;
   min-height: 100vh;
   background: var(--bg);
+}
+
+/* Faint 64px grid backdrop, the same one the landing draws. At z-index -1 it
+   sits just under the dust canvas (same negative layer, earlier in DOM order)
+   and shows through the glass surfaces of the shell. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 20%, transparent 75%);
+  opacity: 0.5;
 }
 
 /* The ambient dust canvas sits at z-index -1 so it paints above the body
@@ -64,13 +82,13 @@ code,
 
 @keyframes livePulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
   }
   70% {
-    box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
   }
 }
 
@@ -89,12 +107,12 @@ code,
   0% {
     opacity: 0;
     transform: translateY(-4px);
-    background-color: rgba(56, 189, 248, 0.14);
+    background-color: rgba(96, 165, 250, 0.14);
   }
   35% {
     opacity: 1;
     transform: translateY(0);
-    background-color: rgba(56, 189, 248, 0.08);
+    background-color: rgba(96, 165, 250, 0.08);
   }
   100% {
     opacity: 1;
@@ -159,43 +177,45 @@ code,
 
 /* ------------------------------------------------------------ buttons -- */
 
+/* Pill buttons in the landing `.ctrl` pattern: mono label, translucent fill,
+   hairline border; the primary is the solid white pill from the hero. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   padding: 9px 16px;
-  border-radius: 6px;
-  font-size: 13.5px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
   font-weight: 500;
   cursor: pointer;
-  border: 1px solid var(--border-strong);
-  background: linear-gradient(180deg, #1d1d23 0%, #15151a 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  color: var(--text);
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
   white-space: nowrap;
   text-decoration: none;
 }
 
 .btn:hover:not(:disabled) {
-  background: #232329;
-  border-color: #52525b;
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.3);
   color: var(--text);
 }
 
 .btn.primary {
   background: var(--text);
   border-color: var(--text);
-  box-shadow: none;
-  color: #09090b;
+  color: #000;
   font-weight: 600;
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #e4e4e7;
-  border-color: #e4e4e7;
-  color: #09090b;
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000;
 }
 
 .btn.quiet {
@@ -227,20 +247,21 @@ code,
   gap: 8px;
   width: 100%;
   padding: 10px 16px;
-  border-radius: 6px;
+  border-radius: 999px;
   border: 1px solid var(--border);
-  background: linear-gradient(180deg, #1d1d23 0%, #15151a 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  font-size: 13px;
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
   font-weight: 500;
   color: var(--text);
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 .copy:hover:not(:disabled) {
-  background: #232329;
-  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .copy:disabled {
@@ -283,7 +304,9 @@ code,
   height: 100vh;
   overflow-y: auto;
   border-right: 1px solid var(--border);
-  background: #0c0c0f;
+  background: rgba(5, 5, 5, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   padding: 20px 14px 16px;
   display: flex;
   flex-direction: column;
@@ -309,10 +332,9 @@ button.console-brand {
 .brand-mark {
   width: 26px;
   height: 26px;
-  border-radius: 6px;
-  border: 1px solid var(--border-strong);
-  background: linear-gradient(180deg, #1d1d22 0%, #121216 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -351,8 +373,8 @@ button.console-brand {
   background: transparent;
   color: var(--text-secondary);
   text-align: left;
-  padding: 8px 10px;
-  border-radius: 5px;
+  padding: 8px 12px;
+  border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
   display: flex;
@@ -433,10 +455,12 @@ button.console-brand {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 10px 12px;
+  padding: 10px 16px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 999px;
   background: var(--surface);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   margin-bottom: 16px;
 }
 
@@ -461,10 +485,10 @@ button.console-brand {
 
 .console-filters input,
 .console-filters select {
-  background: var(--surface);
+  background: var(--field);
   border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 7px 10px;
+  border-radius: 999px;
+  padding: 7px 12px;
   font-size: 12.5px;
   color: var(--text);
 }
@@ -480,7 +504,7 @@ button.console-brand {
 .pay-card .wallet textarea:focus {
   outline: none;
   border-color: var(--border-strong);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.12);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.16);
 }
 
 /* -------------------------------------------------------------- pills -- */
@@ -489,8 +513,8 @@ button.console-brand {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
@@ -515,14 +539,14 @@ button.console-brand {
 .cp-pill.paid,
 .cp-pill.settled {
   color: var(--ok);
-  border-color: rgba(16, 185, 129, 0.35);
-  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(74, 222, 128, 0.35);
+  background: rgba(74, 222, 128, 0.08);
 }
 
 .cp-pill.accent {
   color: var(--accent);
-  border-color: rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(96, 165, 250, 0.35);
+  background: rgba(96, 165, 250, 0.08);
 }
 
 .cp-pill.warn,
@@ -531,8 +555,8 @@ button.console-brand {
 .cp-pill.waiting,
 .cp-pill.created {
   color: var(--warn);
-  border-color: rgba(245, 158, 11, 0.35);
-  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(252, 211, 77, 0.35);
+  background: rgba(252, 211, 77, 0.08);
 }
 
 .cp-pill.err,
@@ -542,20 +566,20 @@ button.console-brand {
 .cp-pill.expired,
 .cp-pill.failed {
   color: var(--err);
-  border-color: rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(248, 113, 113, 0.35);
+  background: rgba(248, 113, 113, 0.08);
 }
 
 .cp-pill.stellar {
   color: var(--stellar);
-  border-color: rgba(251, 191, 36, 0.35);
-  background: rgba(251, 191, 36, 0.08);
+  border-color: rgba(96, 165, 250, 0.4);
+  background: rgba(96, 165, 250, 0.08);
 }
 
 .cp-pill.pix {
   color: var(--pix);
-  border-color: rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.08);
+  border-color: rgba(45, 212, 191, 0.4);
+  background: rgba(45, 212, 191, 0.08);
 }
 
 .status-paid,
@@ -617,15 +641,16 @@ h1 {
 
 /* ---------------------------------------------------------- surfaces -- */
 
+/* Glass cards: the landing `.card` surface — translucent fill, hairline
+   border, 18px radius, no inner highlight. */
 .panel,
 .table-wrap,
 .pay-card,
 .checkout-panel {
   position: relative;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .panel {
@@ -638,7 +663,7 @@ h1 {
   gap: 1px;
   background: var(--border);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 18px;
   overflow: hidden;
   margin: 16px 0;
 }
@@ -652,6 +677,8 @@ h1 {
   display: block;
   font-family: var(--mono);
   font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -677,8 +704,8 @@ h1 {
   align-items: center;
   gap: 12px;
   margin: 14px 0;
-  padding: 12px 14px;
-  border-radius: 6px;
+  padding: 12px 16px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--surface);
   font-size: 13px;
@@ -686,9 +713,9 @@ h1 {
 }
 
 .banner.bad {
-  background: rgba(239, 68, 68, 0.08);
+  background: rgba(248, 113, 113, 0.08);
   border-color: var(--bad-border);
-  color: #fca5a5;
+  color: var(--err);
 }
 
 /* ------------------------------------------------------------ tables -- */
@@ -717,8 +744,10 @@ h1 {
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: var(--text-muted);
-  background: #0c0c0f;
+  background: rgba(255, 255, 255, 0.02);
   white-space: nowrap;
 }
 
@@ -761,10 +790,10 @@ h1 {
   width: 100%;
   min-height: 260px;
   padding: 12px;
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid var(--border);
-  background: var(--surface);
-  color: #d4d4d8;
+  background: var(--field);
+  color: #cfd8e3;
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.5;
@@ -791,7 +820,7 @@ h1 {
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.58;
-  color: #d4d4d8;
+  color: #cfd8e3;
   overflow-x: auto;
   white-space: pre-wrap;
   word-break: break-word;
@@ -799,8 +828,8 @@ h1 {
 
 .cp-diff pre {
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  border-radius: 12px;
+  background: var(--field);
   min-height: 220px;
 }
 
@@ -812,9 +841,8 @@ h1 {
 
 .code-frame {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 18px;
   background: var(--surface);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   overflow: hidden;
 }
 
@@ -825,7 +853,7 @@ h1 {
   gap: 10px;
   padding: 9px 14px;
   border-bottom: 1px solid var(--border);
-  background: #0c0c0f;
+  background: rgba(255, 255, 255, 0.02);
   font-family: var(--mono);
   font-size: 12px;
   color: var(--text-muted);
@@ -865,10 +893,10 @@ h1 {
 }
 
 .login input {
-  background: var(--surface);
+  background: var(--field);
   border: 1px solid var(--border);
-  border-radius: 5px;
-  padding: 9px 11px;
+  border-radius: 999px;
+  padding: 9px 14px;
   font-size: 13px;
   color: var(--text);
 }
@@ -911,7 +939,7 @@ h1 {
   gap: 8px;
   margin-top: 12px;
   padding: 4px 12px;
-  border-radius: 5px;
+  border-radius: 999px;
   border: 1px solid var(--border);
   background: var(--surface-2);
   font-family: var(--mono);
@@ -989,7 +1017,7 @@ h1 {
   margin: 12px 0;
   padding: 10px 12px;
   overflow-y: auto;
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--field);
   font-family: var(--mono);
@@ -1013,7 +1041,7 @@ h1 {
   width: 100%;
   margin-bottom: 8px;
   padding: 10px 12px;
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--field);
   font-family: var(--mono);
@@ -1033,8 +1061,8 @@ h1 {
 
 .wallet-secret-panel {
   margin-top: 16px;
-  border-color: rgba(245, 158, 11, 0.45);
-  background: rgba(245, 158, 11, 0.06);
+  border-color: rgba(252, 211, 77, 0.4);
+  background: rgba(252, 211, 77, 0.06);
 }
 
 .wallet-secret-header {
@@ -1064,7 +1092,7 @@ h1 {
 
 .wallet-code-box {
   padding: 11px 14px;
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--field);
   color: var(--text);
@@ -1152,7 +1180,7 @@ h1 {
   min-width: 170px;
   max-width: 260px;
   padding: 11px 13px;
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid color-mix(in oklab, var(--step-tone) 42%, var(--border));
   background: var(--field);
 }
@@ -1231,11 +1259,10 @@ h1 {
   margin: 4px 0 14px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 18px;
   background:
-    radial-gradient(120% 160% at 50% 0%, rgba(56, 189, 248, 0.08), transparent 55%),
+    radial-gradient(120% 160% at 50% 0%, rgba(59, 130, 246, 0.1), transparent 55%),
     var(--field);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .liveflow canvas {

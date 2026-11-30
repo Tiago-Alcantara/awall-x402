@@ -69,16 +69,18 @@ documentação (`apps/landing/src/ConsolePreview.tsx`): o console usa o shell
 lateral da prévia — barra lateral com marca, navegação por abas com ícones e
 selos de trilho no rodapé, topbar com selos de estado e sessão — e as classes
 `console-*`/`cp-*` são compartilhadas para que os dois fiquem visualmente
-idênticos. Cada cor
-tem um significado só: verde é cota gratuita, âmbar é redes cripto e azul é Pix, nas
-colunas de receita, nos selos de trilho e nos painéis do checkout. Verde,
-laranja e vermelho nos selos de status (`allow_free`, `waiting`, `refunded`)
-indicam só estado.
+idênticos, e as duas áreas compartilham a linguagem visual da landing
+(`src/landing/landing.css`): fundo quase preto, bordas em fio de cabelo
+branco, superfícies de vidro translúcido, botões pílula com rótulo mono e
+eyebrows em maiúsculas com ponto luminoso. Cada cor
+tem um significado só: verde é cota gratuita, azul é redes cripto e verde-água
+(teal) é Pix, nas colunas de receita, nos selos de trilho e nos painéis do
+checkout — a mesma atribuição que a landing faz nos botões `.st`/`.px` e na
+cena de partículas. Verde, âmbar e vermelho nos selos de status
+(`allow_free`, `waiting`, `refunded`) indicam só estado.
 
-A landing **não** importa o `theme.css`: tem o CSS próprio do protótipo v35, com
-azul para as redes cripto e verde-água para o Pix. É uma divergência conhecida: a cor
-das redes cripto e do Pix não é a mesma nas duas áreas. Alinhar as duas é uma
-decisão pendente.
+A landing **não** importa o `theme.css`: tem o CSS próprio do protótipo v35, e
+é o `theme.css` que espelha os tokens dela — nunca o contrário.
 
 **Documentação técnica.** A landing é a página principal do projeto. O detalhe
 técnico fica numa página à parte, aberta pelo botão "Documentação técnica" (na

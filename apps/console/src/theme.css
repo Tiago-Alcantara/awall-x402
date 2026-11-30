@@ -1,26 +1,26 @@
-/* Tokens shared by the console and the checkout, mirroring the operator
-   console preview embedded in the docs app (apps/landing ConsolePreview), so
-   the live console and the mocked one read as the same product. Colour keeps
-   one meaning per hue everywhere it appears: green = free quota/ok, amber =
-   redes cripto, sky = Pix, and the accent marks interactive elements. */
+/* Tokens shared by the console and the checkout, now the same design language
+   as the landing page (src/landing/landing.css): near-black base, hairline
+   white borders, glass surfaces, JetBrains Mono labels over Inter body, and
+   one meaning per hue — green = free quota/ok, blue = crypto rails, teal =
+   Pix, amber = attention/pending. */
 
 :root {
   color-scheme: dark;
-  --bg: #09090b;
-  --surface: #111115;
-  --surface-2: #18181d;
-  --border: #27272c;
-  --border-strong: #3f3f46;
+  --bg: #050505;
+  --surface: rgba(12, 12, 14, 0.7);
+  --surface-2: rgba(255, 255, 255, 0.05);
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.22);
 
-  --text: #f4f4f5;
-  --text-secondary: #a1a1aa;
+  --text: #ffffff;
+  --text-secondary: #a3a3a3;
   --text-muted: #71717a;
 
-  --accent: #38bdf8;
-  --accent-solid: #0ea5e9;
-  --ok: #10b981;
-  --warn: #f59e0b;
-  --err: #ef4444;
+  --accent: #60a5fa;
+  --accent-solid: #3b82f6;
+  --ok: #4ade80;
+  --warn: #fcd34d;
+  --err: #f87171;
 
   --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -32,16 +32,16 @@
   --text-3: var(--text-muted);
   --line: var(--border);
   --glass: var(--surface);
-  --field: #0c0c0f;
+  --field: rgba(0, 0, 0, 0.45);
   --good: var(--ok);
   --wait: var(--warn);
   --bad: var(--err);
   --free: var(--ok);
-  --stellar: #fbbf24;
-  --pix: #38bdf8;
+  --stellar: #60a5fa;
+  --pix: #2dd4bf;
   --solana: #a78bfa;
-  --good-border: rgba(16, 185, 129, 0.35);
-  --bad-border: rgba(239, 68, 68, 0.35);
+  --good-border: rgba(74, 222, 128, 0.35);
+  --bad-border: rgba(248, 113, 113, 0.35);
   --settle: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
