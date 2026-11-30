@@ -1,28 +1,48 @@
-/* Tokens shared by the console and the landing page, so the two read as one
-   product. Colour keeps one meaning per hue everywhere it appears:
-   green = free quota, amber = redes cripto, blue = Pix, violet = Solana (the next
-   rail: it is only drawn as "coming", never as a working one). */
+/* Tokens shared by the console and the checkout, mirroring the operator
+   console preview embedded in the docs app (apps/landing ConsolePreview), so
+   the live console and the mocked one read as the same product. Colour keeps
+   one meaning per hue everywhere it appears: green = free quota/ok, amber =
+   redes cripto, sky = Pix, and the accent marks interactive elements. */
 
 :root {
   color-scheme: dark;
-  --bg: #08090d;
-  --text: #e2e8f0;
-  --text-pure: #ffffff;
-  --text-2: rgba(226, 232, 240, 0.63);
-  --text-3: #64748b;
-  --line: rgba(255, 255, 255, 0.12);
-  --glass: rgba(14, 18, 24, 0.48);
-  --free: #34d399;
+  --bg: #09090b;
+  --surface: #111115;
+  --surface-2: #18181d;
+  --border: #27272c;
+  --border-strong: #3f3f46;
+
+  --text: #f4f4f5;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+
+  --accent: #38bdf8;
+  --accent-solid: #0ea5e9;
+  --ok: #10b981;
+  --warn: #f59e0b;
+  --err: #ef4444;
+
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Aliases kept for the console's own components (flow steps, wallet panels,
+     checkout rails) that the preview does not draw. */
+  --text-pure: var(--text);
+  --text-2: var(--text-secondary);
+  --text-3: var(--text-muted);
+  --line: var(--border);
+  --glass: var(--surface);
+  --field: #0c0c0f;
+  --good: var(--ok);
+  --wait: var(--warn);
+  --bad: var(--err);
+  --free: var(--ok);
   --stellar: #fbbf24;
   --pix: #38bdf8;
   --solana: #a78bfa;
-  --metal: linear-gradient(180deg, #f1f5f9 0%, #94a3b8 100%);
-  --font: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
-  --spring: cubic-bezier(0.2, 1.4, 0.4, 1);
-  --spring-ms: 600ms;
+  --good-border: rgba(16, 185, 129, 0.35);
+  --bad-border: rgba(239, 68, 68, 0.35);
   --settle: cubic-bezier(0.16, 1, 0.3, 1);
-  --settle-ms: 900ms;
 }
 
 * {

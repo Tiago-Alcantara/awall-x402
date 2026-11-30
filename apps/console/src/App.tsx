@@ -167,27 +167,37 @@ export function App() {
   }
 
   return (
-    <div className="app">
-      <header className="nav">
-        <div className="nav-inner">
-          <button type="button" className="nav-mark" onClick={() => go("/live")} aria-label="AWall, ao vivo">
-            AWall<span className="nav-dot">.</span>
-            <span className="nav-badge">x402</span>
-          </button>
-          <nav className="tabs" aria-label="Seções do console">
-            {TABS.map(([id, label]) => (
-              <button
-                key={id}
-                aria-current={location.tab === id || (id === "identities" && location.tab === "identity") ? "page" : undefined}
-                onClick={() => go(`/${id}`)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-          <div className="rails" aria-label="Trilhos de pagamento">
-            <span className="rail-chip rail-stellar"><i aria-hidden="true" />Redes cripto · testnet</span>
-            <span className="rail-chip rail-pix"><i aria-hidden="true" />Pix</span>
+    <div className="console-frame">
+      <aside className="console-side">
+        <button type="button" className="console-brand" onClick={() => go("/live")} aria-label="AWall, ao vivo">
+          <BrandMark />
+          <span>AWall</span>
+          <span className="brand-tag">x402</span>
+        </button>
+        <p className="console-side-desc">Gateway autônomo: 402 Payment Required substituindo o 429.</p>
+
+        <nav className="console-nav" aria-label="Seções do console">
+          {TABS.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-current={location.tab === id || (id === "identities" && location.tab === "identity") ? "page" : undefined}
+              onClick={() => go(`/${id}`)}
+            >
+              <NavIcon name={id} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="console-side-foot" aria-label="Trilhos de pagamento">
+          <div>
+            <span><i className="live-dot stellar" aria-hidden="true" />REDES CRIPTO</span>
+            <span>TESTNET</span>
+          </div>
+          <div>
+            <span><i className="live-dot pix" aria-hidden="true" />PIX RAIL</span>
+            <span>ABACATEPAY</span>
           </div>
           <SessionBar
             user={user}
@@ -198,31 +208,137 @@ export function App() {
             }}
           />
         </div>
-      </header>
-      <main className="main">
-        {location.tab === "live" && <Live rows={stream.rows} error={stream.error} />}
-        {location.tab === "flow" && (
-          <Flow
-            trails={stream.trails}
-            error={stream.error}
-            assets={stream.assets}
-            onClear={stream.clearTrails}
-            onNavigateIdentity={(identityId) => go(`/identities/${encodeURIComponent(identityId)}`)}
-          />
-        )}
-        {location.tab === "requests" && <Requests />}
-        {location.tab === "revenue" && <Revenue />}
-        {location.tab === "identities" && <Identities />}
-        {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
-        {location.tab === "payments" && <Payments />}
-        {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
-        {location.tab === "wallet" && (
-          <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} />
-        )}
-        {location.tab === "health" && <Health />}
-      </main>
+      </aside>
+
+      <div className="console-main">
+        <div className="console-topbar">
+          <div className="console-topbar-left">
+            {stream.error ? (
+              <span className="cp-pill err"><i className="live-dot err" />SSE RECONECTANDO</span>
+            ) : (
+              <span className="cp-pill ok"><i className="live-dot ok" />SSE AO VIVO</span>
+            )}
+            {readOnlyControl === true && (
+              <span className="cp-pill warn">CONTROLE SOMENTE LEITURA</span>
+            )}
+            <span className="console-session">Sessão de {user.username}</span>
+          </div>
+        </div>
+
+        <div key={`${location.tab}:${location.identityId ?? ""}`} className="panel-animate">
+          {location.tab === "live" && <Live rows={stream.rows} error={stream.error} />}
+          {location.tab === "flow" && (
+            <Flow
+              trails={stream.trails}
+              error={stream.error}
+              assets={stream.assets}
+              onClear={stream.clearTrails}
+              onNavigateIdentity={(identityId) => go(`/identities/${encodeURIComponent(identityId)}`)}
+            />
+          )}
+          {location.tab === "requests" && <Requests />}
+          {location.tab === "revenue" && <Revenue />}
+          {location.tab === "identities" && <Identities />}
+          {location.tab === "identity" && location.identityId && <IdentityDetail id={location.identityId} />}
+          {location.tab === "payments" && <Payments />}
+          {location.tab === "policy" && <Policy readOnly={readOnlyControl} />}
+          {location.tab === "wallet" && (
+            <Wallet notTestnet={walletNotTestnet} onNotTestnet={() => setWalletNotTestnet(true)} />
+          )}
+          {location.tab === "health" && <Health />}
+        </div>
+      </div>
     </div>
   );
+}
+
+function BrandMark() {
+  return (
+    <span className="brand-mark" aria-hidden="true">
+      <svg
+        width="13"
+        height="13"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <polygon points="12 2 2 7 12 12 22 7 12 2" />
+        <polyline points="2 17 12 22 22 17" />
+        <polyline points="2 12 12 17 22 12" />
+      </svg>
+    </span>
+  );
+}
+
+function NavIcon({ name }: { name: (typeof TABS)[number][0] }) {
+  switch (name) {
+    case "live":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="2" />
+          <path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14" />
+        </svg>
+      );
+    case "flow":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="6" cy="19" r="3" />
+          <path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15" />
+          <circle cx="18" cy="5" r="3" />
+        </svg>
+      );
+    case "requests":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+        </svg>
+      );
+    case "revenue":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2" />
+          <path d="M12 8v8m-4-5h8" />
+        </svg>
+      );
+    case "identities":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        </svg>
+      );
+    case "payments":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <line x1="2" y1="10" x2="22" y2="10" />
+        </svg>
+      );
+    case "policy":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      );
+    case "wallet":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4" />
+          <path d="M4 6v12a2 2 0 0 0 2 2h14v-4" />
+          <path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4z" />
+        </svg>
+      );
+    case "health":
+      return (
+        <svg className="cp-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M22 12h-4l-3 9L9 3l-3 9H2" />
+        </svg>
+      );
+  }
 }
 
 function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void> }) {
@@ -263,7 +379,11 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
   return (
     <div className="login">
       <form className="panel" onSubmit={(event) => void submit(event)}>
-        <h1 className="mark">AWall<span className="mark-dot">.</span></h1>
+        <div className="console-brand">
+          <BrandMark />
+          <span>AWall</span>
+          <span className="brand-tag">x402</span>
+        </div>
         <p className="lede">Console do operador. Entre com usuário e senha.</p>
         {demo && <p className="hint">Demonstração: usuário e senha já preenchidos. Basta entrar.</p>}
         <label htmlFor="username">Usuário</label>
@@ -283,7 +403,7 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
           autoComplete="current-password"
         />
         {error && <p className="banner bad">{error}</p>}
-        <button className="primary" type="submit" disabled={busy || !username || !password}>
+        <button className="btn primary" type="submit" disabled={busy || !username || !password}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
@@ -302,13 +422,13 @@ function Login({ onSignedIn }: { onSignedIn: (user: ConsoleUser) => Promise<void
 
 function SessionBar({ user, onSignedOut }: { user: ConsoleUser; onSignedOut: () => void }) {
   return (
-    <div className="session">
-      <span>
-        Sessão de <strong>{user.username}</strong>
+    <div className="console-foot-session">
+      <span className="console-foot-user" title={user.username}>
+        {user.username}
       </span>
       <button
         type="button"
-        className="ghost"
+        className="btn sm quiet"
         onClick={() => {
           void signOut().then(onSignedOut);
         }}
@@ -353,7 +473,7 @@ function useAdmin<T>(path: string) {
 function StatusPill({ value }: { value: string }) {
   const normalized = value.toLowerCase();
   return (
-    <span className={`pill ${normalized}`}>
+    <span className={`cp-pill ${normalized}`}>
       <span className="pill-dot" />
       {value}
     </span>
@@ -506,14 +626,11 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
 
   return (
     <section>
-      <h1>
-        Ao vivo
-        {!error && <span className="pill good"><span className="pill-dot" />STREAM SSE CONECTADO</span>}
-      </h1>
+      <h1>Ao vivo</h1>
       <p className="lede">Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.</p>
       {error && <p className="banner bad">{error}</p>}
       <LiveFlow ref={flowRef} />
-      <div className="filters">
+      <div className="console-filters">
         <input
           value={identity}
           onChange={(event) => setIdentity(event.target.value)}
@@ -538,8 +655,8 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
         </div>
       ) : (
         <>
-          <div className="table-container">
-            <table>
+          <div className="table-wrap">
+            <table className="data-table">
               <thead>
                 <tr>
                   <th>Quando</th>
@@ -556,7 +673,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
                   <tr key={`${row.at}-${index}`}>
                     <td className="mono">{row.at.length >= 19 ? row.at.slice(11, 19) : "—"}</td>
                     <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId || "—"}</td>
-                    <td>{row.type === "payment" ? <span className="pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
+                    <td>{row.type === "payment" ? <span className="cp-pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
                     <td>
                       {row.decision ? <StatusPill value={row.decision} /> : <StatusPill value={row.rail ?? "payment"} />}
                     </td>
@@ -570,7 +687,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
           </div>
           <div className="pager">
             <button
-              className="ghost"
+              className="btn sm quiet"
               type="button"
               disabled={currentPage <= 1}
               onClick={() => setPage(currentPage - 1)}
@@ -581,7 +698,7 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
               Página {currentPage} de {totalPages}
             </span>
             <button
-              className="ghost"
+              className="btn sm quiet"
               type="button"
               disabled={currentPage >= totalPages}
               onClick={() => setPage(currentPage + 1)}
@@ -606,8 +723,8 @@ function Requests() {
       {error && <p className="banner bad">{error}</p>}
       {!loading && !error && rollups.length === 0 && <p className="empty">Nenhum agregado nesta janela.</p>}
       {rollups.length > 0 && (
-        <div className="table-container">
-          <table>
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Hora</th>
@@ -646,32 +763,32 @@ function Revenue() {
       {loading && <p className="empty">Calculando métricas financeiras…</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
-        <div className="cards">
-          <article className="card">
+        <div className="cp-cards">
+          <article className="cp-card">
             <span>Requisições Recuperadas</span>
             <strong style={{ color: "var(--accent)" }}>{data.recoveredRequests}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>Volume Total</span>
             <strong>{data.requests}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>Créditos Consumidos</span>
             <strong>{data.credits}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>USDC liquidado (redes cripto)</span>
             <strong style={{ color: "var(--stellar)" }}>{atomic(codeAmount(data.revenue, "USDC"))}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>Moeda nativa liquidada (redes cripto)</span>
             <strong style={{ color: "var(--stellar)" }}>{atomic(codeAmount(data.revenue, "XLM"))}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>Pix Liquidado (BRL)</span>
             <strong style={{ color: "var(--pix)" }}>R$ {(Number(codeAmount(data.revenue, "BRL")) / 100).toFixed(2)}</strong>
           </article>
-          <article className="card">
+          <article className="cp-card">
             <span>Infraestrutura Estimada</span>
             <strong>${data.infra.estimatedUsd.toFixed(4)}</strong>
           </article>
@@ -680,7 +797,7 @@ function Revenue() {
       {data && (
         <div className="panel" style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
           <span style={{ color: "var(--text-2)", fontSize: 13 }}>Multiplicador médio de abuso de tráfego:</span>
-          <span className="pill wait"><span className="pill-dot" />{data.abuse.avgMultiplier.toFixed(2)}×</span>
+          <span className="cp-pill wait"><span className="pill-dot" />{data.abuse.avgMultiplier.toFixed(2)}×</span>
         </div>
       )}
     </section>
@@ -731,8 +848,8 @@ function Identities() {
       {error && <p className="banner bad">{error}</p>}
       {!loading && !error && rows.length === 0 && offset === 0 && <p className="empty">Ninguém passou pelo gateway ainda.</p>}
       {rows.length > 0 && (
-        <div className="table-container">
-          <table>
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Id</th>
@@ -747,7 +864,7 @@ function Identities() {
               {rows.map((row) => (
                 <tr key={row.id}>
                   <td>
-                    <button className="row-link" onClick={() => go(`/identities/${row.id}`)}>
+                    <button className="cp-link" onClick={() => go(`/identities/${row.id}`)}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
                         <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
@@ -755,11 +872,11 @@ function Identities() {
                       {row.id}
                     </button>
                   </td>
-                  <td><span className="pill neutral">{row.kind}</span></td>
+                  <td><span className="cp-pill neutral">{row.kind}</span></td>
                   <td className="mono" style={{ fontWeight: 600, color: "var(--good)" }}>{row.creditBalance}</td>
                   <td className="mono">{row.abuseScore.toFixed(2)}</td>
                   <td>
-                    <span className={`pill ${row.multiplier > 1.2 ? "wait" : "good"}`}>
+                    <span className={`cp-pill ${row.multiplier > 1.2 ? "wait" : "good"}`}>
                       {row.multiplier.toFixed(2)}×
                     </span>
                   </td>
@@ -772,13 +889,13 @@ function Identities() {
       )}
       {page && (offset > 0 || page.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <button className="primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
+          <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
             Anteriores
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
             Linhas {offset + 1}–{offset + rows.length}
           </span>
-          <button className="primary" type="button" disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset ?? offset)}>
+          <button className="btn primary" type="button" disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset ?? offset)}>
             Próximas
           </button>
         </div>
@@ -807,23 +924,23 @@ function IdentityDetail({ id }: { id: string }) {
   const ledgerPage = data?.ledgerPage;
   return (
     <section>
-      <button className="row-link" style={{ marginBottom: 16 }} onClick={() => go("/identities")}>
+      <button className="cp-link" style={{ marginBottom: 16 }} onClick={() => go("/identities")}>
         ← Voltar para lista de identidades
       </button>
       <h1>Identidade: <span className="mono" style={{ color: "var(--accent)" }}>{id}</span></h1>
       {loading && <p className="empty">Carregando detalhes do cliente…</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
-        <div className="cards" style={{ margin: "20px 0" }}>
-          <div className="card">
+        <div className="cp-cards" style={{ margin: "20px 0" }}>
+          <div className="cp-card">
             <span>Saldo Atual</span>
             <strong style={{ color: "var(--good)" }}>{data.identity.creditBalance} créditos</strong>
           </div>
-          <div className="card">
+          <div className="cp-card">
             <span>Multiplicador de Abuso</span>
             <strong>{data.identity.multiplier.toFixed(2)}×</strong>
           </div>
-          <div className="card">
+          <div className="cp-card">
             <span>Tipo de Credencial</span>
             <strong>{data.identity.kind}</strong>
           </div>
@@ -831,8 +948,8 @@ function IdentityDetail({ id }: { id: string }) {
       )}
       {data && data.ledger.length === 0 && offset === 0 && <p className="empty">Extrato do ledger vazio.</p>}
       {data && data.ledger.length > 0 && (
-        <div className="table-container">
-          <table>
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Quando</th>
@@ -859,13 +976,13 @@ function IdentityDetail({ id }: { id: string }) {
       )}
       {ledgerPage && (offset > 0 || ledgerPage.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <button className="primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
+          <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
             Anteriores
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
             Lançamentos {offset + 1}–{offset + (data?.ledger.length ?? 0)}
           </span>
-          <button className="primary" type="button" disabled={ledgerPage.nextOffset === null} onClick={() => setOffset(ledgerPage.nextOffset ?? offset)}>
+          <button className="btn primary" type="button" disabled={ledgerPage.nextOffset === null} onClick={() => setOffset(ledgerPage.nextOffset ?? offset)}>
             Próximos
           </button>
         </div>
@@ -886,8 +1003,8 @@ function Payments() {
       {error && <p className="banner bad">{error}</p>}
       {!loading && !error && payments.length === 0 && offers.length === 0 && <p className="empty">Nenhuma offer emitida ainda.</p>}
       {offers.length > 0 && (
-        <div className="table-container">
-          <table>
+        <div className="table-wrap">
+          <table className="data-table">
             <thead>
               <tr>
                 <th>Offer ID</th>
@@ -952,7 +1069,7 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
       {data && (
         <>
           <textarea
-            className="json"
+            className="cp-textarea"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             aria-label="Política em JSON"
@@ -966,7 +1083,7 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
           )}
           {canEdit && (
             <div style={{ marginTop: 12 }}>
-              <button className="primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
+              <button className="btn primary" type="button" onClick={() => setConfirming(true)} disabled={draft === original}>
                 Revisar Alteração
               </button>
             </div>
@@ -975,7 +1092,7 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
             <div className="panel" style={{ marginTop: 16 }}>
               <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Comparativo de Alterações (Diff)</h3>
               <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>Confira a política anterior à esquerda e a nova proposta à direita antes de cometer.</p>
-              <div className="diff">
+              <div className="cp-diff">
                 <div>
                   <span className="mono" style={{ fontSize: 11, color: "var(--text-3)" }}>POLÍTICA ATUAL</span>
                   <pre>{original}</pre>
@@ -986,10 +1103,10 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
                 </div>
               </div>
               <div style={{ display: "flex", gap: 10 }}>
-                <button className="primary" type="button" onClick={() => void apply()}>
+                <button className="btn primary" type="button" onClick={() => void apply()}>
                   Confirmar e Aplicar
                 </button>
-                <button className="row-link" type="button" onClick={() => setConfirming(false)}>
+                <button className="cp-link" type="button" onClick={() => setConfirming(false)}>
                   Cancelar
                 </button>
               </div>
@@ -1000,8 +1117,8 @@ function Policy({ readOnly }: { readOnly: boolean | undefined }) {
           {data.versions.length === 0 ? (
             <p className="empty">Nenhuma versão gravada. O arquivo YAML inicial ainda é a fonte ativa.</p>
           ) : (
-            <div className="table-container">
-              <table>
+            <div className="table-wrap">
+              <table className="data-table">
                 <thead>
                   <tr>
                     <th>Versão</th>
@@ -1163,12 +1280,12 @@ function Wallet({
       <h1>
         Carteira de testnet
         {notTestnet ? (
-          <span className="pill bad">
+          <span className="cp-pill bad">
             <span className="pill-dot" />
             FORA DA TESTNET
           </span>
         ) : (
-          <span className="pill stellar">
+          <span className="cp-pill stellar">
             <span className="pill-dot" />
             STELLAR TESTNET · XLM
           </span>
@@ -1183,7 +1300,7 @@ function Wallet({
         <div className="wallet-toolbar">
           <button
             type="button"
-            className="primary"
+            className="btn primary"
             disabled={creating}
             onClick={() => void generateWallet()}
           >
@@ -1212,11 +1329,11 @@ function Wallet({
           aria-label="Chave secreta exibida uma única vez"
         >
           <div className="wallet-secret-header">
-            <span className="pill wait">
+            <span className="cp-pill wait">
               <span className="pill-dot" />
               EXIBIDA UMA ÚNICA VEZ · SOMENTE TESTNET
             </span>
-            <button type="button" className="row-link" onClick={() => setSecret(null)}>
+            <button type="button" className="cp-link" onClick={() => setSecret(null)}>
               Ocultar chave
             </button>
           </div>
@@ -1245,8 +1362,8 @@ function Wallet({
 
       {wallet && (
         <>
-          <div className="cards">
-            <article className="card">
+          <div className="cp-cards">
+            <article className="cp-card">
               {balanceStatus === "confirmed" && confirmedXlm !== null ? (
                 <>
                   <span>Saldo XLM confirmado</span>
@@ -1267,7 +1384,7 @@ function Wallet({
                 </>
               )}
             </article>
-            <article className="card">
+            <article className="cp-card">
               <span>Rede</span>
               <strong style={{ color: "var(--stellar)", fontSize: 24 }}>{wallet.network}</strong>
               <p className="hint">Conta pronta para pagar em XLM no playground.</p>
@@ -1282,7 +1399,7 @@ function Wallet({
               </div>
               <button
                 type="button"
-                className="ghost"
+                className="btn sm quiet"
                 onClick={() => void refreshBalance(wallet)}
               >
                 Consultar saldo novamente
@@ -1297,21 +1414,21 @@ function Wallet({
               <CopyButton text={wallet.address} label="Copiar endereço público" />
               <button
                 type="button"
-                className="ghost"
+                className="btn sm quiet"
                 disabled={balanceStatus === "loading"}
                 onClick={() => void refreshBalance(wallet)}
               >
                 {balanceStatus === "loading" ? "Consultando saldo…" : "Consultar saldo novamente"}
               </button>
               <a
-                className="ghost wallet-link"
+                className="btn sm quiet wallet-link"
                 href={stellarExpertAccountUrl(wallet.network, wallet.address)}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Ver conta no stellar.expert ↗
               </a>
-              <button type="button" className="row-link" onClick={forgetWallet}>
+              <button type="button" className="cp-link" onClick={forgetWallet}>
                 Limpar endereço salvo
               </button>
             </div>
@@ -1338,8 +1455,12 @@ function Health() {
       {loading && <p className="empty">Executando verificações no gateway…</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
-        <div className="panel">
-          <pre className="json" style={{ margin: 0, minHeight: 300 }}>{JSON.stringify(data, null, 2)}</pre>
+        <div className="code-frame">
+          <div className="code-bar">
+            <span>GET /awall/health/checks</span>
+            <span style={{ color: "var(--ok)" }}>200 OK</span>
+          </div>
+          <pre className="code-pre" style={{ minHeight: 300 }}>{JSON.stringify(data, null, 2)}</pre>
         </div>
       )}
     </section>
@@ -1361,8 +1482,8 @@ function stellarRow(value: unknown) {
       <p className="mono" style={{ fontSize: 12, color: "var(--text-2)", marginBottom: 10 }}>
         <span style={{ color: "var(--accent)" }}>{stellar.network}</span> → {stellar.payTo}
       </p>
-      <div className="table-container" style={{ margin: 0 }}>
-        <table>
+      <div className="table-wrap" style={{ margin: 0 }}>
+        <table className="data-table">
           <thead>
             <tr><th>Ativo</th><th>Valor</th><th>Contrato</th></tr>
           </thead>
@@ -1605,10 +1726,11 @@ function Checkout({ offerId }: { offerId: string }) {
     <div className="pay-layout">
       <div className="pay-card">
         <div className="pay-header">
-          <h1 className="mark">
-            AWall<span className="mark-dot">.</span>
-            <span className="brand-badge">TERMINAL DE CHECKOUT</span>
-          </h1>
+          <div className="console-brand">
+            <BrandMark />
+            <span>AWall</span>
+            <span className="brand-tag">CHECKOUT</span>
+          </div>
           <div className="offer-chip">
             <span>OFFER</span>
             <span style={{ color: "var(--accent)" }}>{offerId}</span>
@@ -1645,7 +1767,7 @@ function Checkout({ offerId }: { offerId: string }) {
                   <span className="pulse-beacon" />
                   Trilho cripto ({assetLabel})
                 </span>
-                <span className="pill stellar">AUTÔNOMO</span>
+                <span className="cp-pill stellar">AUTÔNOMO</span>
               </div>
               <p style={{ color: "var(--text-2)", fontSize: 13, margin: "0 0 12px" }}>
                 Pacote de <strong style={{ color: "var(--text-pure)" }}>{String(body?.["packCredits"] ?? "—")} créditos</strong>. Pague diretamente com a carteira {assetHint}.
@@ -1668,7 +1790,7 @@ function Checkout({ offerId }: { offerId: string }) {
                   <span className="pulse-beacon" />
                   Pix Rail (Instantâneo BR)
                 </span>
-                <span className="pill pix">HUMANO NO CIRCUITO</span>
+                <span className="cp-pill pix">HUMANO NO CIRCUITO</span>
               </div>
               {brCode ? (
                 <>

@@ -201,7 +201,7 @@ function OfferTrailTrack({
         <div className={`flow-step ${isPix ? "tone-pix" : "tone-stellar"}`}>
           <span className="flow-step-kicker">Liquidação</span>
           <div className="flow-rail-line">
-            <span className={`pill ${isPix ? "pix" : "stellar"}`}>
+            <span className={`cp-pill ${isPix ? "pix" : "stellar"}`}>
               <span className="pill-dot" />
               {[payment.railLabel, payment.assetCode].filter(Boolean).join(" · ") || "pagamento"}
             </span>
@@ -302,15 +302,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
 
   return (
     <section>
-      <h1>
-        Fluxo
-        {!error && (
-          <span className="pill good">
-            <span className="pill-dot" />
-            STREAM SSE CONECTADO
-          </span>
-        )}
-      </h1>
+      <h1>Fluxo</h1>
       <p className="lede">
         Ciclo de vida ao vivo de cada requisição: tentativa por{" "}
         <span className="mono">requestId</span>, oferta e liquidação unidas por{" "}
@@ -318,7 +310,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
       </p>
       {error && <p className="banner bad">{error}</p>}
 
-      <div className="filters">
+      <div className="console-filters">
         <input
           value={identity}
           onChange={(event) => setIdentity(event.target.value)}
@@ -340,7 +332,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
         </select>
         <button
           type="button"
-          className="ghost"
+          className="btn sm quiet"
           onClick={onClear}
           disabled={trails.length === 0}
         >
@@ -369,7 +361,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
                 <header className="flow-head">
                   <div className="flow-head-id">
                     <span
-                      className="pill neutral mono"
+                      className="cp-pill neutral mono"
                       title={trail.kind === "offer" ? trail.offerId : trail.requestId}
                     >
                       {trail.kind === "offer"
@@ -379,7 +371,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
                     {trail.identityId && (
                       <button
                         type="button"
-                        className="row-link"
+                        className="cp-link"
                         onClick={() => onNavigateIdentity(trail.identityId)}
                       >
                         {trail.identityId}
@@ -393,7 +385,7 @@ export function Flow({ trails, error, assets, onClear, onNavigateIdentity }: Flo
                         {updatedClock}
                       </span>
                     )}
-                    <span className={`pill ${statusMeta.tone}`}>
+                    <span className={`cp-pill ${statusMeta.tone}`}>
                       <span className="pill-dot" />
                       {statusMeta.label}
                     </span>

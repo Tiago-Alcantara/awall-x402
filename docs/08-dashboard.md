@@ -62,17 +62,21 @@ uma grade com vinheta, e o brilho azul fica só atrás do fechamento. A landing
 não mostra a Solana: trilho que não roda não aparece na tela (o plano para a Solana está em `docs/05-roadmap.md`).
 
 **Identidade visual.** Console e checkout compartilham `src/theme.css` (cores,
-fontes e movimento) e a mesma linguagem: painéis de vidro, botões em pílula,
-barra de topo flutuante com as abas e linhas de varredura no fundo. Cada cor
+fontes e movimento) e a mesma linguagem da prévia do console embutida na
+documentação (`apps/landing/src/ConsolePreview.tsx`): o console usa o shell
+lateral da prévia — barra lateral com marca, navegação por abas com ícones e
+selos de trilho no rodapé, topbar com selos de estado e sessão — e as classes
+`console-*`/`cp-*` são compartilhadas para que os dois fiquem visualmente
+idênticos. Cada cor
 tem um significado só: verde é cota gratuita, âmbar é redes cripto e azul é Pix, nas
 colunas de receita, nos selos de trilho e nos painéis do checkout. Verde,
 laranja e vermelho nos selos de status (`allow_free`, `waiting`, `refunded`)
 indicam só estado.
 
 A landing **não** importa o `theme.css`: tem o CSS próprio do protótipo v35, com
-azul para as redes cripto e verde-água para o Pix. É uma divergência conhecida: o console
-ainda segue o visual anterior, e a cor das redes cripto e do Pix não é a mesma nas
-duas áreas. Alinhar as duas é uma decisão pendente.
+azul para as redes cripto e verde-água para o Pix. É uma divergência conhecida: a cor
+das redes cripto e do Pix não é a mesma nas duas áreas. Alinhar as duas é uma
+decisão pendente.
 
 **Documentação técnica.** A landing é a página principal do projeto. O detalhe
 técnico fica numa página à parte, aberta pelo botão "Documentação técnica" (na
