@@ -108,6 +108,11 @@ services:
     # The console is a static bundle Caddy serves from the console-dist
     # volume: this service builds it and exits. The URL is baked in at build
     # time, so it is built here and not in the image.
+    # Coolify injects `restart: unless-stopped` into any service that omits
+    # `restart`, which would loop this one-shot forever and leave caddy's
+    # `service_completed_successfully` never satisfied. It must exit and stay
+    # exited, so the policy is pinned (quoted: bare `no` is YAML false).
+    restart: "no"
     command:
       [
         "sh",

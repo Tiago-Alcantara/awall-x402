@@ -92,6 +92,16 @@ Validate the file before pushing it:
 docker compose -f deploy/docker-compose.coolify.yml config
 ```
 
+One Coolify behavior matters here: it injects `restart: unless-stopped` into
+every service that does not declare a `restart` key, while the daemons
+(`db`, `origin`, `gateway`, `caddy`) want exactly that. The `console` service
+is a one-shot — it builds the bundle, copies it into the `console-dist`
+volume and must exit — so it pins `restart: "no"` in the compose file
+(quoted: bare `no` is YAML boolean `false`). Without it the service restarts
+on every clean exit, rebuilds forever, and `caddy`'s
+`depends_on: service_completed_successfully` is never satisfied. Any new
+one-shot service added to this file needs the same pin.
+
 ### Creating the resource
 
 1. In the project and environment, **+ New**, pick the git repository.
