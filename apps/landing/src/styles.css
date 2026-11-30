@@ -146,29 +146,14 @@ pre,
 
 .live-dot.ok {
   background: var(--ok);
-  animation: livePulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .live-dot.stellar {
   background: var(--stellar);
-  box-shadow: 0 0 6px var(--stellar);
 }
 
 .live-dot.pix {
   background: var(--pix);
-  box-shadow: 0 0 6px var(--pix);
-}
-
-@keyframes livePulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
-  }
-  70% {
-    box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
-  }
 }
 
 @keyframes heroEnter {
@@ -431,7 +416,7 @@ pre,
   height: 8px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 12px var(--accent);
+
   flex-shrink: 0;
 }
 
@@ -2296,7 +2281,6 @@ pre,
   .hero-stagger > *,
   .panel-animate,
   .row-flash,
-  .live-dot.ok,
   .wire-arrow,
   .arch-edge svg {
     animation: none !important;

@@ -11,7 +11,7 @@ nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-con
 section{position:relative;padding:90px 40px}
 .wrap{max-width:1240px;margin:0 auto}
 .eyebrow{font-family:var(--mono);font-size:12px;letter-spacing:.15em;text-transform:uppercase;color:var(--blue2);margin-bottom:22px;display:flex;align-items:center;gap:10px}
-.eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue2);box-shadow:0 0 12px var(--blue2)}
+.eyebrow:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--blue2)}
 h1{font-size:clamp(38px,5.2vw,76px);font-weight:800;line-height:1.05;letter-spacing:-.03em}
 h2{font-size:clamp(30px,3.8vw,54px);font-weight:700;line-height:1.1;letter-spacing:-.02em}
 .sub{color:var(--mut);font-size:17px;line-height:1.65;margin-top:22px;max-width:540px}

@@ -32,7 +32,7 @@ export const EN: Record<string, string> = {
   "man.fine": "Default policy from <code>awall.yaml</code>: free quota of 100 credits per minute, a pack of 10,000 credits for 0.50 USDC, the XLM equivalent or R$ 2.90. All on testnet.",
   "story.h2": "The path of a call through AWall.",
   "story.p": "Each dot is a request. The wall is AWall, in front of your API, and the sphere is your origin. Scroll to see what happens within the quota, above it and when it is time to pay.",
-  "lg.req": "<i style=\"background:#60A5FA;box-shadow:0 0 10px #60A5FA\"></i>request",
+  "lg.req": "<i style=\"background:#60A5FA\"></i>request",
   "lg.origin": "<i class=\"orb\"></i>origin (your API)",
   "story.hint": "SCROLL · 4 STEPS",
   "s1.n": "<b>01</b> — WITHIN THE QUOTA",

@@ -89,18 +89,6 @@ code,
 
 /* ------------------------------------------------------------- motion -- */
 
-@keyframes livePulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.55);
-  }
-  70% {
-    box-shadow: 0 0 0 6px rgba(74, 222, 128, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
-  }
-}
-
 @keyframes panelEnter {
   from {
     opacity: 0;
@@ -133,15 +121,12 @@ code,
 @keyframes pulse {
   0% {
     scale: 0.95;
-    box-shadow: 0 0 0 0 var(--c, var(--warn));
   }
   70% {
     scale: 1;
-    box-shadow: 0 0 0 8px transparent;
   }
   100% {
     scale: 0.95;
-    box-shadow: 0 0 0 0 transparent;
   }
 }
 
@@ -163,7 +148,6 @@ code,
 
 .live-dot.ok {
   background: var(--ok);
-  animation: livePulse 2.4s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
 .live-dot.warn {
@@ -176,12 +160,10 @@ code,
 
 .live-dot.stellar {
   background: var(--stellar);
-  box-shadow: 0 0 6px var(--stellar);
 }
 
 .live-dot.pix {
   background: var(--pix);
-  box-shadow: 0 0 6px var(--pix);
 }
 
 /* ------------------------------------------------------------ buttons -- */
@@ -1082,7 +1064,7 @@ h1 {
   border-radius: 50%;
   translate: 0 -50%;
   background: var(--c);
-  box-shadow: 0 0 0 3px var(--bg), 0 0 14px var(--c);
+  box-shadow: 0 0 0 3px var(--bg);
 }
 
 .checkout-panel.rail-stellar {
@@ -1447,7 +1429,6 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .panel-animate,
   .row-flash,
-  .live-dot.ok,
   .pulse-beacon {
     animation: none !important;
   }
