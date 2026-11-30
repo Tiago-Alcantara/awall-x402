@@ -1131,7 +1131,7 @@ function Payments({ t }: { t: Copy }) {
 }
 
 function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
-  const { data, error, loading } = useAdmin<{ source: string; policy: unknown; versions: { id: string; appliedBy: string; createdAt: string }[] }>(
+  const { data, error, loading } = useAdmin<{ source: string; policy: PolicyDoc; versions: { id: string; appliedBy: string; createdAt: string }[] }>(
     "/awall/policy",
     t.common.requestFailed,
   );
@@ -1167,18 +1167,23 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
       {error && <p className="banner bad">{error}</p>}
       {data && (
         <>
-          <textarea
-            className="cp-textarea"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            aria-label={t.policy.editorAria}
-            spellCheck={false}
-            readOnly={!canEdit}
-          />
+          <PolicySummary policy={data.policy} t={t} />
           {readOnly === true && (
-            <p className="banner" style={{ marginTop: 12 }}>
+            <p className="banner" style={{ marginTop: 16 }}>
               {t.policy.readOnlyBanner}
             </p>
+          )}
+          {canEdit && (
+            <>
+              <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{t.policy.editTitle}</h2>
+              <textarea
+                className="cp-textarea"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                aria-label={t.policy.editorAria}
+                spellCheck={false}
+              />
+            </>
           )}
           {canEdit && (
             <div style={{ marginTop: 12 }}>
@@ -1240,6 +1245,125 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
         </>
       )}
     </section>
+  );
+}
+
+type FreeTierDoc = { window_seconds: number; credits: number; burst?: number };
+
+/** What `GET /awall/policy` returns as `policy`: the parsed `@awall/policy` document. */
+type PolicyDoc = {
+  origin: string;
+  payment?: { exact_assets?: string[] };
+  free_tier: FreeTierDoc;
+  defaults?: { unmatched?: "deny" | "free" | "charge"; credits?: number };
+  pricing: {
+    pack_credits: number;
+    price_usdc: string;
+    price_xlm: string;
+    price_brl_cents: number;
+    max_multiplier: number;
+  };
+  routes: { match: string; credits?: number; free?: boolean; metered?: boolean; free_tier?: FreeTierDoc }[];
+};
+
+/** Cents to `R$ 2,90`, in integer arithmetic: money is never a float. */
+function formatBrl(cents: number, t: Copy): string {
+  const sep = t.lang === "pt" ? "," : ".";
+  return `R$ ${Math.trunc(cents / 100)}${sep}${String(cents % 100).padStart(2, "0")}`;
+}
+
+function PolicySummary({ policy, t }: { policy: PolicyDoc; t: Copy }) {
+  const unmatched = policy.defaults?.unmatched ?? "deny";
+  const unmatchedLabel =
+    unmatched === "charge" ? t.policy.unmatched.charge(policy.defaults?.credits ?? 1) : t.policy.unmatched[unmatched];
+  return (
+    <>
+      <div className="cp-cards">
+        <article className="cp-card">
+          <span>{t.policy.cardFreeTier}</span>
+          <strong style={{ color: "var(--free)" }}>
+            {t.policy.freeTierValue(policy.free_tier.credits, policy.free_tier.window_seconds)}
+          </strong>
+          <small>{t.policy.burst(policy.free_tier.burst ?? 0)}</small>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardPack}</span>
+          <strong>{policy.pricing.pack_credits}</strong>
+          <small>{t.policy.creditsUnit}</small>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardUsdc}</span>
+          <strong style={{ color: "var(--stellar)" }}>{policy.pricing.price_usdc} USDC</strong>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardXlm}</span>
+          <strong style={{ color: "var(--stellar)" }}>{policy.pricing.price_xlm} XLM</strong>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardPix}</span>
+          <strong style={{ color: "var(--pix)" }}>{formatBrl(policy.pricing.price_brl_cents, t)}</strong>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardMultiplier}</span>
+          <strong>{policy.pricing.max_multiplier}×</strong>
+          <small>{t.policy.multiplierHint}</small>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardUnmatched}</span>
+          <strong>{unmatched}</strong>
+          <small>{unmatchedLabel}</small>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardAssets}</span>
+          <strong style={{ color: "var(--stellar)" }}>
+            {(policy.payment?.exact_assets ?? []).map((asset) => asset.toUpperCase()).join(" · ")}
+          </strong>
+        </article>
+        <article className="cp-card">
+          <span>{t.policy.cardOrigin}</span>
+          <strong className="mono" style={{ fontSize: 14, overflowWrap: "anywhere" }}>{policy.origin}</strong>
+        </article>
+      </div>
+      <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{t.policy.routesTitle}</h2>
+      <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>{t.policy.colRoute}</th>
+              <th>{t.policy.colCost}</th>
+              <th>{t.policy.colKind}</th>
+              <th>{t.policy.colQuota}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {policy.routes.map((route) => (
+              <tr key={route.match}>
+                <td className="mono" style={{ color: "var(--accent)" }}>{route.match}</td>
+                <td className="mono">{route.free ? "—" : route.credits}</td>
+                <td>
+                  {route.free ? (
+                    <span className="cp-pill ok"><span className="pill-dot" />{t.policy.kindFree}</span>
+                  ) : route.metered ? (
+                    <span className="cp-pill accent"><span className="pill-dot" />{t.policy.kindMetered}</span>
+                  ) : (
+                    <span className="cp-pill"><span className="pill-dot" />{t.policy.kindCharged}</span>
+                  )}
+                </td>
+                <td className="mono">
+                  {route.free ? (
+                    "—"
+                  ) : route.free_tier ? (
+                    t.policy.freeTierValue(route.free_tier.credits, route.free_tier.window_seconds)
+                  ) : (
+                    <span className="muted">{t.policy.quotaShared}</span>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -1547,10 +1671,7 @@ function Wallet({
 }
 
 function Health({ t }: { t: Copy }) {
-  const { data, error, loading } = useAdmin<Record<string, unknown>>(
-    "/awall/health/checks",
-    t.common.requestFailed,
-  );
+  const { data, error, loading } = useAdmin<HealthChecks>("/awall/health/checks", t.common.requestFailed);
   return (
     <section>
       <h1>{t.health.title}</h1>
@@ -1558,15 +1679,96 @@ function Health({ t }: { t: Copy }) {
       {loading && <p className="empty">{t.health.loading}</p>}
       {error && <p className="banner bad">{error}</p>}
       {data && (
-        <div className="code-frame">
-          <div className="code-bar">
-            <span>GET /awall/health/checks</span>
-            <span style={{ color: "var(--ok)" }}>200 OK</span>
+        <>
+          <div className="cp-cards">
+            <article className="cp-card">
+              <span>{t.health.cardDecision}</span>
+              <strong style={{ color: "var(--accent)" }}>{t.health.latency(data.decisionMs)}</strong>
+              <small className="mono">{t.health.decisionHint(data.decision.probe, data.decision.kind)}</small>
+            </article>
+            <article className="cp-card">
+              <span>{t.health.cardDatabase}</span>
+              <strong style={{ color: data.database.status === "ok" ? "var(--ok)" : "var(--err)" }}>
+                {t.health.latency(data.database.latencyMs)}
+              </strong>
+              <small>{t.health.status[data.database.status] ?? data.database.status}</small>
+            </article>
+            <article className="cp-card">
+              <span>{t.health.cardRoutes}</span>
+              <strong>{data.routes}</strong>
+              <small>{t.health.routesHint}</small>
+            </article>
           </div>
-          <pre className="code-pre" style={{ minHeight: 300 }}>{JSON.stringify(data, null, 2)}</pre>
-        </div>
+          <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{t.health.checksTitle}</h2>
+          <div className="table-wrap">
+            <table className="data-table">
+              <thead>
+                <tr>
+                  <th>{t.health.colCheck}</th>
+                  <th>{t.health.colStatus}</th>
+                  <th>{t.health.colDetail}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <HealthRow
+                  name={t.health.checkFacilitator}
+                  status={data.facilitator.status}
+                  detail={
+                    data.facilitator.status === "ok"
+                      ? `${data.facilitator.scheme ?? "exact"} · ${data.facilitator.network ?? ""}`
+                      : (data.facilitator.reason ?? data.facilitator.kind ?? "—")
+                  }
+                  t={t}
+                />
+                <HealthRow
+                  name={t.health.checkDatabase}
+                  status={data.database.status}
+                  detail={
+                    data.database.code
+                      ? t.health.errorCode(data.database.code)
+                      : t.health.latency(data.database.latencyMs)
+                  }
+                  t={t}
+                />
+                <HealthRow name={t.health.checkPix} status={data.pix.status} detail="AbacatePay" t={t} />
+                <HealthRow name={t.health.checkPayTo} status={data.payTo} detail="—" t={t} />
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </section>
+  );
+}
+
+/** What `GET /awall/health/checks` returns (`apps/gateway/src/control.ts`). */
+type HealthChecks = {
+  decisionMs: number;
+  decision: { probe: string; kind: string };
+  routes: number;
+  facilitator: { status: string; scheme?: string; network?: string; reason?: string; kind?: string };
+  pix: { status: string };
+  payTo: string;
+  database: { status: string; latencyMs: number; code?: string };
+};
+
+function healthTone(status: string): "ok" | "warn" | "err" {
+  if (status === "ok" || status === "configured") return "ok";
+  return status === "not_configured" ? "warn" : "err";
+}
+
+function HealthRow({ name, status, detail, t }: { name: string; status: string; detail: string; t: Copy }) {
+  return (
+    <tr>
+      <td>{name}</td>
+      <td>
+        <span className={`cp-pill ${healthTone(status)}`}>
+          <span className="pill-dot" />
+          {t.health.status[status] ?? status}
+        </span>
+      </td>
+      <td className="mono" style={{ color: "var(--text-2)" }}>{detail}</td>
+    </tr>
   );
 }
 

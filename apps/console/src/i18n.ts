@@ -211,6 +211,30 @@ export type Copy = {
     colVersion: string;
     colAppliedBy: string;
     colDate: string;
+    cardOrigin: string;
+    cardFreeTier: string;
+    freeTierValue: (credits: number, seconds: number) => string;
+    burst: (burst: number) => string;
+    cardPack: string;
+    creditsUnit: string;
+    cardUsdc: string;
+    cardXlm: string;
+    cardPix: string;
+    cardMultiplier: string;
+    multiplierHint: string;
+    cardUnmatched: string;
+    unmatched: { deny: string; free: string; charge: (credits: number) => string };
+    cardAssets: string;
+    routesTitle: string;
+    colRoute: string;
+    colCost: string;
+    colKind: string;
+    colQuota: string;
+    kindFree: string;
+    kindMetered: string;
+    kindCharged: string;
+    quotaShared: string;
+    editTitle: string;
   };
   wallet: {
     title: string;
@@ -269,6 +293,22 @@ export type Copy = {
     title: string;
     lede: string;
     loading: string;
+    cardDecision: string;
+    decisionHint: (probe: string, kind: string) => string;
+    cardDatabase: string;
+    cardRoutes: string;
+    routesHint: string;
+    checksTitle: string;
+    colCheck: string;
+    colStatus: string;
+    colDetail: string;
+    checkFacilitator: string;
+    checkDatabase: string;
+    checkPix: string;
+    checkPayTo: string;
+    latency: (ms: number) => string;
+    errorCode: (code: string) => string;
+    status: Record<string, string>;
   };
   checkout: {
     loading: string;
@@ -502,7 +542,7 @@ export const COPY: Record<Lang, Copy> = {
       loading: "Carregando política…",
       editorAria: "Política em JSON",
       readOnlyBanner:
-        "Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL). Aplicar política devolveria 403, então o botão não aparece.",
+        "Plano de controle em modo somente leitura (AWALL_READONLY_CONTROL).",
       review: "Revisar Alteração",
       diffTitle: "Comparativo de Alterações (Diff)",
       diffHint:
@@ -516,6 +556,34 @@ export const COPY: Record<Lang, Copy> = {
       applied: (version) => `Política aplicada com sucesso. Versão ${version}.`,
       historyTitle: "Histórico de Versões",
       historyEmpty: "Nenhuma versão gravada. O arquivo YAML inicial ainda é a fonte ativa.",
+      cardOrigin: "Origin",
+      cardFreeTier: "Cota gratuita",
+      freeTierValue: (credits, seconds) => `${credits} ${credits === 1 ? "crédito" : "créditos"} / ${seconds}s`,
+      burst: (burst) => `burst de ${burst}`,
+      cardPack: "Pacote",
+      creditsUnit: "créditos por pagamento",
+      cardUsdc: "Preço USDC",
+      cardXlm: "Preço XLM",
+      cardPix: "Preço Pix",
+      cardMultiplier: "Multiplicador máx.",
+      multiplierHint: "teto do preço por abuso",
+      cardUnmatched: "Rota não listada",
+      unmatched: {
+        deny: "404, nunca chega à origin",
+        free: "passa sem cobrar",
+        charge: (credits) => `cobra ${credits} créditos`,
+      },
+      cardAssets: "Ativos no exact",
+      routesTitle: "Rotas",
+      colRoute: "Rota",
+      colCost: "Créditos",
+      colKind: "Cobrança",
+      colQuota: "Cota",
+      kindFree: "gratuita",
+      kindMetered: "medida",
+      kindCharged: "cobrada",
+      quotaShared: "compartilhada",
+      editTitle: "Editar política (JSON)",
       colVersion: "Versão",
       colAppliedBy: "Aplicado por",
       colDate: "Data",
@@ -591,6 +659,30 @@ export const COPY: Record<Lang, Copy> = {
       title: "Diagnóstico de Saúde",
       lede: "Facilitator x402, provedores Pix e conectividade de recebimento em tempo real.",
       loading: "Executando verificações no gateway…",
+      cardDecision: "Decisão do gateway",
+      decisionHint: (probe, kind) => `${probe} → ${kind}`,
+      cardDatabase: "Banco de dados",
+      cardRoutes: "Rotas",
+      routesHint: "na política vigente",
+      checksTitle: "Checagens",
+      colCheck: "Checagem",
+      colStatus: "Status",
+      colDetail: "Detalhe",
+      checkFacilitator: "Facilitator x402",
+      checkDatabase: "Postgres",
+      checkPix: "Provedor Pix",
+      checkPayTo: "Conta de recebimento",
+      latency: (ms) => `${ms} ms`,
+      errorCode: (code) => `código ${code}`,
+      status: {
+        ok: "ok",
+        configured: "configurado",
+        not_configured: "não configurado",
+        missing: "ausente",
+        unreachable: "inacessível",
+        unsupported: "sem suporte",
+        error: "erro",
+      },
     },
     checkout: {
       loading: "Consultando liquidação no gateway…",
@@ -824,7 +916,7 @@ export const COPY: Record<Lang, Copy> = {
       loading: "Loading policy…",
       editorAria: "Policy JSON",
       readOnlyBanner:
-        "Control plane in read-only mode (AWALL_READONLY_CONTROL). Applying a policy would return 403, so the button is hidden.",
+        "Control plane in read-only mode (AWALL_READONLY_CONTROL).",
       review: "Review Changes",
       diffTitle: "Changes Diff",
       diffHint:
@@ -838,6 +930,34 @@ export const COPY: Record<Lang, Copy> = {
       applied: (version) => `Policy applied successfully. Version ${version}.`,
       historyTitle: "Version History",
       historyEmpty: "No version recorded. The initial YAML file is still the active source.",
+      cardOrigin: "Origin",
+      cardFreeTier: "Free tier",
+      freeTierValue: (credits, seconds) => `${credits} ${credits === 1 ? "credit" : "credits"} / ${seconds}s`,
+      burst: (burst) => `burst of ${burst}`,
+      cardPack: "Pack",
+      creditsUnit: "credits per payment",
+      cardUsdc: "USDC price",
+      cardXlm: "XLM price",
+      cardPix: "Pix price",
+      cardMultiplier: "Max multiplier",
+      multiplierHint: "abuse price ceiling",
+      cardUnmatched: "Unlisted route",
+      unmatched: {
+        deny: "404, never reaches the origin",
+        free: "proxied without charge",
+        charge: (credits) => `charges ${credits} credits`,
+      },
+      cardAssets: "Exact assets",
+      routesTitle: "Routes",
+      colRoute: "Route",
+      colCost: "Credits",
+      colKind: "Billing",
+      colQuota: "Quota",
+      kindFree: "free",
+      kindMetered: "metered",
+      kindCharged: "charged",
+      quotaShared: "shared",
+      editTitle: "Edit policy (JSON)",
       colVersion: "Version",
       colAppliedBy: "Applied by",
       colDate: "Date",
@@ -913,6 +1033,30 @@ export const COPY: Record<Lang, Copy> = {
       title: "Health Diagnostics",
       lede: "x402 facilitator, Pix providers and inbound connectivity in real time.",
       loading: "Running checks on the gateway…",
+      cardDecision: "Gateway decision",
+      decisionHint: (probe, kind) => `${probe} → ${kind}`,
+      cardDatabase: "Database",
+      cardRoutes: "Routes",
+      routesHint: "in the policy in force",
+      checksTitle: "Checks",
+      colCheck: "Check",
+      colStatus: "Status",
+      colDetail: "Detail",
+      checkFacilitator: "x402 facilitator",
+      checkDatabase: "Postgres",
+      checkPix: "Pix provider",
+      checkPayTo: "Receiving account",
+      latency: (ms) => `${ms} ms`,
+      errorCode: (code) => `code ${code}`,
+      status: {
+        ok: "ok",
+        configured: "configured",
+        not_configured: "not configured",
+        missing: "missing",
+        unreachable: "unreachable",
+        unsupported: "unsupported",
+        error: "error",
+      },
     },
     checkout: {
       loading: "Checking settlement on the gateway…",
