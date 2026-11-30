@@ -286,22 +286,6 @@ pre,
   font-weight: 500;
 }
 
-.nav-links {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  font-size: 13.5px;
-  color: var(--text-secondary);
-}
-
-.nav-links a {
-  color: var(--text-secondary);
-}
-
-.nav-links a:hover {
-  color: var(--text);
-}
-
 .nav-actions {
   display: flex;
   align-items: center;
@@ -643,6 +627,10 @@ pre,
   border-top: 1px solid var(--border);
 }
 
+.section[id] {
+  scroll-margin-top: 76px;
+}
+
 .section-head {
   max-width: 700px;
   margin-bottom: 32px;
@@ -661,6 +649,127 @@ pre,
   margin: 0;
   font-size: 15.5px;
   color: var(--text-secondary);
+}
+
+/* =========================================================================
+   Docs lateral navigation (echoes .console-side from the console preview)
+   ========================================================================= */
+.docs-shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  align-items: start;
+}
+
+.docs-main {
+  min-width: 0;
+}
+
+.docs-side {
+  position: sticky;
+  top: 60px;
+  height: calc(100vh - 60px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 26px 14px 16px 20px;
+  border-right: 1px solid var(--border);
+  background: #0c0c0f;
+}
+
+.docs-side-title {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.docs-side-desc {
+  margin: 8px 0 18px;
+  font-size: 12px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.docs-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+}
+
+.docs-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.docs-nav-link:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+
+.docs-nav-link[aria-current] {
+  background: var(--surface-2);
+  border-color: var(--border);
+  border-left: 2px solid var(--accent);
+  color: var(--text);
+}
+
+.docs-nav-icon {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
+.docs-nav-link[aria-current] .docs-nav-icon {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.docs-nav-link.docs-nav-page {
+  margin-top: 8px;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--accent);
+}
+
+.docs-nav-link.docs-nav-page:hover {
+  border-color: var(--accent);
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--text);
+}
+
+.docs-side-foot {
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.docs-side-foot div {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.docs-side-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 /* Hairline matrix grid */
@@ -1659,22 +1768,6 @@ pre,
 /* =========================================================================
    Wallet Tutorial Page
    ========================================================================= */
-.nav-links a.nav-tutorial {
-  padding: 4px 10px;
-  border-radius: 5px;
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  background: rgba(56, 189, 248, 0.08);
-  color: var(--accent);
-  font-weight: 500;
-}
-
-.nav-links a.nav-tutorial:hover,
-.nav-links a.nav-tutorial.active {
-  border-color: var(--accent);
-  background: rgba(56, 189, 248, 0.16);
-  color: var(--text);
-}
-
 .tutorial-hero {
   position: relative;
   padding: 44px 0 40px;
@@ -1910,6 +2003,7 @@ pre,
   .sim-layout,
   .footer-grid,
   .console-frame,
+  .docs-shell,
   .tutorial-warnings-grid,
   .tutorial-toc-links {
     grid-template-columns: 1fr;
@@ -1935,18 +2029,52 @@ pre,
     flex-wrap: wrap;
   }
 
-  .cp-cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .docs-side {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    z-index: 30;
+    padding: 10px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    background: rgba(9, 9, 11, 0.88);
+    backdrop-filter: blur(10px);
   }
 
-  .nav-links {
+  .docs-side-title,
+  .docs-side-desc,
+  .docs-side-foot {
     display: none;
+  }
+
+  .docs-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .docs-nav-link.docs-nav-page {
+    margin-top: 0;
+  }
+
+  .section[id],
+  .tutorial-step-card {
+    scroll-margin-top: 128px;
+  }
+
+  .cp-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 640px) {
   .wrap {
     padding: 0 16px;
+  }
+
+  .section[id],
+  .tutorial-step-card {
+    scroll-margin-top: 172px;
   }
 
   .hero {

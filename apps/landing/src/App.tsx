@@ -29,6 +29,20 @@ const TUTORIAL_STEP_HASHES = new Set(
   COPY.pt.walletTutorial.steps.map((step) => `#${step.id}`),
 );
 
+const DOC_SECTION_IDS = [
+  "rails",
+  "architecture",
+  "pricing",
+  "quickstart",
+  "console-preview",
+] as const;
+
+type DocSectionId = (typeof DOC_SECTION_IDS)[number];
+
+// Small tolerance so a section resting exactly at its scroll-margin (the
+// position anchor navigation lands it at) counts as active.
+const SCROLLSPY_TOLERANCE = 2;
+
 export function readPageFromLocation(
   loc: { search: string; hash: string } | undefined =
     typeof window === "undefined" ? undefined : window.location,
@@ -109,6 +123,65 @@ function ThesisIcon({ index }: { index: string }) {
       <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
     </svg>
   );
+}
+
+function DocsNavIcon({ id }: { id: DocSectionId | "wallet-tutorial" }) {
+  const props = {
+    className: "docs-nav-icon",
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  switch (id) {
+    case "rails":
+      return (
+        <svg {...props}>
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+        </svg>
+      );
+    case "architecture":
+      return (
+        <svg {...props}>
+          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+          <polyline points="2 17 12 22 22 17" />
+          <polyline points="2 12 12 17 22 12" />
+        </svg>
+      );
+    case "pricing":
+      return (
+        <svg {...props}>
+          <line x1="12" y1="2" x2="12" y2="22" />
+          <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+        </svg>
+      );
+    case "quickstart":
+      return (
+        <svg {...props}>
+          <polyline points="4 17 10 11 4 5" />
+          <line x1="12" y1="19" x2="20" y2="19" />
+        </svg>
+      );
+    case "console-preview":
+      return (
+        <svg {...props}>
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+        </svg>
+      );
+    case "wallet-tutorial":
+      return (
+        <svg {...props}>
+          <path d="M21 12V7H5a2 2 0 0 1 0-4h14v4" />
+          <path d="M3 5v14a2 2 0 0 0 2 2h16v-5" />
+          <path d="M18 12a2 2 0 0 0 0 4h4v-4Z" />
+        </svg>
+      );
+  }
 }
 
 function WireTrace({ mode }: { mode: WireMode }) {
@@ -212,8 +285,16 @@ export function App() {
   const [quickTab, setQuickTab] = useState<string>("dev");
   const [signals, setSignals] = useState<SignalInputs>(PRESETS.retry);
   const [activeStage, setActiveStage] = useState<number>(0);
+  const [activeSection, setActiveSection] = useState<string>("");
 
   const t = COPY[lang];
+  const docsSections: { id: DocSectionId; label: string }[] = [
+    { id: "rails", label: t.nav.rails },
+    { id: "architecture", label: t.nav.architecture },
+    { id: "pricing", label: t.nav.pricing },
+    { id: "quickstart", label: t.nav.quickstart },
+    { id: "console-preview", label: t.nav.consolePreview },
+  ];
   const quote = computePackQuote(signals);
   const activeQuick = t.quickstart.tabs.find((tab) => tab.id === quickTab) ?? t.quickstart.tabs[0]!;
 
@@ -226,6 +307,58 @@ export function App() {
       window.removeEventListener("hashchange", syncPage);
     };
   }, []);
+
+  // Deep links such as /#pricing land at the top because the SPA mounts after
+  // the browser's fragment scroll; re-apply the anchor once sections exist.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    const isDocAnchor =
+      page === "docs" && (DOC_SECTION_IDS as readonly string[]).includes(id);
+    const isStepAnchor = page === "wallet-tutorial" && TUTORIAL_STEP_HASHES.has(`#${id}`);
+    if (isDocAnchor || isStepAnchor) {
+      document.getElementById(id)?.scrollIntoView();
+    }
+    // Mount only: later hash changes are handled by the nav handlers.
+  }, []);
+
+  useEffect(() => {
+    if (page !== "docs") {
+      setActiveSection("");
+      return;
+    }
+    const update = () => {
+      // The activation line follows the computed scroll-margin-top (76px on
+      // desktop, 128px/172px under the mobile breakpoints) so a section
+      // resting at its anchor position is the active one.
+      const probe = document.getElementById(DOC_SECTION_IDS[0]);
+      const margin = probe ? parseFloat(getComputedStyle(probe).scrollMarginTop) : NaN;
+      const offset = (Number.isFinite(margin) ? margin : 76) + SCROLLSPY_TOLERANCE;
+      let next = "";
+      for (const id of DOC_SECTION_IDS) {
+        const node = document.getElementById(id);
+        if (node && node.getBoundingClientRect().top <= offset) {
+          next = id;
+        }
+      }
+      setActiveSection(next);
+    };
+    let frame = 0;
+    const onScroll = () => {
+      if (frame !== 0) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (frame !== 0) window.cancelAnimationFrame(frame);
+    };
+  }, [page]);
 
   useEffect(() => {
     document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
@@ -277,24 +410,6 @@ export function App() {
       <header className="topbar">
         <div className="wrap topbar-inner">
           <BrandWordmark onClick={() => navigatePage("docs")} />
-          <nav className="nav-links" aria-label="Primary">
-            <a href="#rails" onClick={(e) => handleSectionNav(e, "#rails")}>{t.nav.rails}</a>
-            <a href="#architecture" onClick={(e) => handleSectionNav(e, "#architecture")}>{t.nav.architecture}</a>
-            <a href="#pricing" onClick={(e) => handleSectionNav(e, "#pricing")}>{t.nav.pricing}</a>
-            <a href="#quickstart" onClick={(e) => handleSectionNav(e, "#quickstart")}>{t.nav.quickstart}</a>
-            <a href="#console-preview" onClick={(e) => handleSectionNav(e, "#console-preview")}>{t.nav.consolePreview}</a>
-            <a
-              href="?page=wallet-tutorial"
-              className={page === "wallet-tutorial" ? "nav-tutorial active" : "nav-tutorial"}
-              aria-current={page === "wallet-tutorial" ? "page" : undefined}
-              onClick={(event) => {
-                event.preventDefault();
-                navigatePage("wallet-tutorial");
-              }}
-            >
-              {t.nav.walletTutorial}
-            </a>
-          </nav>
           <div className="nav-actions">
             <div className="lang-switch" role="group" aria-label="Language">
               <button type="button" aria-pressed={lang === "pt"} onClick={() => setLang("pt")}>
@@ -315,6 +430,54 @@ export function App() {
       </header>
 
       <main>
+        <div className="docs-shell">
+          <aside className="docs-side">
+            <h2 className="docs-side-title">{t.nav.menuTitle}</h2>
+            <p className="docs-side-desc">{t.nav.menuDesc}</p>
+            <nav className="docs-nav" aria-label={t.nav.menuTitle}>
+              {docsSections.map((section) => (
+                <a
+                  key={section.id}
+                  href={`#${section.id}`}
+                  className="docs-nav-link"
+                  aria-current={
+                    page === "docs" && activeSection === section.id ? "location" : undefined
+                  }
+                  onClick={(event) => {
+                    if (page === "docs") setActiveSection(section.id);
+                    handleSectionNav(event, `#${section.id}`);
+                  }}
+                >
+                  <DocsNavIcon id={section.id} />
+                  <span>{section.label}</span>
+                </a>
+              ))}
+              <a
+                href="?page=wallet-tutorial"
+                className="docs-nav-link docs-nav-page"
+                aria-current={page === "wallet-tutorial" ? "page" : undefined}
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigatePage("wallet-tutorial");
+                }}
+              >
+                <DocsNavIcon id="wallet-tutorial" />
+                <span>{t.nav.walletTutorial}</span>
+              </a>
+            </nav>
+            <div className="docs-side-foot" aria-hidden="true">
+              <div>
+                <span><i className="live-dot ok" />EXACT</span>
+                <span>STELLAR</span>
+              </div>
+              <div>
+                <span><i className="live-dot ok" />PIX</span>
+                <span>ABACATEPAY</span>
+              </div>
+            </div>
+          </aside>
+
+          <div className="docs-main">
         {page === "wallet-tutorial" ? (
           <WalletTutorial copy={t} onBackToDocs={() => navigatePage("docs")} />
         ) : (
@@ -777,6 +940,8 @@ export function App() {
         <ConsolePreview lang={lang} />
           </>
         )}
+          </div>
+        </div>
       </main>
 
       <footer className="footer">

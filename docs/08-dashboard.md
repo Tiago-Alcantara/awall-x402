@@ -92,8 +92,13 @@ resultado em `dist/documentacao`. Em desenvolvimento, o servidor do console
 as duas páginas ficam na mesma origem. O botão "Página inicial" da documentação
 volta para `/landing`. O fundo é o mesmo campo de poeira da landing
 (`src/dust.ts`, montado pelo componente `src/Dust.tsx`), num canvas fixo atrás
-de todo o conteúdo. O texto dela ainda diz "Stellar" onde descreve a
-implementação, e não passou pela troca para "redes cripto".
+de todo o conteúdo. A navegação entre seções fica num menu lateral à
+esquerda, no mesmo desenho da barra lateral da prévia do console
+(`docs-side`/`docs-nav`), com a seção ativa destacada conforme a rolagem; no
+mobile, o menu vira uma faixa horizontal fixa sob a barra de cima. A página do
+tutorial de carteira usa o mesmo menu lateral e mantém o sumário próprio
+(`.tutorial-toc`) dentro do conteúdo. O texto dela ainda diz "Stellar" onde
+descreve a implementação, e não passou pela troca para "redes cripto".
 
 **Publicação da landing.** Ela pode ir sozinha para a Vercel, sem gateway.
 O projeto usa `apps/console` como diretório raiz, e `apps/console/vercel.json`

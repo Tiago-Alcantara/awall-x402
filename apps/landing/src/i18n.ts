@@ -76,6 +76,8 @@ export type Copy = {
     backToDocs: string;
     home: string;
     github: string;
+    menuTitle: string;
+    menuDesc: string;
   };
   hero: {
     kicker: string;
@@ -436,6 +438,8 @@ export const COPY: Record<Lang, Copy> = {
       backToDocs: "Voltar à documentação",
       home: "Página inicial",
       github: "GitHub",
+      menuTitle: "Documentação",
+      menuDesc: "Seções do guia técnico e o tutorial da carteira do agente.",
     },
     hero: {
       kicker: "Hack Brasil 2026 · Pagamentos e finanças · x402 v2",
@@ -957,6 +961,8 @@ export const COPY: Record<Lang, Copy> = {
       backToDocs: "Back to docs",
       home: "Home",
       github: "GitHub",
+      menuTitle: "Documentation",
+      menuDesc: "Technical guide sections and the agent wallet tutorial.",
     },
     hero: {
       kicker: "Hack Brasil 2026 · Payments & Finance · x402 v2",
