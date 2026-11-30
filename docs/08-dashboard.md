@@ -102,7 +102,15 @@ mobile a barra lateral colapsa numa faixa horizontal fixa sem marca, descrição
 ou selos, e a topbar rola junto com o conteúdo. A página do tutorial de
 carteira usa o mesmo shell e mantém o sumário próprio (`.tutorial-toc`) dentro
 do conteúdo. O texto dela ainda diz "Stellar" onde
-descreve a implementação, e não passou pela troca para "redes cripto".
+descreve a implementação, e não passou pela troca para "redes cripto". A prévia
+do console (`src/ConsolePreview.tsx`) repete o que o console real mostra: a aba
+Ao vivo embute a mesma cena de partículas `CLIENTE → AWALL → ORIGIN`
+(`src/liveflow.ts`, cópia mantida em sincronia com a do console porque os dois
+apps são bundles separados) alimentada pelos eventos mocados — inclusive os que
+o botão de simulação produz — e a mesma paginação `Página N de M` da tabela.
+Dentro do quadro, a mesma poeira do fundo da página cobre a área principal,
+como no console real, onde o campo de poeira (`src/Dust.tsx`, sobre
+`src/landing/dust.ts`) deriva atrás do shell inteiro.
 
 **Publicação da landing.** Ela pode ir sozinha para a Vercel, sem gateway.
 O projeto usa `apps/console` como diretório raiz, e `apps/console/vercel.json`

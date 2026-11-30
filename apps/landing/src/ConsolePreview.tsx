@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CodeBlock } from "./CodeBlock.js";
+import { Dust } from "./Dust.js";
 import type { Lang } from "./i18n.js";
+import { LiveFlow, type LiveFlowHandle } from "./LiveFlow.js";
 
 type ConsoleTab =
   | "live"
@@ -100,6 +102,16 @@ const INITIAL_EVENTS: MockEvent[] = [
     credits: "2",
     originStatus: "200",
     latencyMs: "19ms",
+  },
+  {
+    id: "evt-7",
+    at: "00:35:02",
+    identityId: "idt_k_7b1102e9",
+    type: "payment",
+    rail: "pix",
+    credits: "+10000",
+    originStatus: "settled",
+    latencyMs: "8420ms",
   },
 ];
 
@@ -206,6 +218,10 @@ const LABELS = {
     },
     filterIdentity: "Filtrar por identidade…",
     allDecisions: "Todas as decisões",
+    emptyLive: "Nenhum evento corresponde aos filtros.",
+    pagerPrev: "Anteriores",
+    pagerNext: "Próximas",
+    pageStatus: (page: number, total: number) => `Página ${page} de ${total}`,
     backIdentities: "← Voltar para identidades",
     revenueCards: {
       recovered: { label: "Requisições recuperadas", sub: "429 evitados via x402" },
@@ -249,6 +265,10 @@ const LABELS = {
     },
     filterIdentity: "Filter by identity…",
     allDecisions: "All decisions",
+    emptyLive: "No events match the filters.",
+    pagerPrev: "Previous",
+    pagerNext: "Next",
+    pageStatus: (page: number, total: number) => `Page ${page} of ${total}`,
     backIdentities: "← Back to identities",
     revenueCards: {
       recovered: { label: "Recovered requests", sub: "429s turned into 200" },
@@ -333,6 +353,7 @@ function decisionClass(value: string): string {
       return "cp-pill ok";
     case "allow_credit":
     case "exact":
+    case "pix":
       return "cp-pill accent";
     case "payment_required":
     case "waiting":
@@ -344,6 +365,8 @@ function decisionClass(value: string): string {
   }
 }
 
+const LIVE_PAGE_SIZE = 10;
+
 export function ConsolePreview({ lang }: { lang: Lang }) {
   const copy = LABELS[lang];
   const [tab, setTab] = useState<ConsoleTab>("live");
@@ -351,12 +374,16 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
   const [events, setEvents] = useState<MockEvent[]>(INITIAL_EVENTS);
   const [decisionFilter, setDecisionFilter] = useState("");
   const [identityFilter, setIdentityFilter] = useState("");
+  const [livePage, setLivePage] = useState(1);
   const [recoveredCount, setRecoveredCount] = useState(48);
   const [usdcTotalAtomic, setUsdcTotalAtomic] = useState(12_600_000n);
   const [policyBase, setPolicyBase] = useState(() => JSON.stringify(MOCK_POLICY, null, 2));
   const [policyDraft, setPolicyDraft] = useState(() => JSON.stringify(MOCK_POLICY, null, 2));
   const [showDiff, setShowDiff] = useState(false);
   const [policyNotice, setPolicyNotice] = useState("");
+  const flowRef = useRef<LiveFlowHandle>(null);
+  const fedFlowRef = useRef<LiveFlowHandle | null>(null);
+  const seenRef = useRef<Set<string>>(new Set());
 
   const filteredEvents = useMemo(
     () =>
@@ -366,6 +393,42 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
         return true;
       }),
     [events, decisionFilter, identityFilter],
+  );
+
+  // Every mock event becomes a particle, oldest first, paced by the scene's
+  // own queue — the same replay the real console runs as SSE rows arrive.
+  // When the live tab remounts, a fresh scene replays the whole set again.
+  useEffect(() => {
+    const flow = flowRef.current;
+    if (flow !== fedFlowRef.current) {
+      fedFlowRef.current = flow;
+      seenRef.current = new Set();
+    }
+    if (!flow) return;
+    const seen = seenRef.current;
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const row = events[i];
+      if (!row || seen.has(row.id)) continue;
+      seen.add(row.id);
+      flow.push(row);
+    }
+    if (seen.size > 400) seenRef.current = new Set([...seen].slice(-200));
+  }, [events, tab]);
+
+  const totalLivePages = Math.max(1, Math.ceil(filteredEvents.length / LIVE_PAGE_SIZE));
+
+  useEffect(() => {
+    setLivePage(1);
+  }, [decisionFilter, identityFilter]);
+
+  useEffect(() => {
+    setLivePage((current) => (current > totalLivePages ? totalLivePages : current));
+  }, [totalLivePages]);
+
+  const currentLivePage = Math.min(livePage, totalLivePages);
+  const livePageRows = filteredEvents.slice(
+    (currentLivePage - 1) * LIVE_PAGE_SIZE,
+    currentLivePage * LIVE_PAGE_SIZE,
   );
 
   const activeIdentity =
@@ -422,6 +485,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
         </div>
 
         <div className="console-frame">
+          <Dust className="console-dust" />
           <aside className="console-side">
             <div className="console-brand">
               <span className="brand-mark" aria-hidden="true">
@@ -478,6 +542,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
             <div key={tab} className="panel-animate">
             {tab === "live" && (
               <div>
+                <LiveFlow ref={flowRef} />
                 <div className="console-filters">
                   <input
                     value={identityFilter}
@@ -497,41 +562,68 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
                     <option value="refunded">refunded</option>
                   </select>
                 </div>
-                <div className="table-wrap">
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        {copy.headers.live.map((h) => (
-                          <th key={h}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredEvents.map((row) => (
-                        <tr
-                          key={row.id}
-                          className={row.id.startsWith("sim-") ? "row-flash" : undefined}
-                        >
-                          <td className="mono">{row.at}</td>
-                          <td className="mono" style={{ color: "var(--accent)" }}>
-                            {row.identityId}
-                          </td>
-                          <td className="mono">
-                            {row.type === "payment" ? `payment (${row.rail})` : row.route}
-                          </td>
-                          <td>
-                            <span className={decisionClass(row.decision ?? row.rail ?? "")}>
-                              {row.decision ?? row.rail}
-                            </span>
-                          </td>
-                          <td className="mono">{row.credits}</td>
-                          <td className="mono">{row.originStatus}</td>
-                          <td className="mono">{row.latencyMs}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                {filteredEvents.length === 0 ? (
+                  <div className="panel empty">{copy.emptyLive}</div>
+                ) : (
+                  <>
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            {copy.headers.live.map((h) => (
+                              <th key={h}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {livePageRows.map((row) => (
+                            <tr
+                              key={row.id}
+                              className={row.id.startsWith("sim-") ? "row-flash" : undefined}
+                            >
+                              <td className="mono">{row.at}</td>
+                              <td className="mono" style={{ color: "var(--accent)" }}>
+                                {row.identityId}
+                              </td>
+                              <td className="mono">
+                                {row.type === "payment" ? `payment (${row.rail})` : row.route}
+                              </td>
+                              <td>
+                                <span className={decisionClass(row.decision ?? row.rail ?? "")}>
+                                  {row.decision ?? row.rail}
+                                </span>
+                              </td>
+                              <td className="mono">{row.credits}</td>
+                              <td className="mono">{row.originStatus}</td>
+                              <td className="mono">{row.latencyMs}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                    <div className="pager">
+                      <button
+                        className="btn sm quiet"
+                        type="button"
+                        disabled={currentLivePage <= 1}
+                        onClick={() => setLivePage(currentLivePage - 1)}
+                      >
+                        {copy.pagerPrev}
+                      </button>
+                      <span className="mono pager-status">
+                        {copy.pageStatus(currentLivePage, totalLivePages)}
+                      </span>
+                      <button
+                        className="btn sm quiet"
+                        type="button"
+                        disabled={currentLivePage >= totalLivePages}
+                        onClick={() => setLivePage(currentLivePage + 1)}
+                      >
+                        {copy.pagerNext}
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
 
