@@ -611,10 +611,10 @@ describe("playground wallet", () => {
   it("answers 429 once the instance daily cap is spent", async () => {
     const { network } = fakeTestnet();
     const db = await createTestDb();
-    // One hundred wallets already minted today, recorded the way the route
+    // Two hundred wallets already minted today, recorded the way the route
     // records them.
     await db.insert(playgroundWallets).values(
-      Array.from({ length: 100 }, (_, i) => ({
+      Array.from({ length: 200 }, (_, i) => ({
         publicKey: `G${String(i).padStart(55, "0")}`,
       })),
     );

@@ -491,7 +491,7 @@ Nos caminhos que chegam ao pagamento, o mesmo trio fecha o ciclo:
   recarregue-a — ela não volta a consultar sozinha.
 - **`429` em `POST /awall/playground/wallet`**: limites do faucet — 20 carteiras
   por hora por IP, 30 por dia por sessão do console, 50 por dia para todas as
-  chamadas anônimas juntas (os agentes) e 100 por dia UTC no gateway inteiro,
+  chamadas anônimas juntas (os agentes) e 200 por dia UTC no gateway inteiro,
   compartilhado entre todos os avaliadores. O `Retry-After` da resposta diz
   quando tentar de novo. Gerar pelo console só resolve se o limite estourado
   foi o das chamadas anônimas: o limite por IP vale também para o navegador

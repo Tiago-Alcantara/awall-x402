@@ -29,7 +29,7 @@ const WALLETS_ANONYMOUS = 50;
  * Wallets one gateway instance may fund per UTC day, counted in Postgres so
  * the bound survives a restart. The persisted rows are what the cap reads.
  */
-const WALLETS_DAILY_CAP = 100;
+const WALLETS_DAILY_CAP = 200;
 
 /** Start of the current UTC day, the window the daily cap counts. */
 function startOfUtcDay(now: number): Date {

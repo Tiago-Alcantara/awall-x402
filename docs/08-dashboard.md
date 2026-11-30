@@ -433,7 +433,7 @@ e `Retry-After`:
 | Por sessão do console | 30 por dia | memória do processo |
 | Token de admin (bearer) | 30 por dia, um balde só | memória do processo |
 | Chamadas anônimas | 50 por dia, um balde só | memória do processo |
-| Por instância | 100 por dia UTC | `playground_wallets` (Postgres) |
+| Por instância | 200 por dia UTC | `playground_wallets` (Postgres) |
 
 O teto diário é contado nas linhas persistidas, então sobrevive a restart, e a
 reserva é gravada antes de chamar o faucet — uma tentativa que falha também
