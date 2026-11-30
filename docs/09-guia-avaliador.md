@@ -299,11 +299,13 @@ ANTES DE COMEÇAR:
   MESMO valor em toda requisição /v1/* — o gateway deriva a identidade
   (header x-awall-identity, idt_k_…) do hash da chave; trocar de chave no
   meio zera cota e saldo.
-- Carteira para o passo 7a: a carteira Stellar de testnet financiada —
-  patrocinada pelo friendbot — só é criada no painel do playground. Peça
-  ao usuário para abrir $BASE/wallet (aba Carteira), clicar em gerar e
-  lhe entregar a chave secreta S…, exibida uma única vez. Não tente criar
-  nem financiar carteira por conta própria.
+- Carteira, ANTES de qualquer request: a carteira Stellar de testnet
+  financiada — patrocinada pelo friendbot — só é criada no painel do
+  playground. Peça ao usuário para abrir $BASE/wallet (aba Carteira),
+  clicar em gerar e lhe entregar a chave secreta S…, exibida uma única
+  vez. Só inicie o checklist depois de recebê-la; se o usuário não puder
+  gerá-la, siga sem ela e o passo 7 ficará não exercitado. Não tente
+  criar nem financiar carteira por conta própria.
 
 CHECKLIST, nesta ordem:
 1. GET $BASE/v1/health com a KEY → esperado 200, nunca 402 (rota isenta por
