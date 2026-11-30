@@ -23,6 +23,7 @@ export type Copy = {
     next: string;
     copied: string;
     copyManually: string;
+    pageOf: (page: number, total: number) => string;
     langAria: string;
     requestFailed: string;
     gatewayDown: string;
@@ -80,7 +81,6 @@ export type Copy = {
     colStatus: string;
     colLatency: string;
     paymentPill: (rail: string) => string;
-    pageOf: (page: number, total: number) => string;
     streamDropped: string;
     streamOpenFailed: string;
   };
@@ -362,6 +362,7 @@ export const COPY: Record<Lang, Copy> = {
       next: "Próximas",
       copied: "Copiado!",
       copyManually: "Copie à mão",
+      pageOf: (page, total) => `Página ${page} de ${total}`,
       langAria: "Idioma",
       requestFailed: "falha",
       gatewayDown: "Não consegui falar com o gateway. Confira se ele está no ar.",
@@ -419,7 +420,6 @@ export const COPY: Record<Lang, Copy> = {
       colStatus: "Status",
       colLatency: "Latência",
       paymentPill: (rail) => `pagamento ${rail}`,
-      pageOf: (page, total) => `Página ${page} de ${total}`,
       streamDropped: "A conexão ao vivo caiu. Reconectando…",
       streamOpenFailed: "Não consegui abrir o fluxo. Confira se o gateway está no ar.",
     },
@@ -738,6 +738,7 @@ export const COPY: Record<Lang, Copy> = {
       next: "Next",
       copied: "Copied!",
       copyManually: "Copy by hand",
+      pageOf: (page, total) => `Page ${page} of ${total}`,
       langAria: "Language",
       requestFailed: "request failed",
       gatewayDown: "Could not reach the gateway. Check that it is up.",
@@ -795,7 +796,6 @@ export const COPY: Record<Lang, Copy> = {
       colStatus: "Status",
       colLatency: "Latency",
       paymentPill: (rail) => `payment ${rail}`,
-      pageOf: (page, total) => `Page ${page} of ${total}`,
       streamDropped: "The live connection dropped. Reconnecting…",
       streamOpenFailed: "Could not open the stream. Check that the gateway is up.",
     },

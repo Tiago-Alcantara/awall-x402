@@ -673,6 +673,66 @@ function useLiveStream(enabled: boolean, t: Copy) {
 
 const LIVE_PAGE_SIZE = 10;
 
+/** Page size of the client-paginated data tables (matches the live table). */
+const TABLE_PAGE_SIZE = 10;
+
+/**
+ * Client-side pagination for the data tables, same behavior as the live
+ * table: a fresh dataset returns to page 1, and a dataset that shrank under
+ * the current page clamps it instead of leaving an empty screen.
+ */
+function useTablePage<T>(rows: readonly T[]) {
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / TABLE_PAGE_SIZE));
+  useEffect(() => setPage(1), [rows]);
+  useEffect(() => {
+    setPage((current) => (current > totalPages ? totalPages : current));
+  }, [totalPages]);
+  const currentPage = Math.min(page, totalPages);
+  return {
+    pageRows: rows.slice((currentPage - 1) * TABLE_PAGE_SIZE, currentPage * TABLE_PAGE_SIZE),
+    currentPage,
+    totalPages,
+    setPage,
+  };
+}
+
+function TablePager({
+  currentPage,
+  totalPages,
+  setPage,
+  t,
+}: {
+  currentPage: number;
+  totalPages: number;
+  setPage: (page: number) => void;
+  t: Copy;
+}) {
+  return (
+    <div className="pager">
+      <button
+        className="btn sm quiet"
+        type="button"
+        disabled={currentPage <= 1}
+        onClick={() => setPage(currentPage - 1)}
+      >
+        {t.common.previous}
+      </button>
+      <span className="mono pager-status">
+        {t.common.pageOf(currentPage, totalPages)}
+      </span>
+      <button
+        className="btn sm quiet"
+        type="button"
+        disabled={currentPage >= totalPages}
+        onClick={() => setPage(currentPage + 1)}
+      >
+        {t.common.next}
+      </button>
+    </div>
+  );
+}
+
 function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy }) {
   const [decision, setDecision] = useState("");
   const [identity, setIdentity] = useState("");
@@ -798,27 +858,7 @@ function Live({ rows, error, t }: { rows: LiveEvent[]; error: string; t: Copy })
               </tbody>
             </table>
           </div>
-          <div className="pager">
-            <button
-              className="btn sm quiet"
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              {t.common.previous}
-            </button>
-            <span className="mono pager-status">
-              {t.live.pageOf(currentPage, totalPages)}
-            </span>
-            <button
-              className="btn sm quiet"
-              type="button"
-              disabled={currentPage >= totalPages}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              {t.common.next}
-            </button>
-          </div>
+          <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
         </>
       )}
     </section>
@@ -831,6 +871,7 @@ function Requests({ t }: { t: Copy }) {
     t.common.requestFailed,
   );
   const rollups = data?.rollups ?? [];
+  const { pageRows, currentPage, totalPages, setPage } = useTablePage(rollups);
   return (
     <section>
       <h1>{t.requests.title}</h1>
@@ -852,7 +893,7 @@ function Requests({ t }: { t: Copy }) {
               </tr>
             </thead>
             <tbody>
-              {rollups.map((row, index) => (
+              {pageRows.map((row, index) => (
                 <tr key={index}>
                   <td className="mono">{String(row["hour"] ?? "")}</td>
                   <td className="mono" style={{ color: "var(--accent)" }}>{String(row["identityId"] ?? "")}</td>
@@ -864,6 +905,7 @@ function Requests({ t }: { t: Copy }) {
               ))}
             </tbody>
           </table>
+          <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
         </div>
       )}
     </section>
@@ -1118,6 +1160,7 @@ function Payments({ t }: { t: Copy }) {
   );
   const payments = data?.payments ?? [];
   const offers = data?.offers ?? [];
+  const { pageRows, currentPage, totalPages, setPage } = useTablePage(offers);
   return (
     <section>
       <h1>{t.payments.title}</h1>
@@ -1139,7 +1182,7 @@ function Payments({ t }: { t: Copy }) {
               </tr>
             </thead>
             <tbody>
-              {offers.map((row) => (
+              {pageRows.map((row) => (
                 <tr key={String(row["id"])}>
                   <td className="mono" style={{ color: "var(--accent)" }}>{String(row["id"])}</td>
                   <td><StatusPill value={String(row["status"])} /></td>
@@ -1151,6 +1194,7 @@ function Payments({ t }: { t: Copy }) {
               ))}
             </tbody>
           </table>
+          <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
         </div>
       )}
     </section>
@@ -1167,6 +1211,8 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
   const canEdit = readOnly === false;
+  const versions = data?.versions ?? [];
+  const { pageRows, currentPage, totalPages, setPage } = useTablePage(versions);
 
   useEffect(() => setDraft(original), [original]);
 
@@ -1245,7 +1291,7 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
           )}
           {message && <p className="banner" style={{ marginTop: 16 }}>{message}</p>}
           <h2 style={{ fontSize: 18, marginTop: 32, marginBottom: 12 }}>{t.policy.historyTitle}</h2>
-          {data.versions.length === 0 ? (
+          {versions.length === 0 ? (
             <p className="empty">{t.policy.historyEmpty}</p>
           ) : (
             <div className="table-wrap">
@@ -1258,7 +1304,7 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.versions.map((version) => (
+                  {pageRows.map((version) => (
                     <tr key={version.id}>
                       <td className="mono" style={{ color: "var(--accent)" }}>{version.id}</td>
                       <td>{version.appliedBy}</td>
@@ -1267,6 +1313,7 @@ function Policy({ readOnly, t }: { readOnly: boolean | undefined; t: Copy }) {
                   ))}
                 </tbody>
               </table>
+              <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
             </div>
           )}
         </>
@@ -1300,6 +1347,7 @@ function formatBrl(cents: number, t: Copy): string {
 }
 
 function PolicySummary({ policy, t }: { policy: PolicyDoc; t: Copy }) {
+  const { pageRows, currentPage, totalPages, setPage } = useTablePage(policy.routes);
   const unmatched = policy.defaults?.unmatched ?? "deny";
   const unmatchedLabel =
     unmatched === "charge" ? t.policy.unmatched.charge(policy.defaults?.credits ?? 1) : t.policy.unmatched[unmatched];
@@ -1363,7 +1411,7 @@ function PolicySummary({ policy, t }: { policy: PolicyDoc; t: Copy }) {
             </tr>
           </thead>
           <tbody>
-            {policy.routes.map((route) => (
+            {pageRows.map((route) => (
               <tr key={route.match}>
                 <td className="mono" style={{ color: "var(--accent)" }}>{route.match}</td>
                 <td className="mono">{route.free ? "—" : route.credits}</td>
@@ -1389,6 +1437,7 @@ function PolicySummary({ policy, t }: { policy: PolicyDoc; t: Copy }) {
             ))}
           </tbody>
         </table>
+        <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
       </div>
     </>
   );
@@ -1699,6 +1748,26 @@ function Wallet({
 
 function Health({ t }: { t: Copy }) {
   const { data, error, loading } = useAdmin<HealthChecks>("/awall/health/checks", t.common.requestFailed);
+  const checks = data
+    ? [
+        {
+          name: t.health.checkFacilitator,
+          status: data.facilitator.status,
+          detail:
+            data.facilitator.status === "ok"
+              ? `${data.facilitator.scheme ?? "exact"} · ${data.facilitator.network ?? ""}`
+              : (data.facilitator.reason ?? data.facilitator.kind ?? "—"),
+        },
+        {
+          name: t.health.checkDatabase,
+          status: data.database.status,
+          detail: data.database.code ? t.health.errorCode(data.database.code) : t.health.latency(data.database.latencyMs),
+        },
+        { name: t.health.checkPix, status: data.pix.status, detail: "AbacatePay" },
+        { name: t.health.checkPayTo, status: data.payTo, detail: "—" },
+      ]
+    : [];
+  const { pageRows, currentPage, totalPages, setPage } = useTablePage(checks);
   return (
     <section>
       <h1>{t.health.title}</h1>
@@ -1737,30 +1806,12 @@ function Health({ t }: { t: Copy }) {
                 </tr>
               </thead>
               <tbody>
-                <HealthRow
-                  name={t.health.checkFacilitator}
-                  status={data.facilitator.status}
-                  detail={
-                    data.facilitator.status === "ok"
-                      ? `${data.facilitator.scheme ?? "exact"} · ${data.facilitator.network ?? ""}`
-                      : (data.facilitator.reason ?? data.facilitator.kind ?? "—")
-                  }
-                  t={t}
-                />
-                <HealthRow
-                  name={t.health.checkDatabase}
-                  status={data.database.status}
-                  detail={
-                    data.database.code
-                      ? t.health.errorCode(data.database.code)
-                      : t.health.latency(data.database.latencyMs)
-                  }
-                  t={t}
-                />
-                <HealthRow name={t.health.checkPix} status={data.pix.status} detail="AbacatePay" t={t} />
-                <HealthRow name={t.health.checkPayTo} status={data.payTo} detail="—" t={t} />
+                {pageRows.map((check) => (
+                  <HealthRow key={check.name} name={check.name} status={check.status} detail={check.detail} t={t} />
+                ))}
               </tbody>
             </table>
+            <TablePager currentPage={currentPage} totalPages={totalPages} setPage={setPage} t={t} />
           </div>
         </>
       )}
