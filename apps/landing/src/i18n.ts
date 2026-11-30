@@ -1,11 +1,6 @@
 export type Lang = "pt" | "en";
 
 export const REPO_URL = "https://github.com/veetin/awall-x402";
-export const CONSOLE_URL =
-  typeof import.meta.env.VITE_CONSOLE_URL === "string" && import.meta.env.VITE_CONSOLE_URL.length > 0
-    ? import.meta.env.VITE_CONSOLE_URL
-    : "http://localhost:4179";
-
 export type Copy = {
   metaTitle: string;
   nav: {
@@ -769,7 +764,7 @@ export const COPY: Record<Lang, Copy> = {
       meta: "Licença MIT",
       appsTitle: "Aplicações",
       apps: [
-        { label: "Console do Operador", href: CONSOLE_URL },
+        { label: "Playground", href: "/console/" },
         { label: "Repositório GitHub", href: REPO_URL },
       ],
       docsTitle: "Documentação",
@@ -1165,7 +1160,7 @@ export const COPY: Record<Lang, Copy> = {
       meta: "MIT License",
       appsTitle: "Applications",
       apps: [
-        { label: "Operator Console", href: CONSOLE_URL },
+        { label: "Playground", href: "/console/" },
         { label: "GitHub Repository", href: REPO_URL },
       ],
       docsTitle: "Documentation",
