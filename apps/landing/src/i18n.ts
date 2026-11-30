@@ -223,8 +223,10 @@ CHECKLIST, nesta ordem:
    o header PAYMENT-REQUIRED em base64; o corpo JSON repete os termos em
    accepts[]: uma entrada scheme "exact" (rede stellar:testnet, em XLM, com
    extra.offerId e extra.packCredits) e uma scheme "pix" (rede pix:bcb, com
-   extra.checkoutUrl, extra.chargeId, extra.brCode e extra.expiresAt).
-   Anote o offerId (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
+   extra.checkoutUrl, extra.chargeId e extra.expiresAt). O Pix não está
+   ativo no playground: o chargeId vem como local_<offerId> e sem
+   extra.brCode, então essa entrada não pode ser paga. Anote o offerId
+   (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
    offer nova — trabalhe sempre com a última capturada. Se a repetição
    vier 200, a cota de 1 crédito por ~60s recarregou: repita a mesma
    chamada mais uma ou duas vezes até receber o 402.
@@ -255,10 +257,10 @@ CHECKLIST, nesta ordem:
       continue repetindo a mesma chamada até uma resposta mostrar
       x-awall-credits-remaining decaindo de 10000: só essa é o débito do
       pacote (allow_credit).
-   b) Sem carteira: não simule pagamento. Entregue o extra.checkoutUrl
-      ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
-      fluxo Pix de teste no navegador e registre o caso como "não
-      exercitado — requer humano".
+   b) Sem carteira: não simule pagamento. O Pix não está ativo no
+      playground, então não há trilho para um humano concluir: registre
+      o pagamento como "não exercitado — sem carteira; Pix inativo no
+      playground".
 8. Cobrança metered real — só se o pacote foi creditado no passo 7:
    chame POST $BASE/v1/completions com a KEY duas vezes, com prompts de
    tamanhos bem diferentes — um curto (ex.: {"prompt":"oi"}) e um longo
@@ -315,8 +317,10 @@ CHECKLIST, in this order:
    the base64 PAYMENT-REQUIRED header; the JSON body repeats the terms in
    accepts[]: one scheme "exact" entry (network stellar:testnet, in XLM,
    with extra.offerId and extra.packCredits) and one scheme "pix" entry
-   (network pix:bcb, with extra.checkoutUrl, extra.chargeId, extra.brCode
-   and extra.expiresAt). Record the offerId (ofr_…) and the checkoutUrl.
+   (network pix:bcb, with extra.checkoutUrl, extra.chargeId and
+   extra.expiresAt). Pix is not active in the playground: the chargeId
+   comes as local_<offerId> with no extra.brCode, so that entry cannot be
+   paid. Record the offerId (ofr_…) and the checkoutUrl.
    Note: each 402 creates a new offer — always work with the latest one
    you captured. If the repeat comes back 200, the 1-credit-per-~60s
    quota refilled: repeat the same call once or twice more until you get
@@ -348,10 +352,10 @@ CHECKLIST, in this order:
       keep repeating the same call until a response shows
       x-awall-credits-remaining decreasing from 10000: only that one is
       the pack debit (allow_credit).
-   b) Without a wallet: do not simulate a payment. Hand the
-      extra.checkoutUrl ($BASE/pay/<offerId>) and the extra.chargeId to a
-      human to finish the Pix test flow in a browser, and record the case
-      as "not exercised — requires a human".
+   b) Without a wallet: do not simulate a payment. Pix is not active in
+      the playground, so there is no rail for a human to finish: record
+      the payment as "not exercised — no wallet; Pix inactive in the
+      playground".
 8. Real metered billing — only if the pack was credited in step 7: call
    POST $BASE/v1/completions with the KEY twice, with prompts of very
    different lengths — a short one (e.g. {"prompt":"hi"}) and a long one
@@ -689,7 +693,7 @@ export const COPY: Record<Lang, Copy> = {
         body: "É o mesmo gateway do repositório publicado na frente da origin-demo, com awall.playground.yaml selecionada via AWALL_POLICY. As rotas são idênticas às da política local: o que muda é a cota, que cai de 100 para 1 crédito por minuto para o 402 aparecer já na segunda chamada.",
         notes: [
           "Cada x-api-key nova é uma identidade nova: o gateway persiste só o hash SHA-256 (idt_k_…) e zera cota e saldo.",
-          "O mesmo 402 anuncia dois trilhos: exact em XLM (o agente paga sozinho) e pix (um humano conclui no checkout /pay/<offerId>) — qualquer um credita o pacote de 10.000 créditos na identidade que recebeu o 402.",
+          "O mesmo 402 anuncia dois trilhos: exact em XLM (o agente paga sozinho) e pix (um humano conclui no checkout /pay/<offerId>) — qualquer um credita o pacote de 10.000 créditos na identidade que recebeu o 402. No playground o Pix não está ativo: só o exact pode ser pago.",
           "O trilho exact anuncia só XLM (exact_assets: [\"xlm\"]): a carteira financiada pelo friendbot paga sem trustline de USDC.",
           "Rotas fora da política respondem 404 sem chegar à origin (unmatched: deny).",
         ],
@@ -743,7 +747,7 @@ export const COPY: Record<Lang, Copy> = {
         {
           index: "02",
           title: "Guia do avaliador",
-          body: "docs/09-guia-avaliador.md é a visita guiada: o caminho 1 usa só curl e navegador no trilho Pix assistido, o caminho 2 roda apps/agent-m2m na sua máquina no trilho exact.",
+          body: "docs/09-guia-avaliador.md é a visita guiada: o caminho 1 usa só curl e navegador para ver a cota, o 402 e os termos, o caminho 2 roda apps/agent-m2m na sua máquina e paga no trilho exact.",
         },
         {
           index: "03",
@@ -1083,7 +1087,7 @@ export const COPY: Record<Lang, Copy> = {
         body: "The same gateway from this repository, deployed in front of origin-demo with awall.playground.yaml selected via AWALL_POLICY. Routes are identical to the local policy: what changed is the quota, down from 100 to 1 credit per minute so the 402 shows up on the second call.",
         notes: [
           "Every new x-api-key is a new identity: the gateway stores only its SHA-256 hash (idt_k_…) and starts quota and balance at zero.",
-          "The same 402 advertises two rails: exact in XLM (the agent pays on its own) and pix (a human finishes at the /pay/<offerId> checkout) — either one credits the 10,000-credit pack to the identity that got the 402.",
+          "The same 402 advertises two rails: exact in XLM (the agent pays on its own) and pix (a human finishes at the /pay/<offerId> checkout) — either one credits the 10,000-credit pack to the identity that got the 402. In the playground Pix is not active: only exact can be paid.",
           "The exact rail advertises XLM only (exact_assets: [\"xlm\"]): a friendbot-funded wallet pays without a USDC trustline.",
           "Routes outside the policy answer 404 without reaching the origin (unmatched: deny).",
         ],
@@ -1137,7 +1141,7 @@ export const COPY: Record<Lang, Copy> = {
         {
           index: "02",
           title: "Evaluator guide",
-          body: "docs/09-guia-avaliador.md is the guided tour: path 1 uses only curl and a browser on the assisted Pix rail, path 2 runs apps/agent-m2m on your machine over the exact rail.",
+          body: "docs/09-guia-avaliador.md is the guided tour: path 1 uses only curl and a browser to see the quota, the 402 and the terms, path 2 runs apps/agent-m2m on your machine and pays over the exact rail.",
         },
         {
           index: "03",

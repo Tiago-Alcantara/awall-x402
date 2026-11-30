@@ -2,15 +2,16 @@
 
 Esta página é a visita guiada ao playground público do AWall. Seguindo só ela,
 você vê o ciclo inteiro: requisição dentro da cota gratuita, `402 Payment
-Required` com os termos do x402, pagamento por um dos dois trilhos e a
-requisição atendida de novo — no lugar do `429` que uma API comum devolveria.
+Required` com os termos do x402, pagamento no trilho `exact` e a requisição
+atendida de novo — no lugar do `429` que uma API comum devolveria. O 402
+anuncia também o trilho `pix`, mas o Pix não está ativo no playground.
 
 O endereço público oficial é `https://awall.yield2pay.com`; nos comandos ele é
 a variável `BASE`. Há
 três caminhos, independentes: o primeiro não instala nada
-(curl + navegador, trilho Pix assistido), o segundo roda o agente autônomo na
-sua máquina (trilho exact na stellar:testnet, em XLM) e o terceiro é um prompt pronto
-para colar no agente que você já usa.
+(curl + navegador: cota gratuita, 402 e termos, sem pagamento), o segundo roda
+o agente autônomo na sua máquina (paga no trilho exact na stellar:testnet, em
+XLM) e o terceiro é um prompt pronto para colar no agente que você já usa.
 
 ## O que o playground é
 
@@ -18,6 +19,7 @@ para colar no agente que você já usa.
   `GET /v1/search`, que custa 1 crédito por requisição.
 - **Console do operador** em `$BASE/login`, publicado em modo de leitura.
 - **Checkout público** em `$BASE/pay/<offerId>` — o link que o 402 entrega.
+  Mostra os termos da offer; sem o Pix ativo, não há QR Code para pagar.
 - **Landing e documentação técnica** em `$BASE/` e `$BASE/documentacao/`.
 
 ## Sua identidade: uma `x-api-key` nova
@@ -65,11 +67,17 @@ Identidades, Pagamentos) leem do banco e mostram o passado normalmente.
   respondem `403 control_plane_readonly`. O token de administrador nunca é
   publicado.
 
-## Caminho 1 — sem instalar nada (trilho assistido, Pix)
+## Caminho 1 — sem instalar nada (402 e termos)
 
 Só `curl`, um navegador e utilitários de linha de comando presentes em Linux e
 macOS: `awk`, `tr`, `base64` e `python3`, que o passo 3 usa para ler o JSON
 dos termos.
+
+Este caminho mostra a cota gratuita, o `402` e os termos, mas não chega ao
+pagamento. O Pix, o trilho que um humano pagaria pelo navegador, não está
+ativo no playground, e o trilho `exact` exige um cliente x402 que assine a
+autorização Soroban, coisa que `curl` e navegador não fazem. Para ver o
+pagamento e a requisição atendida depois dele, siga o caminho 2 ou o 3.
 
 ### 1. Requisição dentro da cota → 200
 
@@ -94,7 +102,7 @@ Esperado: `402 Payment Required` — nunca `429` — com `Retry-After: 2` e o
 header `PAYMENT-REQUIRED` em base64. O corpo repete os mesmos termos em JSON.
 
 **Guarde a resposta na variável `RESP`**: cada chamada sem saldo cria uma
-offer nova — e uma cobrança Pix nova no provedor — então os passos seguintes
+offer nova, então os passos seguintes
 leem os termos desta captura. Repetir a requisição para "ver o 402 de novo"
 gera outra offer e deixa esta para trás.
 
@@ -115,11 +123,14 @@ trilho — e os campos não moram todos na mesma entrada:
   `extra` desta entrada que traz `offerId` e `packCredits: 10000`.**
 - Entrada `scheme: "pix"` (`pix:bcb`): `290` centavos de BRL. O `extra` dela
   não repete `offerId` nem `packCredits`: a mesma offer aparece nos URLs
-  `extra.checkoutUrl` e `extra.statusUrl` (os dois terminam com o `ofr_…`), e
-  a cobrança do provedor é o `extra.chargeId`, junto de `extra.brCode` e
-  `extra.expiresAt`.
+  `extra.checkoutUrl` e `extra.statusUrl` (os dois terminam com o `ofr_…`),
+  junto de `extra.chargeId` e `extra.expiresAt`. Como o Pix não está ativo no
+  playground, o `chargeId` vem como `local_<offerId>` e não há
+  `extra.brCode`: o gateway não criou cobrança no provedor e essa entrada não
+  pode ser paga.
 
-Qualquer um dos trilhos compra o mesmo pacote para a mesma identidade.
+Com os dois trilhos ativos, qualquer um compraria o mesmo pacote para a mesma
+identidade. No playground, só o `exact`.
 
 ### 4. Status da offer → pendente
 
@@ -133,81 +144,25 @@ curl -s -w "\n<- %{http_code}\n" "$BASE/awall/offers/$OFFER"
 ```
 
 Esperado: `202` com `{"status":"pending","amountCents":290,"packCredits":10000,...}`.
-Este endpoint é público e é o polling do trilho assistido — e não é só
-leitura: cada consulta confirma a cobrança com o provedor, então um webhook
-perdido não trava a offer. Por isso ele também tem limite operacional: 60
+Este endpoint é público e é o polling do checkout. Com o Pix ativo ele não
+é só leitura: cada consulta confirma a cobrança com o provedor, então um
+webhook perdido não trava a offer. Ele também tem limite operacional: 60
 consultas por minuto por offer (e 600 por minuto por endereço). Acima disso a
 resposta é `429 {"error":"rate_limited"}` com `Retry-After` — um `429` de
 limite de infraestrutura, não o `402` da cota.
 
-### 5. Abrir o checkout e concluir o Pix em modo de teste
+### 5. Abrir o checkout
 
-Abra o `extra.checkoutUrl` no navegador (`$BASE/pay/$OFFER`). A página
-mostra o **QR Code do Pix** desenhado do próprio BR Code, o copia-e-cola, o
-valor e os termos Stellar da mesma offer, e consulta o status sozinha a cada
-2 segundos.
+Abra o `extra.checkoutUrl` no navegador (`$BASE/pay/$OFFER`). A página mostra
+o valor, o pacote e os termos Stellar da mesma offer, e consulta o status
+sozinha a cada 2 segundos. Não há QR Code do Pix: sem o Pix ativo, a offer não
+tem BR Code.
 
-**QR e termos, sozinhos, não são pagamento.** Em Modo Teste nenhum Pix de
-verdade circula: quem confirma a cobrança é o operador do playground, que
-segura a chave de teste do provedor e chama o endpoint de simulação
-(`POST https://api.abacatepay.com/v2/transparents/simulate-payment?id=<chargeId>`,
-documentado em `packages/pix/README.md`). A credencial AbacatePay fica sempre
-com o operador, **nunca é repassada ao avaliador**. Para pedir a quitação,
-fale com o operador pelo mesmo canal que entregou a credencial de leitura e
-passe o `chargeId` da sua cobrança — ele sai do `extra` da entrada Pix:
-
-```bash
-CHARGE=$(printf '%s' "$PAYREQ" | base64 -d \
-  | python3 -c 'import json,sys; print([a["extra"]["chargeId"] for a in json.load(sys.stdin)["accepts"] if a["scheme"]=="pix"][0])')
-echo "$CHARGE"
-```
-
-Se o `chargeId` começar com `local_`, o gateway não conseguiu criar a cobrança
-no provedor (o 402 continua anunciando o Pix mesmo assim): não há o que o
-operador quitar nessa offer. Peça outro `402` ou use o caminho 2.
-
-Acompanhe pelo próprio checkout, que mostra **"Pagamento Confirmado!"** quando
-o status devolve `paid`, ou consulte o `statusUrl` de tempos em tempos — a
-página já pergunta a cada 2 segundos, então uma consulta manual a cada poucos
-segundos basta. A resposta que vale é a do endpoint:
-
-```bash
-sleep 2; curl -s -w "\n<- %{http_code}\n" "$BASE/awall/offers/$OFFER"
-# {"status":"paid","creditedCredits":10000}
-```
-
-Se uma consulta vier `429 rate_limited`, aguarde o `Retry-After` antes de
-chamar de novo — e saiba que o checkout, nesse caso, **para de consultar
-sozinho**: depois da espera, recarregue a página para o polling voltar.
-
-Siga para o passo 6 só quando a consulta devolver `200` com `"status":"paid"`.
-
-A cobrança vive ~15 minutos (`extra.expiresAt`). Se o status vier `410`
-(`expired` ou `canceled`), o gateway considera a offer encerrada — mas isso
-**não prova que nada foi pago**. Ele ainda confirma a cobrança com o provedor
-por até 24 horas depois do vencimento, e uma falha momentânea nessa consulta
-também aparece como `410`: a mesma offer pode responder `200 paid` minutos
-depois. Consulte o mesmo `$OFFER` de novo e, se o operador já tinha sido
-acionado para quitar o `$CHARGE`, pergunte a ele se a cobrança foi quitada.
-Só gere outra offer (repetindo a requisição até um novo `402` e refazendo os
-passos a partir da captura do passo 2) depois que o operador confirmar que a
-cobrança não foi paga ou se você nunca pediu a quitação.
-
-### 6. Repetir a requisição → 200 de novo
-
-```bash
-curl -i -H "x-api-key: $KEY" "$BASE/v1/search?q=camera"
-```
-
-Esperado: `200 OK` — a requisição que numa API comum seria `429` foi atendida
-depois do pagamento. Esta chamada não leva `PAYMENT-SIGNATURE`, então o gateway
-não a liga à offer: no Fluxo ela aparece como uma trilha `REQ` da sua
-identidade, e o cartão `OFFER` fica em `liquidado` (veja "O que conferir no
-console"). Se passaram mais de ~60 s desde o 402, a cota gratuita já
-recarregou e a primeira repetição volta a gastar cota (decisão `allow_free`,
-header `x-awall-free-remaining-credits`). Consuma-a e repita mais uma vez até
-uma resposta mostrar `x-awall-credits-remaining` decaindo de `10000`: é ela a
-requisição que debita o pacote (`allow_credit`).
+O botão de pagar com carteira aceita um `PAYMENT-SIGNATURE` já assinado e o
+envia a `POST /awall/offers/:id/pay`. Montar essa assinatura exige um cliente
+x402 com a chave da carteira, que é o que o agente do caminho 2 faz. É aqui
+que o caminho 1 termina: a offer continua `pending` até expirar, em ~15
+minutos (`extra.expiresAt`), e o status passa a `410`.
 
 ## Caminho 2 — com o agente local (trilho autônomo, XLM)
 
@@ -319,8 +274,10 @@ CHECKLIST, nesta ordem:
    o header PAYMENT-REQUIRED em base64; o corpo JSON repete os termos em
    accepts[]: uma entrada scheme "exact" (rede stellar:testnet, em XLM, com
    extra.offerId e extra.packCredits) e uma scheme "pix" (rede pix:bcb, com
-   extra.checkoutUrl, extra.chargeId, extra.brCode e extra.expiresAt).
-   Anote o offerId (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
+   extra.checkoutUrl, extra.chargeId e extra.expiresAt). O Pix não está
+   ativo no playground: o chargeId vem como local_<offerId> e sem
+   extra.brCode, então essa entrada não pode ser paga. Anote o offerId
+   (ofr_…) e o checkoutUrl. Atenção: cada 402 cria uma
    offer nova — trabalhe sempre com a última capturada. Se a repetição
    vier 200, a cota de 1 crédito por ~60s recarregou: repita a mesma
    chamada mais uma ou duas vezes até receber o 402.
@@ -351,10 +308,10 @@ CHECKLIST, nesta ordem:
       continue repetindo a mesma chamada até uma resposta mostrar
       x-awall-credits-remaining decaindo de 10000: só essa é o débito do
       pacote (allow_credit).
-   b) Sem carteira: não simule pagamento. Entregue o extra.checkoutUrl
-      ($BASE/pay/<offerId>) e o extra.chargeId para um humano concluir o
-      fluxo Pix de teste no navegador e registre o caso como "não
-      exercitado — requer humano".
+   b) Sem carteira: não simule pagamento. O Pix não está ativo no
+      playground, então não há trilho para um humano concluir: registre
+      o pagamento como "não exercitado — sem carteira; Pix inativo no
+      playground".
 8. Cobrança metered real — só se o pacote foi creditado no passo 7:
    chame POST $BASE/v1/completions com a KEY duas vezes, com prompts de
    tamanhos bem diferentes — um curto (ex.: {"prompt":"oi"}) e um longo
@@ -406,7 +363,10 @@ e nunca vai ao avaliador**: com a chave da loja (escopos `TRANSPARENT:READ` e
 `TRANSPARENT:CREATE`) o script prova que a cobrança é de Modo Teste e ele
 mesmo simula a quitação; sem ela ele mostra o checkout e espera, dentro de
 `PIX_WAIT_SECONDS` (600 s por padrão), que quem segura a chave simule — uma
-confirmação que não vem ou chega tarde é falha, nunca passa. As credenciais
+confirmação que não vem ou chega tarde é falha, nunca passa. Enquanto o Pix
+não estiver ativo no playground, o trecho `pix` falha logo de início (a offer
+não tem cobrança no provedor) e o script termina com exit code não-zero mesmo
+com o trecho `exact` aprovado: leia a saída por trecho. As credenciais
 saem do ambiente e chegam ao processo por descritores de arquivo, nunca por
 argumento ou arquivo em disco; a saída diz qual passo falhou e o exit code é
 não-zero em qualquer falha. Requer o repositório com `pnpm install` já
@@ -438,10 +398,10 @@ chamada que carrega a assinatura x402 é ligada à offer:
 - **`exact` (agente)**: a retentativa assinada que liquida e devolve `200`
   carrega o `offerId`, então o cartão `OFFER` chega a `atendido`. As chamadas
   seguintes, sem assinatura, são débitos avulsos do pacote (abaixo).
-- **Pix**: a liquidação (webhook ou consulta de status) chega com o
-  `offerId` e leva o cartão a `liquidado`. O `curl` que você repete depois de
-  pagar não leva assinatura, então **não move o cartão** para `atendido`: ele
-  é uma trilha `REQ` à parte.
+- **Pix** (quando ativo; não no playground): a liquidação (webhook ou
+  consulta de status) chega com o `offerId` e leva o cartão a `liquidado`. A
+  requisição repetida depois de pagar não leva assinatura, então **não move o
+  cartão** para `atendido`: ela é uma trilha `REQ` à parte.
 - **Débitos avulsos do pacote** (qualquer trilho): são trilhas `REQ` de
   `allow_credit` da mesma identidade, marcadas "Sem offer atribuída". Confira
   pela `idt_…` e pelo saldo caindo, não por vínculo a uma offer; o filtro de
@@ -486,14 +446,16 @@ Depois, por aba:
   aparecem nesta tabela: é o evento `payment` que os mostra, na trilha da
   offer no Fluxo (hash clicável no `exact`, `pix:<chargeId>` no Pix) e como
   linha `pagamento <trilho>` no Ao vivo.
-- **Política**: a política efetiva em leitura — a cota de 1 crédito por 60 s e
-  o preço do pacote (5 XLM ou 290 centavos por 10000 créditos). O botão de
-  aplicar não aparece: o plano de controle está em somente leitura.
+- **Política**: a política efetiva em leitura, em cards e numa tabela de
+  rotas — a cota de 1 crédito por 60 s, o preço do pacote (5 XLM ou 290
+  centavos por 10000 créditos), o custo e o tipo de cobrança de cada rota. O
+  editor não aparece: o plano de controle está em somente leitura.
 - **Carteira**: a geração de carteira do caminho 2.
-- **Saúde**: o diagnóstico em JSON — facilitator `ok` anunciando `exact` em
-  `stellar:testnet`, banco `ok`, provedor Pix `configured` (o literal `ok`
-  não vale para ele: os únicos valores são `configured` e
-  `not_configured`), `decisionMs` com a latência da decisão.
+- **Saúde**: cards com a latência da decisão e do banco e uma tabela de
+  checagens — facilitator `ok` anunciando `exact` em `stellar:testnet`,
+  Postgres `ok` e provedor Pix **não configurado**, porque o Pix não está
+  ativo no playground (os únicos valores dele são configurado e não
+  configurado).
 
 ## O que confirmar antes de dar por avaliado
 
@@ -503,14 +465,14 @@ Nos caminhos que chegam ao pagamento, o mesmo trio fecha o ciclo:
    `200 {"status":"paid","creditedCredits":10000}`.
 2. **Um único crédito do pacote** — um lançamento `grant` de +10000 no extrato
    da identidade, nunca dois pelo mesmo pagamento: a chave de idempotência
-   (`tx_hash` ou `pix:<chargeId>`) impede crédito duplicado.
+   (`tx_hash` no `exact`, `pix:<chargeId>` no Pix) impede crédito duplicado.
 3. **Requisição `allow_credit` da mesma identidade** — a repetição depois do
    pagamento é decidida `allow_credit` para a `idt_…` que recebeu o 402. A
    prova é a identidade e o saldo: `x-awall-credits-remaining` caindo na
    resposta e o lançamento de −1 no extrato do detalhe da identidade. Se a
    aba estava aberta, a linha aparece no Ao vivo; no Fluxo ela só se liga à
-   offer quando carregou a assinatura (o agente `exact`), e o `curl` do Pix
-   fica como `REQ` "Sem offer atribuída". Se a cota gratuita recarregou antes
+   offer quando carregou a assinatura (o agente `exact`); as chamadas
+   seguintes ficam como `REQ` "Sem offer atribuída". Se a cota gratuita recarregou antes
    da confirmação, consuma-a primeiro — é a primeira resposta depois de
    ~60 s — e confira o débito na requisição seguinte.
 
@@ -544,17 +506,9 @@ Nos caminhos que chegam ao pagamento, o mesmo trio fecha o ciclo:
 - **`payment_refused` no Fluxo**: o evento traz o `errorReason` do catálogo
   (ex.: `invalid_payment_requirements` quando o `accepted` diverge da offer
   gravada — o valor cobrado vem do banco, nunca do payload do cliente).
-- **Offer `410`**: encerrada para o gateway (`expired` ou `canceled`), o que
-  não prova que a cobrança Pix ficou sem pagamento: consulte a mesma offer de
-  novo e confirme com o operador se a cobrança foi quitada antes de gerar
-  outra (veja o passo 5 do caminho 1).
-- **A página de checkout não mostra QR**: o QR só aparece no `202 pending`;
-  `200 paid`, `410`, `429` e o carregamento também vêm sem código, então a
-  ausência sozinha não diz se existe cobrança. Quem diz é o `extra.chargeId`
-  da entrada Pix do seu 402: com prefixo `local_` o gateway não criou
-  cobrança no provedor (falha na criação ou Pix não configurado) e essa
-  offer não tem o que quitar — repetir a requisição até outra offer é
-  seguro, e o caminho 2 (`exact`) não depende do Pix. Com um `chargeId`
-  `pix_char_…` a cobrança existe no provedor e pode já estar paga — um Pix
-  quitado ainda responde `410` antes da reconciliação: mantenha o mesmo
-  `chargeId` e confirme o status como no passo 5 antes de gerar outra offer.
+- **Offer `410`**: encerrada para o gateway (`expired` ou `canceled`). No
+  playground, sem Pix, é o fim esperado de uma offer que ninguém pagou no
+  `exact`: gere outra repetindo a requisição até um novo `402`.
+- **A página de checkout não mostra QR**: esperado no playground. O Pix não
+  está ativo, então a entrada `pix` do 402 traz `chargeId` `local_<offerId>`
+  e nenhum BR Code. Pague pelo caminho 2 (`exact`), que não depende do Pix.
