@@ -2,9 +2,6 @@
  * A second, quieter particle layer behind the whole page: the same dust that
  * drifts sideways through the live scene (`liveflow.ts`), spread over the
  * viewport instead of a stage. Under reduced motion the dots keep still.
- *
- * The defaults keep the landing page barely-there; the console asks for a
- * brighter, brand-tinted field through `opts`.
  */
 
 import { fitCanvas, trackVisible } from "./dom";
