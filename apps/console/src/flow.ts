@@ -294,6 +294,34 @@ export function parseLiveEvent(raw: unknown, fallbackType?: string): LiveEvent |
   };
 }
 
+/**
+ * Identity of a streamed event for the live-scene dedupe set: two deliveries
+ * of the same SSE event collapse into a single particle.
+ */
+export function liveEventKey(event: LiveEvent): string {
+  return `${event.type}|${event.at}|${event.requestId ?? ""}|${event.offerId ?? ""}|${event.decision ?? ""}|${event.rail ?? ""}`;
+}
+
+/**
+ * Events in `rows` (newest first) not yet in `seen`, returned oldest first and
+ * marked as a side effect. A scene that mounts mid-stream seeds `seen` with
+ * `liveEventKey` of the rows already present instead, so history restores the
+ * state without replaying the entry animation — only rows arriving after the
+ * mount feed particles.
+ */
+export function unseenLiveEvents(rows: LiveEvent[], seen: Set<string>): LiveEvent[] {
+  const fresh: LiveEvent[] = [];
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (!row) continue;
+    const key = liveEventKey(row);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    fresh.push(row);
+  }
+  return fresh;
+}
+
 const BLOOM_CHUNKS = 64;
 const BLOOM_CHUNK_WORDS = 512;
 const BLOOM_BIT_MASK = BLOOM_CHUNKS * BLOOM_CHUNK_WORDS * 32 - 1;

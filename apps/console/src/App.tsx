@@ -33,7 +33,9 @@ import {
   applyLiveEvent,
   defaultAssetDirectory,
   extendAssetDirectory,
+  liveEventKey,
   parseLiveEvent,
+  unseenLiveEvents,
   type AssetDirectory,
   type FlowTrail,
 } from "./flow";
@@ -594,19 +596,21 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   const [identity, setIdentity] = useState("");
   const [page, setPage] = useState(1);
   const flowRef = useRef<LiveFlowHandle>(null);
-  const seenRef = useRef<Set<string>>(new Set());
+  // Rows already in the stream when the tab mounts are history, not arrivals:
+  // they seed the dedupe set instead of the scene, so a tab remount restores
+  // the state without replaying the entry animation.
+  const seenRef = useRef<Set<string> | null>(null);
+  if (seenRef.current === null) {
+    seenRef.current = new Set(rows.map(liveEventKey));
+  }
 
-  // Every SSE event becomes a particle, oldest first. Keys deduplicate the
-  // same event across renders; rows arriving while another tab was open replay
-  // once on mount, paced by the scene's own queue.
+  // Every SSE event becomes a particle, oldest first, paced by the scene's own
+  // queue. Keys deduplicate the same event across renders; the mount-time seed
+  // above keeps remounts from replaying rows the stream already holds.
   useEffect(() => {
     const seen = seenRef.current;
-    for (let i = rows.length - 1; i >= 0; i -= 1) {
-      const row = rows[i];
-      if (!row) continue;
-      const key = `${row.type}|${row.at}|${row.requestId ?? ""}|${row.offerId ?? ""}|${row.decision ?? ""}|${row.rail ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+    if (!seen) return;
+    for (const row of unseenLiveEvents(rows, seen)) {
       flowRef.current?.push(row);
     }
     if (seen.size > 400) seenRef.current = new Set([...seen].slice(-200));

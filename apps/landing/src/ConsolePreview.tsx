@@ -382,7 +382,6 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
   const [showDiff, setShowDiff] = useState(false);
   const [policyNotice, setPolicyNotice] = useState("");
   const flowRef = useRef<LiveFlowHandle>(null);
-  const fedFlowRef = useRef<LiveFlowHandle | null>(null);
   const seenRef = useRef<Set<string>>(new Set());
 
   const filteredEvents = useMemo(
@@ -396,14 +395,11 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
   );
 
   // Every mock event becomes a particle, oldest first, paced by the scene's
-  // own queue — the same replay the real console runs as SSE rows arrive.
-  // When the live tab remounts, a fresh scene replays the whole set again.
+  // own queue — the same feed the real console runs as SSE rows arrive. The
+  // seen-set outlives the scene: remounting the live tab swaps in a fresh
+  // canvas but never replays events a previous scene already consumed.
   useEffect(() => {
     const flow = flowRef.current;
-    if (flow !== fedFlowRef.current) {
-      fedFlowRef.current = flow;
-      seenRef.current = new Set();
-    }
     if (!flow) return;
     const seen = seenRef.current;
     for (let i = events.length - 1; i >= 0; i -= 1) {

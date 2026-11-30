@@ -177,8 +177,9 @@ tráfego simulado: chamada atendida atravessa a parede (verde na cota livre,
 âmbar em débito de saldo), `payment_required`/`payment_refused` volta vermelha
 com o flash do 402, `refunded` atravessa e pulsa a origin, e cada evento
 `payment` desce pelo trilho em que liquidou (`exact`/cripto em arco azul, `pix`
-em arco teal). Ao abrir a aba, os eventos que chegaram em outra aba repetem uma
-vez, na cadência da fila da cena.
+em arco teal). Ao abrir a aba, os eventos que chegaram em outra aba restauram o
+estado sem reanimar: a cena só ganha partículas dos eventos que chegam depois
+da montagem, um a um, na cadência da fila da cena.
 
 ### Fluxo
 

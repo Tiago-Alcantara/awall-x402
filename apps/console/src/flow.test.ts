@@ -14,10 +14,12 @@ import {
   formatBrlCents,
   formatIsoClock,
   formatTransactionLabel,
+  liveEventKey,
   parseIsoMs,
   parseLiveEvent,
   shortId,
   stellarExplorerUrl,
+  unseenLiveEvents,
   type FlowTrail,
   type OfferFlowTrail,
   type RequestFlowTrail,
@@ -38,6 +40,38 @@ function permutations<T>(items: T[]): T[][] {
   }
   return result;
 }
+
+describe("live scene dedupe", () => {
+  const row = (id: string, at: string): LiveEvent => ({
+    type: "request",
+    at,
+    requestId: id,
+    identityId: "idt_live",
+    route: "GET /v1/search",
+    decision: "allow_free",
+    credits: 1,
+    originStatus: 200,
+    latencyMs: 5,
+  });
+
+  it("seeding the seen-set with mount-time rows replays none of them", () => {
+    // Rows newest first, as stream.rows holds them.
+    const history = [row("req_3", "2026-11-29T10:00:03.000Z"), row("req_2", "2026-11-29T10:00:02.000Z"), row("req_1", "2026-11-29T10:00:01.000Z")];
+    const seen = new Set(history.map(liveEventKey));
+    expect(unseenLiveEvents(history, seen)).toHaveLength(0);
+  });
+
+  it("feeds only arrivals after the mount, oldest first, exactly once", () => {
+    const history = [row("req_2", "2026-11-29T10:00:02.000Z"), row("req_1", "2026-11-29T10:00:01.000Z")];
+    const seen = new Set(history.map(liveEventKey));
+    const next = [row("req_4", "2026-11-29T10:00:04.000Z"), row("req_3", "2026-11-29T10:00:03.000Z"), ...history];
+
+    const fresh = unseenLiveEvents(next, seen);
+    expect(fresh.map((event) => event.requestId)).toEqual(["req_3", "req_4"]);
+    // A second pass over the same rows (a re-render or remount) emits nothing.
+    expect(unseenLiveEvents(next, seen)).toHaveLength(0);
+  });
+});
 
 describe("flow correlation engine", () => {
   it("renders allow_free as a short standalone trail without payment", () => {
