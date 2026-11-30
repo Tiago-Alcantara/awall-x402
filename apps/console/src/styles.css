@@ -525,12 +525,34 @@ button.console-brand {
   }
 
   .console-frame.side-collapsed {
-    grid-template-columns: 0 minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
   }
 
+  .console-frame.side-collapsed .side-toggle {
+    left: 17px;
+  }
+
+  /* Icon-only rail: the column never disappears, labels and icon-less
+     chrome clip away and only the nav glyphs stay. */
   .console-frame.side-collapsed .console-side {
-    visibility: hidden;
-    overflow-x: hidden;
+    overflow: hidden;
+    padding-inline: 10px;
+  }
+
+  .console-frame.side-collapsed .console-brand span,
+  .console-frame.side-collapsed .console-nav button span,
+  .console-frame.side-collapsed .console-side-links,
+  .console-frame.side-collapsed .console-side-foot {
+    display: none;
+  }
+
+  .console-frame.side-collapsed .console-brand {
+    justify-content: center;
+  }
+
+  .console-frame.side-collapsed .console-nav button {
+    justify-content: center;
+    padding: 8px;
   }
 }
 

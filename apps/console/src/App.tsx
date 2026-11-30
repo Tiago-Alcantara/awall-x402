@@ -219,6 +219,7 @@ export function App() {
             <button
               key={id}
               type="button"
+              title={t.tabs[id]}
               aria-current={location.tab === id || (id === "identities" && location.tab === "identity") ? "page" : undefined}
               onClick={() => {
                 menu.close();

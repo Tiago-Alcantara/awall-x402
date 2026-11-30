@@ -108,9 +108,12 @@ as duas páginas ficam na mesma origem.
 menu hambúrguer flutuante no canto superior (`src/SideMenu.tsx` em cada app) —
 não há barra de topo: idioma, GitHub e página inicial (na documentação) e os
 pills de status, idioma e sessão (no console) ficam no fim da própria barra
-lateral, depois de uma linha horizontal sutil. No desktop o botão recolhe a
-coluna: o menu nunca cobre a página — o conteúdo se reajusta para conviver com
-a barra, e a abertura desliza a coluna — e a escolha fica em
+lateral, depois de uma linha horizontal sutil. No desktop o botão não esconde
+a coluna: ela encolhe para um trilho de 64px só com ícones — o hambúrguer no
+topo, a marca e os itens de navegação; os rótulos e os blocos sem ícone (links,
+rodapé) saem de cena, e cada ícone mostra o rótulo no `title`. O conteúdo se
+reajusta para conviver com o trilho, a abertura desliza a coluna e a escolha
+fica em
 `localStorage.awall_side_collapsed`. Abaixo de 960px não há espaço para os
 dois: a barra vira um painel fechado por padrão que desce do topo por cima da
 página, com os itens um embaixo do outro, e por isso ganha um botão de fechar

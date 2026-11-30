@@ -387,6 +387,7 @@ export function App() {
             <a
               href="#top"
               className="docs-nav-link"
+              title={t.nav.top}
               aria-current={activeSection === "" ? "location" : undefined}
               onClick={(event) => {
                 event.preventDefault();
@@ -416,6 +417,7 @@ export function App() {
                 key={section.id}
                 href={`#${section.id}`}
                 className="docs-nav-link"
+                title={section.label}
                 aria-current={activeSection === section.id ? "location" : undefined}
                 onClick={(event) => {
                   event.preventDefault();
