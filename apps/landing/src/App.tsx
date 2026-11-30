@@ -1048,7 +1048,7 @@ export function App() {
               <div className="rail-intro">
                 <h3>{t.playground.agentPrompt.title}</h3>
                 <p>{t.playground.agentPrompt.body}</p>
-                <a className="btn sm primary pg-cta" href="/live">
+                <a className="btn sm primary pg-cta" href="/console/">
                   {t.nav.playgroundCta}
                 </a>
               </div>
