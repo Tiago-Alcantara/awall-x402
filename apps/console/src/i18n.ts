@@ -42,7 +42,6 @@ export type Copy = {
   };
   shell: {
     brandAria: string;
-    sideDesc: string;
     navAria: string;
     railsAria: string;
     stellarRail: string;
@@ -381,7 +380,6 @@ export const COPY: Record<Lang, Copy> = {
     },
     shell: {
       brandAria: "AWall, ao vivo",
-      sideDesc: "Gateway autônomo: 402 Payment Required substituindo o 429.",
       menuOpen: "Abrir menu",
       menuClose: "Fechar menu",
       navAria: "Seções do console",
@@ -757,7 +755,6 @@ export const COPY: Record<Lang, Copy> = {
     },
     shell: {
       brandAria: "AWall, live",
-      sideDesc: "Autonomous gateway: 402 Payment Required replacing the 429.",
       menuOpen: "Open menu",
       menuClose: "Close menu",
       navAria: "Console sections",

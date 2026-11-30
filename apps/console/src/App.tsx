@@ -212,10 +212,7 @@ export function App() {
           aria-label={t.shell.brandAria}
         >
           <BrandMark />
-          <span>AWall</span>
-          <span className="brand-tag">x402</span>
-        </button>
-        <p className="console-side-desc">{t.shell.sideDesc}</p>
+          <span>AWall</span>        </button>
 
         <nav className="console-nav" aria-label={t.shell.navAria}>
           {TABS.map((id) => (
@@ -454,9 +451,7 @@ function Login({
         <div className="panel">
           <div className="console-brand">
             <BrandMark />
-            <span>AWall</span>
-            <span className="brand-tag">x402</span>
-          </div>
+            <span>AWall</span>          </div>
           <p className="lede">{t.login.demoLede}</p>
           {error && <p className="banner bad">{error}</p>}
           <button
@@ -481,9 +476,7 @@ function Login({
       <form className="panel" onSubmit={(event) => void submit(event)}>
         <div className="console-brand">
           <BrandMark />
-          <span>AWall</span>
-          <span className="brand-tag">x402</span>
-        </div>
+          <span>AWall</span>        </div>
         <p className="lede">{t.login.operatorLede}</p>
         <label htmlFor="username">{t.login.username}</label>
         <input

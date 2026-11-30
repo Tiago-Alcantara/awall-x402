@@ -199,7 +199,6 @@ const LABELS = {
     mockBadge: "DADOS MOCADOS · SEM LOGIN",
     sseBadge: "SSE STREAM (DEMO)",
     simulateBtn: "Simular 402 → Pagamento",
-    sideDesc: "Gateway autônomo: 402 Payment Required substituindo o 429.",
     sessionLabel: "Prévia pública",
     tabs: {
       live: "Ao vivo",
@@ -246,7 +245,6 @@ const LABELS = {
     mockBadge: "MOCKED DATA · NO LOGIN",
     sseBadge: "SSE STREAM (DEMO)",
     simulateBtn: "Simulate 402 → Settle",
-    sideDesc: "Autonomous gateway: 402 Payment Required replacing 429.",
     sessionLabel: "Public preview",
     tabs: {
       live: "Live",
@@ -510,10 +508,7 @@ export function ConsolePreview({ lang }: { lang: Lang }) {
               <span className="brand-mark" aria-hidden="true">
                 <img src={`${import.meta.env.BASE_URL}logo-icon.png`} alt="" width="18" height="18" />
               </span>
-              <span>AWall</span>
-              <span className="brand-tag">x402</span>
-            </div>
-            <p className="console-side-desc">{copy.sideDesc}</p>
+              <span>AWall</span>            </div>
 
             <nav className="console-nav" aria-label="Console preview tabs">
               {(

@@ -70,9 +70,7 @@ function BrandWordmark({
       <span className="brand-mark" aria-hidden="true">
         <img src={`${import.meta.env.BASE_URL}logo-icon.png`} alt="" width="18" height="18" />
       </span>
-      <span>AWall</span>
-      <span className="brand-tag">x402</span>
-    </a>
+      <span>AWall</span>    </a>
   );
 }
 

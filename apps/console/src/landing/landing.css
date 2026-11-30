@@ -6,7 +6,6 @@ body:before{content:"";position:fixed;inset:0;pointer-events:none;background-ima
 nav{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:18px 40px;background:rgba(5,5,5,.75);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:#fff;text-decoration:none}
 .logo img{width:22px;height:22px;display:block}
-.logo i{font-style:normal;font-family:var(--mono);font-size:11px;color:#000;background:#fff;border-radius:5px;padding:3px 6px;font-weight:700}
 .links{display:flex;gap:30px}.links a,.right a{color:var(--mut);text-decoration:none;font-size:14px}.links a:hover,.links a.on{color:#fff}
 .right{display:flex;gap:20px;align-items:center}.right .pt{font-family:var(--mono);font-size:12px;letter-spacing:.1em}.right .in{color:#fff;border:1px solid rgba(255,255,255,.25);padding:7px 16px;border-radius:999px}
 section{position:relative;padding:90px 40px}
@@ -51,7 +50,7 @@ code{font-family:var(--mono);font-size:.88em;color:var(--mut2);background:rgba(2
 .steps p{color:var(--mut);font-size:16.5px;line-height:1.7;margin-top:18px;max-width:460px}
 .sticky{position:sticky;top:110px;height:calc(100vh - 150px);display:flex;align-items:center}
 .sticky .card{width:100%}.sticky .stage{height:min(460px,58vh)}
-.mode{position:absolute;right:16px;top:14px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:#fff;border:1px solid var(--line);padding:4px 10px;border-radius:999px}
+.mode{position:absolute;right:16px;top:14px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;color:#fff}
 /* tabs + code */
 .spec .wrap{display:grid;grid-template-columns:1fr 1fr;gap:50px;align-items:start}
 .tabs{display:flex;gap:24px;font-family:var(--mono);font-size:12px;letter-spacing:.14em;margin:30px 0 20px;border-bottom:1px solid var(--line)}
@@ -103,7 +102,7 @@ main,footer{position:relative;z-index:1}
 .story-intro h2{font-size:clamp(32px,4vw,54px);font-weight:800;letter-spacing:-.025em;line-height:1.08;text-shadow:0 2px 18px #08090d}
 .story-intro p{color:var(--mut2);font-size:17px;line-height:1.7;margin-top:18px;text-shadow:0 2px 14px #08090d}
 .legend3{list-style:none;display:flex;flex-wrap:wrap;gap:10px 18px;margin-top:26px;font-family:var(--mono);font-size:12px;color:var(--mut2)}
-.legend3 li{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(8,9,13,.6)}
+.legend3 li{display:flex;align-items:center;gap:8px}
 .legend3 i{width:9px;height:9px;border-radius:50%;display:inline-block}
 .legend3 i.wall{width:5px;height:13px;border-radius:1px;background:repeating-linear-gradient(0deg,#dbe4ff 0 2px,transparent 2px 3px)}
 .legend3 i.orb{width:11px;height:11px;border:1px dotted #dbe4ff;background:none}
@@ -181,8 +180,8 @@ main,footer{position:relative;z-index:1}
 .rf-bal b{font-size:40px;font-weight:800;letter-spacing:-.03em}
 .rf-bal em{font-style:normal;font-family:var(--mono);font-size:14px;margin-left:10px;opacity:0;transition:opacity .4s}
 .rf-bal em.show{opacity:1}
-.rf-stat{position:absolute;right:18px;top:20px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;padding:5px 10px;border-radius:999px;border:1px solid var(--line);opacity:0;transition:opacity .3s}
-.rf-stat.show{opacity:1}.rf-stat.bad{color:var(--red);border-color:#f8717155}.rf-stat.ok{color:#4ade80;border-color:#4ade8055}
+.rf-stat{position:absolute;right:18px;top:20px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;opacity:0;transition:opacity .3s}
+.rf-stat.show{opacity:1}.rf-stat.bad{color:var(--red)}.rf-stat.ok{color:#4ade80}
 .ledger{font-family:var(--mono);font-size:12px;line-height:1.85;padding:12px 16px;border-top:1px solid var(--line);height:148px;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;color:#cbd5e1}
 .ledger div{white-space:pre;animation:ln .4s ease}
 .mini-feat{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin-top:28px}
