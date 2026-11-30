@@ -443,7 +443,7 @@ button.console-brand {
    when it is open, at the page edge when the column is collapsed. */
 .side-toggle {
   position: fixed;
-  top: 14px;
+  top: 18px;
   left: 16px;
   z-index: 40;
   display: inline-flex;
@@ -539,7 +539,7 @@ button.console-brand {
     padding-inline: 10px;
   }
 
-  .console-frame.side-collapsed .console-brand span,
+  .console-frame.side-collapsed .console-brand span:not(.brand-mark),
   .console-frame.side-collapsed .console-nav button span,
   .console-frame.side-collapsed .console-side-links,
   .console-frame.side-collapsed .console-side-foot {

@@ -775,7 +775,7 @@ pre,
    edge when it is open, at the page edge when the column is collapsed. */
 .side-toggle {
   position: fixed;
-  top: 14px;
+  top: 18px;
   left: 16px;
   z-index: 40;
   display: inline-flex;
@@ -871,7 +871,7 @@ pre,
     padding-inline: 10px;
   }
 
-  .docs-shell.side-collapsed .docs-side .console-brand span,
+  .docs-shell.side-collapsed .docs-side .console-brand span:not(.brand-mark),
   .docs-shell.side-collapsed .docs-nav-link span,
   .docs-shell.side-collapsed .docs-side-desc,
   .docs-shell.side-collapsed .docs-side-cta,
