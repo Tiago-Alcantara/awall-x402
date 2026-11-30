@@ -517,7 +517,7 @@ button.console-brand {
   }
 
   .console-frame:not(.side-collapsed) .side-toggle {
-    left: 246px;
+    left: 186px;
   }
 
   .console-frame.side-collapsed {

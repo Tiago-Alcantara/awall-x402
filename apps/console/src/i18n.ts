@@ -405,7 +405,7 @@ export const COPY: Record<Lang, Copy> = {
     },
     live: {
       title: "Ao vivo",
-      lede: "Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.",
+      lede: "Veja de forma interativa o seu agente usando uma API com o gateway aplicado.",
       filterDecisionAria: "Filtrar decisão",
       allDecisions: "Todas as decisões",
       empty:
@@ -780,7 +780,7 @@ export const COPY: Record<Lang, Copy> = {
     },
     live: {
       title: "Live",
-      lede: "Every request and every payment, as soon as the gateway decides in the x402 pipeline.",
+      lede: "See your agent using an API with the gateway applied, live.",
       filterDecisionAria: "Filter decision",
       allDecisions: "All decisions",
       empty:

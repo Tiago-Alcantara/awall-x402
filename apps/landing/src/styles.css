@@ -853,7 +853,7 @@ pre,
   }
 
   .docs-shell:not(.side-collapsed) .side-toggle {
-    left: 246px;
+    left: 186px;
   }
 
   .docs-shell.side-collapsed {
@@ -1525,7 +1525,7 @@ pre,
   position: relative;
   display: grid;
   grid-template-columns: 230px 1fr;
-  height: 640px;
+  height: 720px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--bg);
@@ -1620,6 +1620,10 @@ pre,
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
+}
+
+.console-side-links .btn {
+  color: var(--text);
 }
 
 .console-side-foot {

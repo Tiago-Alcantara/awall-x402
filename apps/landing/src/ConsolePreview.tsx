@@ -242,7 +242,7 @@ const LABELS = {
       health: "Saúde",
     },
     ledes: {
-      live: "Cada requisição e cada pagamento, assim que o gateway decide no pipeline x402.",
+      live: "Veja de forma interativa o seu agente usando uma API com o gateway aplicado.",
       flow: "Ciclo de vida ao vivo de cada requisição: tentativa, oferta e liquidação unidas pelo offerId.",
       requests: "Agregado histórico por identidade, rota e hora. Métricas de consumo do gateway.",
       revenue: "Últimas 24 horas. Requisição recuperada é a que teria sido 429 e foi atendida após liquidação x402.",
@@ -349,7 +349,7 @@ const LABELS = {
       health: "Health",
     },
     ledes: {
-      live: "Every request and every payment, as soon as the gateway decides in the x402 pipeline.",
+      live: "See your agent using an API with the gateway applied, live.",
       flow: "Live lifecycle of each request: attempt, offer and settlement joined by the offerId.",
       requests: "Historical aggregate by identity, route and hour. Gateway consumption metrics.",
       revenue: "Last 24 hours. A recovered request is one that would have been 429 and was served after x402 settlement.",
