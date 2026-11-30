@@ -198,11 +198,11 @@ Fluxo de requisições em tempo real, via SSE. Uma linha por requisição:
 horário, identidade, rota, decisão (`allow_free`, `allow_credit`,
 `payment_required`, `refunded`), custo em créditos, status da origin, latência.
 Filtro por identidade e por decisão. A tabela pagina de 10 em 10 linhas, com o
-controle `Página N de M` sempre visível. É a tela que fica aberta durante a
-demonstração. Esse mesmo paginador de 10 linhas vale para todas as tabelas de
-dados do console — Requisições, Pagamentos, Política (rotas e histórico de
-versões) e Saúde —; só Identidades e o extrato do ledger fogem do padrão, porque
-paginam no servidor via `limit`/`offset`. Cada evento traz `requestId`, e `offerId` quando a tentativa cria
+controle `‹ Página N de M ›` sempre visível. É a tela que fica aberta durante a
+demonstração. As demais tabelas do console — Requisições, Pagamentos, Política
+(rotas e histórico de versões) e Saúde — usam o mesmo paginador, só que de 20
+em 20 linhas. Identidades e o extrato do ledger paginam no servidor via
+`limit`/`offset` com 20 linhas por página. Cada evento traz `requestId`, e `offerId` quando a tentativa cria
 ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
 pagamento que o liberou e à requisição que voltou 200.
 

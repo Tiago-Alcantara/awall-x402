@@ -871,6 +871,25 @@ h1 {
   font-size: 12.5px;
 }
 
+.pager-arrow {
+  background: none;
+  border: 0;
+  padding: 2px 10px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pager-arrow:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.pager-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
 /* ------------------------------------------------------------ policy -- */
 
 .cp-note {

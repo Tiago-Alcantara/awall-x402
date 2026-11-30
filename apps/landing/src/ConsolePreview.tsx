@@ -533,7 +533,7 @@ function decisionClass(value: string): string {
 
 const LIVE_PAGE_SIZE = 10;
 
-const PREVIEW_PAGE_SIZE = 10;
+const PREVIEW_PAGE_SIZE = 20;
 
 /** Client-side pagination identical to the real console's `useTablePage`. */
 function usePreviewPage<T>(rows: readonly T[]) {
@@ -566,23 +566,25 @@ function Pager({
   return (
     <div className="pager">
       <button
-        className="btn sm quiet"
+        className="pager-arrow"
         type="button"
+        aria-label={copy.pagerPrev}
         disabled={currentPage <= 1}
         onClick={() => setPage(currentPage - 1)}
       >
-        {copy.pagerPrev}
+        ‹
       </button>
       <span className="mono pager-status">
         {copy.pageStatus(currentPage, totalPages)}
       </span>
       <button
-        className="btn sm quiet"
+        className="pager-arrow"
         type="button"
+        aria-label={copy.pagerNext}
         disabled={currentPage >= totalPages}
         onClick={() => setPage(currentPage + 1)}
       >
-        {copy.pagerNext}
+        ›
       </button>
     </div>
   );

@@ -667,7 +667,7 @@ function useLiveStream(enabled: boolean, t: Copy) {
 const LIVE_PAGE_SIZE = 10;
 
 /** Page size of the client-paginated data tables (matches the live table). */
-const TABLE_PAGE_SIZE = 10;
+const TABLE_PAGE_SIZE = 20;
 
 /**
  * Client-side pagination for the data tables, same behavior as the live
@@ -704,23 +704,25 @@ function TablePager({
   return (
     <div className="pager">
       <button
-        className="btn sm quiet"
+        className="pager-arrow"
         type="button"
+        aria-label={t.common.previous}
         disabled={currentPage <= 1}
         onClick={() => setPage(currentPage - 1)}
       >
-        {t.common.previous}
+        ‹
       </button>
       <span className="mono pager-status">
         {t.common.pageOf(currentPage, totalPages)}
       </span>
       <button
-        className="btn sm quiet"
+        className="pager-arrow"
         type="button"
+        aria-label={t.common.next}
         disabled={currentPage >= totalPages}
         onClick={() => setPage(currentPage + 1)}
       >
-        {t.common.next}
+        ›
       </button>
     </div>
   );
@@ -985,7 +987,7 @@ function atomic(value: string): string {
   }
 }
 
-const PAGE_LIMIT = 50;
+const PAGE_LIMIT = 20;
 
 function Identities({ t }: { t: Copy }) {
   const [offset, setOffset] = useState(0);
@@ -1044,14 +1046,14 @@ function Identities({ t }: { t: Copy }) {
       )}
       {page && (offset > 0 || page.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
-            {t.common.previous}
+          <button className="pager-arrow" type="button" aria-label={t.common.previous} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
+            ‹
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
             {t.identities.rowsRange(offset + 1, offset + rows.length)}
           </span>
-          <button className="btn primary" type="button" disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset ?? offset)}>
-            {t.common.next}
+          <button className="pager-arrow" type="button" aria-label={t.common.next} disabled={page.nextOffset === null} onClick={() => setOffset(page.nextOffset ?? offset)}>
+            ›
           </button>
         </div>
       )}
@@ -1131,14 +1133,14 @@ function IdentityDetail({ id, t }: { id: string; t: Copy }) {
       )}
       {ledgerPage && (offset > 0 || ledgerPage.hasMore) && (
         <div className="panel" style={{ marginTop: 14, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-          <button className="btn primary" type="button" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
-            {t.common.previous}
+          <button className="pager-arrow" type="button" aria-label={t.common.previous} disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_LIMIT))}>
+            ‹
           </button>
           <span className="mono" style={{ color: "var(--text-2)", fontSize: 13 }}>
             {t.identityDetail.entriesRange(offset + 1, offset + (data?.ledger.length ?? 0))}
           </span>
-          <button className="btn primary" type="button" disabled={ledgerPage.nextOffset === null} onClick={() => setOffset(ledgerPage.nextOffset ?? offset)}>
-            {t.identityDetail.next}
+          <button className="pager-arrow" type="button" aria-label={t.identityDetail.next} disabled={ledgerPage.nextOffset === null} onClick={() => setOffset(ledgerPage.nextOffset ?? offset)}>
+            ›
           </button>
         </div>
       )}

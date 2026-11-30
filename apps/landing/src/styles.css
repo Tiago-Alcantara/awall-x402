@@ -1540,6 +1540,7 @@ pre,
   position: relative;
   display: grid;
   grid-template-columns: 230px 1fr;
+  height: 640px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--bg);
@@ -1568,6 +1569,7 @@ pre,
   padding: 20px 14px 16px;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
 }
 
 .console-brand {
@@ -1676,6 +1678,7 @@ pre,
   z-index: 1;
   padding: 20px;
   min-width: 0;
+  overflow: auto;
 }
 
 .console-filters {
@@ -1857,6 +1860,25 @@ pre,
 .pager-status {
   color: var(--text-secondary);
   font-size: 12.5px;
+}
+
+.pager-arrow {
+  background: none;
+  border: 0;
+  padding: 2px 10px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pager-arrow:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.pager-arrow:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .panel {
