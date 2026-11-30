@@ -106,10 +106,11 @@ A second Coolify behavior: relative bind mounts do not reach the repository.
 Compose resolves a `./file` source against the application's storage
 directory (`/data/coolify/applications/<uuid>/`), not the checkout, so a
 repo file mounted that way arrives as an empty directory and the container
-fails on it. The `caddy` service therefore builds the `caddy` target of
-`Dockerfile`, which `COPY`s `Caddyfile.coolify` and `site.caddy` into the
-image. Any new config file the edge needs must be `COPY`ed in that target —
-never mounted. This does not affect `docker-compose.yml`, where the mounts
+fails on it. The `caddy` service therefore builds `Dockerfile.caddy`, which
+`COPY`s `Caddyfile.coolify` and `site.caddy` into the image — in its own
+Dockerfile, because a stage inside `Dockerfile` would become the default
+image of every service that builds it without a `target`. Any new config
+file the edge needs must be `COPY`ed there — never mounted. This does not affect `docker-compose.yml`, where the mounts
 resolve against the checkout normally.
 
 ### Creating the resource

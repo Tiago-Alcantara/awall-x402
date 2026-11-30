@@ -1,0 +1,8 @@
+# The edge image for the Coolify deploy only. Coolify cannot bind-mount
+# repo files (relative mounts resolve to /data/coolify/applications/<uuid>/,
+# not the checkout), so the caddy config is baked into this image instead.
+# Kept in its own Dockerfile: a stage inside Dockerfile would become the
+# default image of every service that builds it without a target.
+FROM caddy:2
+COPY deploy/Caddyfile.coolify /etc/caddy/Caddyfile
+COPY deploy/site.caddy /etc/caddy/site.caddy

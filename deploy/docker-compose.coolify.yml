@@ -136,8 +136,7 @@ services:
     # checkout, so the files would never be found there.
     build:
       context: ..
-      dockerfile: deploy/Dockerfile
-      target: caddy
+      dockerfile: deploy/Dockerfile.caddy
     # No ports: the Coolify proxy is the public edge and routes the domain to
     # this service on the compose network, port 80.
     environment:
