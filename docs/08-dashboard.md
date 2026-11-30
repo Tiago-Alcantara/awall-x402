@@ -46,7 +46,11 @@ história, conforme o scroll. Por cima dele, uma camada 2D mais tênue
 no `liveflow.ts`: pontos cinza miúdos, de alfa baixo, andando devagar para a
 direita. Com `prefers-reduced-motion` as duas camadas param: as cenas viram
 quadros fixos e a poeira vira pontos parados. Se o navegador não tem WebGL, o
-canvas das estrelas é removido e a página segue só com a poeira.
+canvas das estrelas é removido e a página segue só com a poeira. Os blocos de
+terminal do protocolo (`pre.term-big`, `src/landing/typing.ts`) digitam o
+conteúdo uma vez quando entram na tela — a aba "accepts" digita na primeira vez
+em que é aberta — reservando a altura final para não empurrar o layout; com
+`prefers-reduced-motion` aparecem prontos.
 
 Nada ali é medição. As cenas do hero, do preço e do estorno trazem o selo
 EXEMPLO, e a cena da história é ilustrativa. O que é número de produto tem
@@ -101,7 +105,10 @@ faixa de topbar no padrão do console (`docs-topbar`, igual a
 `.console-topbar`), que segura o seletor de idioma e os links externos — o
 botão "Página inicial" volta para `/landing` e o GitHub para o repositório. No
 mobile a barra lateral colapsa numa faixa horizontal fixa sem marca, descrição
-ou selos, e a topbar rola junto com o conteúdo. A página do tutorial de
+ou selos, e a topbar rola junto com o conteúdo. Os terminais da página — o
+`wire-pre` do hero e os `CodeBlock` marcados com `type` — digitam o conteúdo
+uma vez quando entram na tela, pela mesma utilidade da landing
+(`src/typing.ts`), e aparecem prontos com `prefers-reduced-motion`. A página do tutorial de
 carteira usa o mesmo shell e mantém o sumário próprio (`.tutorial-toc`) dentro
 do conteúdo. O texto dela ainda diz "Stellar" onde
 descreve a implementação, e não passou pela troca para "redes cripto". A prévia

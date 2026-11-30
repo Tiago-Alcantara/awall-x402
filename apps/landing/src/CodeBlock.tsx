@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { typeOnScroll } from "./typing.js";
 
 type Language = "json" | "yaml" | "bash" | "ts" | "env";
 
@@ -199,10 +200,24 @@ function highlightTsLine(line: string, lineIndex: number): ReactNode {
   );
 }
 
-export function CodeBlock({ code, lang }: { code: string; lang: Language }) {
+export function CodeBlock({
+  code,
+  lang,
+  type = false,
+}: {
+  code: string;
+  lang: Language;
+  type?: boolean;
+}) {
+  const ref = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!type || !el) return;
+    return typeOnScroll(el);
+  }, [type]);
   const lines = code.split("\n");
   return (
-    <pre className="code-pre">
+    <pre className="code-pre" ref={ref}>
       <code>
         {lines.map((line, idx) =>
           lang === "json"

@@ -146,7 +146,7 @@ main,footer{position:relative;z-index:1}
 .cardtabs button{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;color:#777;background:none;border:1px solid transparent;border-radius:999px;padding:3px 10px;cursor:pointer}
 .cardtabs button.on{color:#fff;border-color:var(--line);background:rgba(255,255,255,.05)}
 .cardpane{display:none}.cardpane.on{display:block}
-.caret{display:inline-block;width:8px;height:14px;background:var(--blue2);vertical-align:-2px;animation:blink 1s steps(1) infinite}
+.caret,.term-caret{display:inline-block;width:8px;height:14px;background:var(--blue2);vertical-align:-2px;animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:0}}
 
 /* ── SEÇÃO: recursos ── */

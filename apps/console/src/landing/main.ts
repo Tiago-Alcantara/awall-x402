@@ -4,6 +4,7 @@ import { mountDust } from "./dust";
 import { Flow } from "./flow";
 import { mountRefund } from "./refund";
 import { mountStars } from "./stars";
+import { typeOnScroll } from "./typing";
 
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -43,6 +44,10 @@ function bindTabs(root: Element, buttons: string, panes: string): void {
 
 $$("[data-tabs]").forEach((root) => bindTabs(root, ".tabs button", ".tab"));
 $$("[data-cardtabs]").forEach((root) => bindTabs(root, ".cardtabs button", ".cardpane"));
+
+// Each .term-big terminal types its content once when it scrolls into view.
+// The hidden "accepts" pane types the first time its tab shows it.
+$$<HTMLElement>("pre.term-big").forEach((pane) => typeOnScroll(pane));
 
 /* ------------------------------------------------------------------------ */
 /* Hero simulation                                                          */

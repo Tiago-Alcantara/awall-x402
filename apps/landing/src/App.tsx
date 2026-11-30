@@ -21,6 +21,7 @@ import {
   formatStellarDisplay,
   type SignalInputs,
 } from "./pricing.js";
+import { typeOnScroll } from "./typing.js";
 import { WalletTutorial } from "./WalletTutorial.js";
 
 type Page = "docs" | "wallet-tutorial";
@@ -189,9 +190,17 @@ function DocsNavIcon({ id }: { id: DocSectionId | "wallet-tutorial" }) {
 }
 
 function WireTrace({ mode }: { mode: WireMode }) {
+  // Both panes type once when scrolled into view; the keyed wrapper remounts
+  // on tab switch, so each mode's block gets its own one-shot typing.
+  const ref = useRef<HTMLPreElement | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    return typeOnScroll(el);
+  }, []);
   if (mode === "legacy") {
     return (
-      <pre className="wire-pre">
+      <pre className="wire-pre" ref={ref}>
         <code>
           <span className="tok-cmd">$ curl -i -H &quot;x-api-key: demo&quot; /v1/search?q=camera</span>
           {"\n\n"}
@@ -206,7 +215,7 @@ function WireTrace({ mode }: { mode: WireMode }) {
   }
 
   return (
-    <pre className="wire-pre">
+    <pre className="wire-pre" ref={ref}>
       <code>
         <span className="tok-cmd">$ curl -i -H &quot;x-api-key: demo&quot; /v1/search?q=camera</span>
         {"\n\n"}
@@ -938,7 +947,7 @@ export function App() {
               </div>
               <div key={activeQuick.id} className="panel-animate">
                 <p className="quick-desc">{activeQuick.desc}</p>
-                <CodeBlock code={activeQuick.cmd} lang="bash" />
+                <CodeBlock code={activeQuick.cmd} lang="bash" type />
               </div>
             </div>
           </div>
@@ -1038,7 +1047,7 @@ export function App() {
                   <span>{t.playground.agent.snippetTitle}</span>
                   <span>bash</span>
                 </div>
-                <CodeBlock code={t.playground.agent.snippet} lang="bash" />
+                <CodeBlock code={t.playground.agent.snippet} lang="bash" type />
               </div>
             </div>
 

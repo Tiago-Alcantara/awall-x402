@@ -646,6 +646,22 @@ pre,
   color: var(--text-muted);
 }
 
+/* Blinking caret at the head of a typing terminal block (typeOnScroll). */
+.term-caret {
+  display: inline-block;
+  width: 7px;
+  height: 14px;
+  background: var(--accent);
+  vertical-align: -2px;
+  animation: term-caret-blink 1s steps(1) infinite;
+}
+
+@keyframes term-caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
 /* =========================================================================
    Sections
    ========================================================================= */
