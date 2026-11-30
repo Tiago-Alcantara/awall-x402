@@ -135,7 +135,8 @@ Isso é escolha de hackathon, não de produção.
 Fluxo de requisições em tempo real, via SSE. Uma linha por requisição:
 horário, identidade, rota, decisão (`allow_free`, `allow_credit`,
 `payment_required`, `refunded`), custo em créditos, status da origin, latência.
-Filtro por identidade e por decisão. É a tela que fica aberta durante a
+Filtro por identidade e por decisão. A tabela pagina de 10 em 10 linhas, com o
+controle `Página N de M` sempre visível. É a tela que fica aberta durante a
 demonstração. Cada evento traz `requestId`, e `offerId` quando a tentativa cria
 ou referencia uma offer, então a linha do tempo consegue ligar o 402 ao
 pagamento que o liberou e à requisição que voltou 200.

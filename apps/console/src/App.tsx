@@ -453,9 +453,12 @@ function useLiveStream(enabled: boolean) {
   return { rows, trails, assets, error, clearTrails };
 }
 
+const LIVE_PAGE_SIZE = 10;
+
 function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
   const [decision, setDecision] = useState("");
   const [identity, setIdentity] = useState("");
+  const [page, setPage] = useState(1);
   const flowRef = useRef<LiveFlowHandle>(null);
   const seenRef = useRef<Set<string>>(new Set());
 
@@ -480,6 +483,26 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
     if (identity && !row.identityId.includes(identity)) return false;
     return true;
   });
+
+  // New events are prepended, so page 1 always tracks the newest rows; later
+  // pages keep their index and let the data shift under them. The stored page
+  // only needs clamping when the filtered list shrinks — old rows sliding past
+  // the 80-row cap under an active filter — never while the stream only grows.
+  const totalPages = Math.max(1, Math.ceil(visible.length / LIVE_PAGE_SIZE));
+
+  useEffect(() => {
+    setPage(1);
+  }, [decision, identity]);
+
+  // Functional update, not a stale `page` read: when a filter change shrinks
+  // totalPages in the same commit, the reset's queued setPage(1) feeds this
+  // updater and page 1 still wins. With no filter change it just clamps.
+  useEffect(() => {
+    setPage((current) => (current > totalPages ? totalPages : current));
+  }, [totalPages]);
+
+  const currentPage = Math.min(page, totalPages);
+  const pageRows = visible.slice((currentPage - 1) * LIVE_PAGE_SIZE, currentPage * LIVE_PAGE_SIZE);
 
   return (
     <section>
@@ -514,36 +537,59 @@ function Live({ rows, error }: { rows: LiveEvent[]; error: string }) {
           Nenhuma requisição recebida ainda. Faça uma chamada no gateway e ela aparecerá aqui instantaneamente.
         </div>
       ) : (
-        <div className="table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>Quando</th>
-                <th>Identidade</th>
-                <th>Rota</th>
-                <th>Decisão</th>
-                <th>Créditos</th>
-                <th>Status</th>
-                <th>Latência</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row, index) => (
-                <tr key={`${row.at}-${index}`}>
-                  <td className="mono">{row.at.length >= 19 ? row.at.slice(11, 19) : "—"}</td>
-                  <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId || "—"}</td>
-                  <td>{row.type === "payment" ? <span className="pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
-                  <td>
-                    {row.decision ? <StatusPill value={row.decision} /> : <StatusPill value={row.rail ?? "payment"} />}
-                  </td>
-                  <td className="mono">{row.credits ?? row.creditedCredits ?? "—"}</td>
-                  <td className="mono">{row.originStatus ?? "—"}</td>
-                  <td className="mono">{row.latencyMs !== undefined ? `${row.latencyMs}ms` : "—"}</td>
+        <>
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Quando</th>
+                  <th>Identidade</th>
+                  <th>Rota</th>
+                  <th>Decisão</th>
+                  <th>Créditos</th>
+                  <th>Status</th>
+                  <th>Latência</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {pageRows.map((row, index) => (
+                  <tr key={`${row.at}-${index}`}>
+                    <td className="mono">{row.at.length >= 19 ? row.at.slice(11, 19) : "—"}</td>
+                    <td className="mono" style={{ color: "var(--accent)" }}>{row.identityId || "—"}</td>
+                    <td>{row.type === "payment" ? <span className="pill allow_credit">pagamento {row.rail ?? ""}</span> : (row.route ?? "—")}</td>
+                    <td>
+                      {row.decision ? <StatusPill value={row.decision} /> : <StatusPill value={row.rail ?? "payment"} />}
+                    </td>
+                    <td className="mono">{row.credits ?? row.creditedCredits ?? "—"}</td>
+                    <td className="mono">{row.originStatus ?? "—"}</td>
+                    <td className="mono">{row.latencyMs !== undefined ? `${row.latencyMs}ms` : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="pager">
+            <button
+              className="ghost"
+              type="button"
+              disabled={currentPage <= 1}
+              onClick={() => setPage(currentPage - 1)}
+            >
+              Anteriores
+            </button>
+            <span className="mono pager-status">
+              Página {currentPage} de {totalPages}
+            </span>
+            <button
+              className="ghost"
+              type="button"
+              disabled={currentPage >= totalPages}
+              onClick={() => setPage(currentPage + 1)}
+            >
+              Próximas
+            </button>
+          </div>
+        </>
       )}
     </section>
   );

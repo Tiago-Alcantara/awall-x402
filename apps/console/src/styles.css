@@ -1075,6 +1075,21 @@ button.copy:disabled {
   display: block;
 }
 
+/* ------------------------------------------------------------- pager -- */
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.pager-status {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
 /* -------------------------------------------------------- responsive -- */
 
 @media (max-width: 1600px) {
